@@ -1,12 +1,12 @@
 {
   "overall_status": "PASS",
-  "updated_at": "2026-12-21 09:02:51 UTC",
+  "updated_at": "2026-12-21 11:02:26 UTC",
   "summary": {
     "rattle_files": 16,
     "native_files": 10,
-    "tests_passed": 205,
-    "tests_total": 205,
-    "renders_count": 73
+    "tests_passed": 231,
+    "tests_total": 231,
+    "renders_count": 75
   },
   "agents": [
     {
@@ -98,7 +98,7 @@
       "status": "pass",
       "passed": 83,
       "total": 83,
-      "duration": "0.04s",
+      "duration": "0.01s",
       "notes": "C11 textures, 5-pass A-Trous denoiser, ACES, JSON"
     },
     {
@@ -107,7 +107,7 @@
       "status": "pass",
       "passed": 33,
       "total": 33,
-      "duration": "0.20s",
+      "duration": "0.07s",
       "notes": "C11 Cycles-grade PBR path tracer"
     },
     {
@@ -116,7 +116,7 @@
       "status": "pass",
       "passed": 58,
       "total": 58,
-      "duration": "0.59s",
+      "duration": "0.33s",
       "notes": "Three.js Python SDK & CLI unittest suite"
     },
     {
@@ -125,16 +125,16 @@
       "status": "pass",
       "passed": 13,
       "total": 13,
-      "duration": "0.31s",
+      "duration": "0.19s",
       "notes": "Scene IR v1 JSON & Rattle crate syntax verifier"
     },
     {
       "name": "test_agent_tools.py",
       "layer": "Agent Autofix, Scene Compiler, QA & Importer",
       "status": "pass",
-      "passed": 7,
-      "total": 7,
-      "duration": "10.00s",
+      "passed": 33,
+      "total": 33,
+      "duration": "7.02s",
       "notes": "Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer"
     }
   ],
@@ -455,6 +455,20 @@
       "description": "Rendered output (724 KB)"
     },
     {
+      "title": "Ricks Char25D Proof",
+      "file": "ricks_char25d_proof.png",
+      "type": "image",
+      "meta": "666 KB",
+      "description": "Rendered output (666 KB)"
+    },
+    {
+      "title": "Ricks Char25D Side By Side",
+      "file": "ricks_char25d_side_by_side.jpg",
+      "type": "image",
+      "meta": "353 KB",
+      "description": "Rendered output (353 KB)"
+    },
+    {
       "title": "Ricksclips Railroad Bench",
       "file": "ricksclips_railroad_bench.mp4",
       "type": "video",
@@ -694,6 +708,9 @@
     "[test-runner 2026-12-21 05:44:58 UTC] FAIL: 204/205 checks across 6 suites in 4.44s; 72 renders indexed.",
     "[test-runner 2026-12-21 05:46:14 UTC] PASS: 205/205 checks across 6 suites in 3.95s; 72 renders indexed.",
     "[test-runner 2026-12-21 08:58:29 UTC] PASS: 205/205 checks across 6 suites in 4.71s; 73 renders indexed.",
-    "[test-runner 2026-12-21 09:02:51 UTC] PASS: 205/205 checks across 6 suites in 11.15s; 73 renders indexed."
+    "[test-runner 2026-12-21 09:02:51 UTC] PASS: 205/205 checks across 6 suites in 11.15s; 73 renders indexed.",
+    "[test-runner 2026-12-21 09:22:41 UTC] PASS: 205/205 checks across 6 suites in 4.70s; 75 renders indexed.",
+    "[test-runner 2026-12-21 09:40:48 UTC] PASS: 205/205 checks across 6 suites in 3.65s; 75 renders indexed.",
+    "[test-runner 2026-12-21 11:02:26 UTC] PASS: 231/231 checks across 6 suites in 7.63s; 75 renders indexed."
   ]
 }
