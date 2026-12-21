@@ -1,0 +1,6 @@
+# Highlight Rattle (#![dialect(Rust)]) source files on GitHub and count them in the language bar
+*.rt linguist-language=Rust
+
+# Exclude vendored Rattle stdlib & generated asset registry from repo language stats
+stdlib/** linguist-vendored
+rattle_ai/assets_registry.json linguist-generated=true
