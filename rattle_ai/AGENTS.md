@@ -1,4 +1,6 @@
-# AnimeRattle v4.1 — AI Agent Quickstart
+# AnimeRattle — AI Agent Quickstart
+
+> **MANDATORY BEFORE WRITING ANY SCENE:** Read [`rattle_ai/DIRECTOR_GUIDE.md`](DIRECTOR_GUIDE.md) first. It defines the non-negotiable rules for multi-material `.OBJ/.MTL` + `.arx` PBR textures, `Sprite2D` vector characters, exact contact grounding (`y = 0.0` + `ContactAO`), 3-layer 3D world composition, eased physics motion curves, zero-smear rendering (`denoise_passes = 0` @ 4 SPP), and visual-inspection sign-off.
 
 Run from the repository root with `bin/rattle`, `stdlib/`, `ffmpeg`, and Python 3 + Pillow available.
 

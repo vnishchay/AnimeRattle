@@ -5,6 +5,17 @@ bin/rattle
 # Scratch, worker logs & temporary reference media
 work/
 factory/
+ganga/
+ganga_native/
+tools/qwen4_*.py
+tools/bench_1904_*.py
+tools/ricks10_ingest.py
+tools/kurukshetra_*.py
+tools/superhero_audio.py
+tools/build_hero_shot01_assets.py
+rattle_ai/examples/kurukshetra_*.rt
+rattle_ai/examples/superhero_30s.rt
+rattle_ai/examples/hero_shot01_parity.rt
 benchmarks/ricksclips10/*/*.mp4
 benchmarks/ricksclips10/*/*.png
 benchmarks/ricksclips10/*/*.webm
@@ -12,11 +23,22 @@ benchmarks/ricksclips10/raw_list.jsonl
 *.log
 /tmp/
 
-# Large rendered videos & raw audio/frame dumps (keep curated showcase JPG sheets)
-renders/*
-!renders/v40_movie_final_sheet.jpg
-!renders/v41_fluid_physics_sheet.jpg
-!renders/v41_world_entities_sheet.jpg
+# Generated binary/media assets — ONLY code is tracked on GitHub!
+assets/obj/
+assets/tex/
+assets/raw_gen/
+*.arx
+*.obj
+*.mtl
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.webm
+*.wav
+*.mp3
+renders/
+benchmarks/ricksclips10/
 
 # Python & C build artifacts
 __pycache__/

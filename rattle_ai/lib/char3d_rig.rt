@@ -1,0 +1,545 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.2 — Articulated 3D Hierarchical Character Rig (`char3d_rig`)
+// ============================================================================
+// Built on `Scene::push_transform` / `pop_transform` (16-joint hierarchy).
+// Fully 360-degree orbitable 3D volume, real 3D self-shadowing, animated
+// poses with smooth blending, viseme mouth, hats/glasses, and hand-socket props.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    MOOD_ANGRY, MOOD_CALM, MOOD_HAPPY, MOOD_SMUG, MOOD_SURPRISED,
+    add_box, add_capsule, add_cone, add_cylinder, add_round_box, add_sphere,
+    clamp01, fmax, fmin, pbr, xf_at,
+};
+
+pub const POSE3D_IDLE: i32 = 0;
+pub const POSE3D_WALK: i32 = 1;
+pub const POSE3D_WAVE: i32 = 2;
+pub const POSE3D_POINT: i32 = 3;
+pub const POSE3D_EXPLAIN: i32 = 4;
+pub const POSE3D_CELEBRATE: i32 = 5;
+pub const POSE3D_SIT: i32 = 10;
+pub const POSE3D_RUN: i32 = 13;
+
+pub const PROP3D_NONE: u32 = 0;
+pub const PROP3D_CROWBAR: u32 = 1;
+pub const PROP3D_CANE: u32 = 2;
+pub const PROP3D_SPOON: u32 = 3;
+pub const PROP3D_CLIPBOARD: u32 = 4;
+pub const PROP3D_FLASHLIGHT: u32 = 5;
+pub const PROP3D_PHONE: u32 = 6;
+
+#[derive(Clone, Copy)]
+pub struct Pose3D {
+    pub pelvis_offset: Vec3,
+    pub pelvis_rot: Vec3,
+    pub spine_rot: Vec3,
+    pub head_rot: Vec3,
+    pub l_shoulder_rot: Vec3,
+    pub l_elbow_rx: f64,
+    pub r_shoulder_rot: Vec3,
+    pub r_elbow_rx: f64,
+    pub l_hip_rot: Vec3,
+    pub l_knee_rx: f64,
+    pub r_hip_rot: Vec3,
+    pub r_knee_rx: f64,
+}
+
+fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+fn lerp_v3(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    Vec3::new(lerp_f64(a.x, b.x, t), lerp_f64(a.y, b.y, t), lerp_f64(a.z, b.z, t))
+}
+
+fn put_ball(scene: &mut Scene, pos: Vec3, r: f64, mat: PBRMaterial) {
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), r, Vec3::new(1.0, 1.0, 1.0), mat);
+}
+
+impl Pose3D {
+    pub fn zero() -> Pose3D {
+        Pose3D {
+            pelvis_offset: Vec3::zero(),
+            pelvis_rot: Vec3::zero(),
+            spine_rot: Vec3::zero(),
+            head_rot: Vec3::zero(),
+            l_shoulder_rot: Vec3::new(0.0, 0.0, 0.10),
+            l_elbow_rx: -0.18,
+            r_shoulder_rot: Vec3::new(0.0, 0.0, -0.10),
+            r_elbow_rx: -0.18,
+            l_hip_rot: Vec3::zero(),
+            l_knee_rx: 0.04,
+            r_hip_rot: Vec3::zero(),
+            r_knee_rx: 0.04,
+        }
+    }
+
+    pub fn idle(t: f64) -> Pose3D {
+        let breath = (t * 2.1).sin();
+        let sway = (t * 0.9).sin();
+        let mut p = Pose3D::zero();
+        p.pelvis_offset = Vec3::new(sway * 0.015, breath * 0.012, 0.0);
+        p.spine_rot = Vec3::new(0.02 + breath * 0.02, sway * 0.04, sway * 0.02);
+        p.head_rot = Vec3::new(-0.02 + (t * 1.3).sin() * 0.03, (t * 0.7).sin() * 0.08, 0.0);
+        p.l_shoulder_rot = Vec3::new(-0.05 + breath * 0.03, 0.0, 0.12);
+        p.r_shoulder_rot = Vec3::new(-0.05 - breath * 0.03, 0.0, -0.12);
+        p.l_elbow_rx = -0.22;
+        p.r_elbow_rx = -0.22;
+        p
+    }
+
+    pub fn walk(t: f64, speed: f64) -> Pose3D {
+        let ph = t * speed * 5.2;
+        let s = ph.sin();
+        let c = ph.cos();
+        let bob = (ph * 2.0).sin().abs() * 0.045;
+        let mut p = Pose3D::zero();
+        p.pelvis_offset = Vec3::new(0.0, bob, 0.0);
+        p.pelvis_rot = Vec3::new(0.04, -s * 0.12, c * 0.04);
+        p.spine_rot = Vec3::new(0.06, s * 0.10, -c * 0.03);
+        p.head_rot = Vec3::new(-0.04, -s * 0.05, 0.0);
+        p.l_hip_rot = Vec3::new(-s * 0.48, 0.0, 0.02);
+        p.r_hip_rot = Vec3::new(s * 0.48, 0.0, -0.02);
+        p.l_knee_rx = fmax(0.06, -c * 0.55 + 0.20);
+        p.r_knee_rx = fmax(0.06, c * 0.55 + 0.20);
+        p.l_shoulder_rot = Vec3::new(s * 0.45, 0.0, 0.12);
+        p.r_shoulder_rot = Vec3::new(-s * 0.45, 0.0, -0.12);
+        p.l_elbow_rx = -0.35 - fmax(0.0, -s) * 0.35;
+        p.r_elbow_rx = -0.35 - fmax(0.0, s) * 0.35;
+        p
+    }
+
+    pub fn run(t: f64, speed: f64) -> Pose3D {
+        let ph = t * speed * 9.0;
+        let s = ph.sin();
+        let c = ph.cos();
+        let bob = (ph * 2.0).sin().abs() * 0.08;
+        let mut p = Pose3D::zero();
+        p.pelvis_offset = Vec3::new(0.0, bob, 0.0);
+        p.pelvis_rot = Vec3::new(0.10, -s * 0.18, c * 0.05);
+        p.spine_rot = Vec3::new(0.22, s * 0.16, 0.0);
+        p.head_rot = Vec3::new(-0.18, 0.0, 0.0);
+        p.l_hip_rot = Vec3::new(-s * 0.85, 0.0, 0.02);
+        p.r_hip_rot = Vec3::new(s * 0.85, 0.0, -0.02);
+        p.l_knee_rx = fmax(0.12, -c * 1.05 + 0.45);
+        p.r_knee_rx = fmax(0.12, c * 1.05 + 0.45);
+        p.l_shoulder_rot = Vec3::new(s * 0.82, 0.0, 0.18);
+        p.r_shoulder_rot = Vec3::new(-s * 0.82, 0.0, -0.18);
+        p.l_elbow_rx = -1.25;
+        p.r_elbow_rx = -1.25;
+        p
+    }
+
+    pub fn wave(t: f64) -> Pose3D {
+        let w = (t * 6.5).sin();
+        let mut p = Pose3D::idle(t);
+        p.spine_rot = Vec3::new(0.0, 0.08, 0.04);
+        p.head_rot = Vec3::new(-0.04, -0.06, 0.08);
+        p.r_shoulder_rot = Vec3::new(-0.35, 0.0, -2.35 + w * 0.25);
+        p.r_elbow_rx = -0.85 + w * 0.22;
+        p
+    }
+
+    pub fn point(t: f64) -> Pose3D {
+        let mut p = Pose3D::idle(t);
+        p.spine_rot = Vec3::new(0.06, -0.15, 0.0);
+        p.head_rot = Vec3::new(0.0, 0.12, 0.0);
+        p.r_shoulder_rot = Vec3::new(-1.42, 0.15, -0.18);
+        p.r_elbow_rx = -0.08;
+        p.l_shoulder_rot = Vec3::new(-0.18, 0.0, 0.28);
+        p.l_elbow_rx = -0.65;
+        p
+    }
+
+    pub fn explain(t: f64) -> Pose3D {
+        let g1 = (t * 3.4).sin();
+        let g2 = (t * 2.3 + 1.1).cos();
+        let mut p = Pose3D::idle(t);
+        p.spine_rot = Vec3::new(0.05, g2 * 0.08, 0.0);
+        p.head_rot = Vec3::new(g1 * 0.06, g2 * 0.10, 0.0);
+        p.l_shoulder_rot = Vec3::new(-0.72 + g1 * 0.22, -0.20, 0.35 + g2 * 0.12);
+        p.l_elbow_rx = -1.05 + g1 * 0.18;
+        p.r_shoulder_rot = Vec3::new(-0.78 - g1 * 0.22, 0.20, -0.35 - g2 * 0.12);
+        p.r_elbow_rx = -1.10 - g1 * 0.18;
+        p
+    }
+
+    pub fn celebrate(t: f64) -> Pose3D {
+        let hop = (t * 5.0).sin().abs() * 0.10;
+        let pump = (t * 5.0).sin() * 0.18;
+        let mut p = Pose3D::zero();
+        p.pelvis_offset = Vec3::new(0.0, hop, 0.0);
+        p.spine_rot = Vec3::new(-0.08, 0.0, 0.0);
+        p.head_rot = Vec3::new(-0.12, 0.0, 0.0);
+        p.l_shoulder_rot = Vec3::new(-0.25, 0.0, 2.55 + pump);
+        p.r_shoulder_rot = Vec3::new(-0.25, 0.0, -2.55 - pump);
+        p.l_elbow_rx = -0.35;
+        p.r_elbow_rx = -0.35;
+        p.l_hip_rot = Vec3::new(-0.10, 0.0, 0.10);
+        p.r_hip_rot = Vec3::new(-0.10, 0.0, -0.10);
+        p.l_knee_rx = 0.22;
+        p.r_knee_rx = 0.22;
+        p
+    }
+
+    pub fn sit(t: f64) -> Pose3D {
+        let mut p = Pose3D::idle(t);
+        p.pelvis_offset = Vec3::new(0.0, -0.36, 0.0);
+        p.l_hip_rot = Vec3::new(-1.50, 0.0, 0.06);
+        p.r_hip_rot = Vec3::new(-1.50, 0.0, -0.06);
+        p.l_knee_rx = 1.48;
+        p.r_knee_rx = 1.48;
+        p.l_shoulder_rot = Vec3::new(-0.35, 0.0, 0.16);
+        p.r_shoulder_rot = Vec3::new(-0.35, 0.0, -0.16);
+        p.l_elbow_rx = -0.75;
+        p.r_elbow_rx = -0.75;
+        p
+    }
+
+    pub fn from_id(pose_id: i32, t: f64) -> Pose3D {
+        if pose_id == POSE3D_WALK {
+            Pose3D::walk(t, 1.0)
+        } else if pose_id == POSE3D_RUN {
+            Pose3D::run(t, 1.0)
+        } else if pose_id == POSE3D_WAVE {
+            Pose3D::wave(t)
+        } else if pose_id == POSE3D_POINT {
+            Pose3D::point(t)
+        } else if pose_id == POSE3D_EXPLAIN {
+            Pose3D::explain(t)
+        } else if pose_id == POSE3D_CELEBRATE {
+            Pose3D::celebrate(t)
+        } else if pose_id == POSE3D_SIT {
+            Pose3D::sit(t)
+        } else {
+            Pose3D::idle(t)
+        }
+    }
+
+    pub fn lerp(a: Pose3D, b: Pose3D, alpha: f64) -> Pose3D {
+        let t = clamp01(alpha);
+        Pose3D {
+            pelvis_offset: lerp_v3(a.pelvis_offset, b.pelvis_offset, t),
+            pelvis_rot: lerp_v3(a.pelvis_rot, b.pelvis_rot, t),
+            spine_rot: lerp_v3(a.spine_rot, b.spine_rot, t),
+            head_rot: lerp_v3(a.head_rot, b.head_rot, t),
+            l_shoulder_rot: lerp_v3(a.l_shoulder_rot, b.l_shoulder_rot, t),
+            l_elbow_rx: lerp_f64(a.l_elbow_rx, b.l_elbow_rx, t),
+            r_shoulder_rot: lerp_v3(a.r_shoulder_rot, b.r_shoulder_rot, t),
+            r_elbow_rx: lerp_f64(a.r_elbow_rx, b.r_elbow_rx, t),
+            l_hip_rot: lerp_v3(a.l_hip_rot, b.l_hip_rot, t),
+            l_knee_rx: lerp_f64(a.l_knee_rx, b.l_knee_rx, t),
+            r_hip_rot: lerp_v3(a.r_hip_rot, b.r_hip_rot, t),
+            r_knee_rx: lerp_f64(a.r_knee_rx, b.r_knee_rx, t),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Char3D {
+    pub anchor: Vec3,
+    pub yaw: f64,
+    pub scale: f64,
+    pub role: u32,
+    pub mood: u32,
+    pub prop: u32,
+    pub hat: i32,
+    pub glasses: bool,
+    pub blink: f64,
+    pub viseme: i32,
+    pub custom_shirt: bool,
+    pub shirt_col: Color,
+    pub custom_pants: bool,
+    pub pants_col: Color,
+    pub skin_col: Color,
+    pub pose: Pose3D,
+}
+
+impl Char3D {
+    fn base(anchor: Vec3, yaw: f64, role: u32, mood: u32, t: f64) -> Char3D {
+        Char3D {
+            anchor: anchor,
+            yaw: yaw,
+            scale: 1.0,
+            role: role,
+            mood: mood,
+            prop: PROP3D_NONE,
+            hat: -1,
+            glasses: role == 3,
+            blink: 0.0,
+            viseme: 0,
+            custom_shirt: false,
+            shirt_col: Color::new(0.22, 0.46, 0.78),
+            custom_pants: false,
+            pants_col: Color::new(0.18, 0.22, 0.30),
+            skin_col: Color::new(0.92, 0.74, 0.60),
+            pose: Pose3D::idle(t),
+        }
+    }
+
+    pub fn worker(anchor: Vec3, yaw: f64, mood: u32, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 0, mood, t)
+    }
+    pub fn boss(anchor: Vec3, yaw: f64, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 1, MOOD_SMUG, t)
+    }
+    pub fn mogul(anchor: Vec3, yaw: f64, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 2, MOOD_SMUG, t)
+    }
+    pub fn scientist(anchor: Vec3, yaw: f64, mood: u32, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 3, mood, t)
+    }
+    pub fn runner(anchor: Vec3, yaw: f64, mood: u32, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 4, mood, t)
+    }
+    pub fn official(anchor: Vec3, yaw: f64, mood: u32, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 5, mood, t)
+    }
+    pub fn civilian(anchor: Vec3, yaw: f64, mood: u32, t: f64) -> Char3D {
+        Char3D::base(anchor, yaw, 6, mood, t)
+    }
+
+    pub fn with_scale(self, s: f64) -> Char3D { let mut c = self; c.scale = fmax(s, 0.1); c }
+    pub fn with_pose(self, p: Pose3D) -> Char3D { let mut c = self; c.pose = p; c }
+    pub fn with_pose_id(self, id: i32, t: f64) -> Char3D { let mut c = self; c.pose = Pose3D::from_id(id, t); c }
+    pub fn with_pose_blend_id(self, p0: i32, p1: i32, alpha: f64, t: f64) -> Char3D {
+        let mut c = self;
+        c.pose = Pose3D::lerp(Pose3D::from_id(p0, t), Pose3D::from_id(p1, t), alpha);
+        c
+    }
+    pub fn with_prop(self, pr: u32) -> Char3D { let mut c = self; c.prop = pr; c }
+    pub fn with_hat(self, h: i32) -> Char3D { let mut c = self; c.hat = h; c }
+    pub fn with_glasses(self, g: bool) -> Char3D { let mut c = self; c.glasses = g; c }
+    pub fn with_blink(self, b: f64) -> Char3D { let mut c = self; c.blink = clamp01(b); c }
+    pub fn with_viseme(self, v: i32) -> Char3D { let mut c = self; c.viseme = v; c }
+    pub fn with_shirt(self, col: Color) -> Char3D { let mut c = self; c.custom_shirt = true; c.shirt_col = col; c }
+    pub fn with_pants(self, col: Color) -> Char3D { let mut c = self; c.custom_pants = true; c.pants_col = col; c }
+    pub fn with_skin(self, col: Color) -> Char3D { let mut c = self; c.skin_col = col; c }
+
+    fn resolved_shirt(self) -> Color {
+        if self.custom_shirt { return self.shirt_col; }
+        if self.role == 0 { Color::new(0.86, 0.42, 0.14) }
+        else if self.role == 1 { Color::new(0.24, 0.24, 0.30) }
+        else if self.role == 2 { Color::new(0.14, 0.14, 0.18) }
+        else if self.role == 3 { Color::new(0.94, 0.95, 0.97) }
+        else if self.role == 4 { Color::new(0.14, 0.68, 0.52) }
+        else if self.role == 5 { Color::new(0.14, 0.24, 0.48) }
+        else { Color::new(0.28, 0.52, 0.80) }
+    }
+
+    fn resolved_pants(self) -> Color {
+        if self.custom_pants { return self.pants_col; }
+        if self.role == 0 { Color::new(0.18, 0.28, 0.46) }
+        else if self.role == 1 { Color::new(0.16, 0.16, 0.20) }
+        else if self.role == 2 { Color::new(0.12, 0.12, 0.15) }
+        else if self.role == 3 { Color::new(0.22, 0.28, 0.36) }
+        else if self.role == 4 { Color::new(0.14, 0.16, 0.20) }
+        else { Color::new(0.18, 0.22, 0.28) }
+    }
+
+    fn resolved_hat(self) -> i32 {
+        if self.hat >= 0 { return self.hat; }
+        if self.role == 0 { 5 }
+        else if self.role == 1 { 2 }
+        else if self.role == 2 { 3 }
+        else if self.role == 5 { 1 }
+        else { 0 }
+    }
+
+    pub fn right_hand_xform(self) -> Xform {
+        let p = self.pose;
+        let root = xf_at(self.anchor, 0.0, self.yaw, 0.0);
+        let pelv = root.compose(xf_at(
+            Vec3::new(p.pelvis_offset.x * self.scale, (0.86 + p.pelvis_offset.y) * self.scale, p.pelvis_offset.z * self.scale),
+            p.pelvis_rot.x, p.pelvis_rot.y, p.pelvis_rot.z,
+        ));
+        let spine = pelv.compose(xf_at(Vec3::new(0.0, 0.10 * self.scale, 0.0), p.spine_rot.x, p.spine_rot.y, p.spine_rot.z));
+        let sh = spine.compose(xf_at(Vec3::new(-0.22 * self.scale, 0.38 * self.scale, 0.0), p.r_shoulder_rot.x, p.r_shoulder_rot.y, p.r_shoulder_rot.z));
+        let elb = sh.compose(xf_at(Vec3::new(0.0, -0.26 * self.scale, 0.0), p.r_elbow_rx, 0.0, 0.0));
+        elb.compose(xf_at(Vec3::new(0.0, -0.25 * self.scale, 0.0), 0.0, 0.0, 0.0))
+    }
+
+    pub fn left_hand_xform(self) -> Xform {
+        let p = self.pose;
+        let root = xf_at(self.anchor, 0.0, self.yaw, 0.0);
+        let pelv = root.compose(xf_at(
+            Vec3::new(p.pelvis_offset.x * self.scale, (0.86 + p.pelvis_offset.y) * self.scale, p.pelvis_offset.z * self.scale),
+            p.pelvis_rot.x, p.pelvis_rot.y, p.pelvis_rot.z,
+        ));
+        let spine = pelv.compose(xf_at(Vec3::new(0.0, 0.10 * self.scale, 0.0), p.spine_rot.x, p.spine_rot.y, p.spine_rot.z));
+        let sh = spine.compose(xf_at(Vec3::new(0.22 * self.scale, 0.38 * self.scale, 0.0), p.l_shoulder_rot.x, p.l_shoulder_rot.y, p.l_shoulder_rot.z));
+        let elb = sh.compose(xf_at(Vec3::new(0.0, -0.26 * self.scale, 0.0), p.l_elbow_rx, 0.0, 0.0));
+        elb.compose(xf_at(Vec3::new(0.0, -0.25 * self.scale, 0.0), 0.0, 0.0, 0.0))
+    }
+
+    pub fn emit(self, scene: &mut Scene) {
+        let p = self.pose;
+        let skin = pbr(self.skin_col, 0.55, 0.0, 0);
+        let shirt = pbr(self.resolved_shirt(), 0.72, 0.0, 0);
+        let pants = pbr(self.resolved_pants(), 0.78, 0.0, 0);
+        let shoe = pbr(Color::new(0.14, 0.12, 0.11), 0.45, 0.05, 0);
+        let hair = pbr(Color::new(0.14, 0.10, 0.08), 0.65, 0.0, 0);
+        let eye_w = pbr(Color::new(0.98, 0.98, 0.99), 0.20, 0.0, 0);
+        let eye_p = pbr(Color::new(0.05, 0.06, 0.08), 0.12, 0.0, 0);
+        let mouth_m = pbr(Color::new(0.45, 0.12, 0.12), 0.40, 0.0, 0);
+
+        scene.add_ao_blob(self.anchor, 0.42 * self.scale, 0.34 * self.scale, 0.58);
+
+        // Root character transform
+        scene.push_transform_scaled(xf_at(self.anchor, 0.0, self.yaw, 0.0), self.scale);
+
+        // Pelvis
+        scene.push_transform(xf_at(
+            Vec3::new(p.pelvis_offset.x, 0.86 + p.pelvis_offset.y, p.pelvis_offset.z),
+            p.pelvis_rot.x, p.pelvis_rot.y, p.pelvis_rot.z,
+        ));
+        add_round_box(scene, xf_at(Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0), 0.30, 0.16, 0.20, 0.04, pants);
+
+        // --- LEFT LEG ---
+        scene.push_transform(xf_at(Vec3::new(0.095, -0.05, 0.0), p.l_hip_rot.x, p.l_hip_rot.y, p.l_hip_rot.z));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.19, 0.0), 0.0, 0.0, 0.0), 0.068, 0.24, pants);
+        scene.push_transform(xf_at(Vec3::new(0.0, -0.38, 0.0), p.l_knee_rx, 0.0, 0.0));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.18, 0.0), 0.0, 0.0, 0.0), 0.056, 0.24, pants);
+        add_round_box(scene, xf_at(Vec3::new(0.0, -0.39, 0.045), 0.0, 0.0, 0.0), 0.11, 0.08, 0.22, 0.025, shoe);
+        scene.pop_transform();
+        scene.pop_transform();
+
+        // --- RIGHT LEG ---
+        scene.push_transform(xf_at(Vec3::new(-0.095, -0.05, 0.0), p.r_hip_rot.x, p.r_hip_rot.y, p.r_hip_rot.z));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.19, 0.0), 0.0, 0.0, 0.0), 0.068, 0.24, pants);
+        scene.push_transform(xf_at(Vec3::new(0.0, -0.38, 0.0), p.r_knee_rx, 0.0, 0.0));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.18, 0.0), 0.0, 0.0, 0.0), 0.056, 0.24, pants);
+        add_round_box(scene, xf_at(Vec3::new(0.0, -0.39, 0.045), 0.0, 0.0, 0.0), 0.11, 0.08, 0.22, 0.025, shoe);
+        scene.pop_transform();
+        scene.pop_transform();
+
+        // --- SPINE / TORSO ---
+        scene.push_transform(xf_at(Vec3::new(0.0, 0.10, 0.0), p.spine_rot.x, p.spine_rot.y, p.spine_rot.z));
+        add_round_box(scene, xf_at(Vec3::new(0.0, 0.21, 0.0), 0.0, 0.0, 0.0), 0.36, 0.42, 0.22, 0.05, shirt);
+        // Tie / collar accent for boss, mogul, scientist
+        if self.role == 1 || self.role == 2 || self.role == 3 {
+            let tie_col = if self.role == 3 { Color::new(0.14, 0.56, 0.72) } else { Color::new(0.76, 0.12, 0.14) };
+            add_box(scene, xf_at(Vec3::new(0.0, 0.24, 0.115), 0.0, 0.0, 0.0), 0.05, 0.24, 0.02, pbr(tie_col, 0.45, 0.0, 0));
+        }
+
+        // --- NECK & 3D HEAD ---
+        scene.push_transform(xf_at(Vec3::new(0.0, 0.46, 0.0), p.head_rot.x, p.head_rot.y, p.head_rot.z));
+        add_cylinder(scene, xf_at(Vec3::new(0.0, 0.02, 0.0), 0.0, 0.0, 0.0), 0.058, 0.10, skin);
+        put_ball(scene, Vec3::new(0.0, 0.18, 0.0), 0.155, skin);
+        // Ears & nose
+        put_ball(scene, Vec3::new(0.145, 0.18, 0.0), 0.032, skin);
+        put_ball(scene, Vec3::new(-0.145, 0.18, 0.0), 0.032, skin);
+        put_ball(scene, Vec3::new(0.0, 0.175, 0.152), 0.024, skin);
+        // Eyes
+        let eye_open = fmax(0.012, 0.030 * (1.0 - self.blink));
+        put_ball(scene, Vec3::new(0.056, 0.205, 0.132), eye_open, eye_w);
+        put_ball(scene, Vec3::new(-0.056, 0.205, 0.132), eye_open, eye_w);
+        if self.blink < 0.7 {
+            put_ball(scene, Vec3::new(0.056, 0.205, 0.152), 0.015, eye_p);
+            put_ball(scene, Vec3::new(-0.056, 0.205, 0.152), 0.015, eye_p);
+        }
+        // Eyebrows (mood-driven angle)
+        let brow_ang = if self.mood == MOOD_ANGRY { 0.30 } else if self.mood == MOOD_SURPRISED { -0.18 } else { 0.0 };
+        add_box(scene, xf_at(Vec3::new(0.056, 0.252, 0.138), 0.0, 0.0, brow_ang), 0.058, 0.014, 0.016, hair);
+        add_box(scene, xf_at(Vec3::new(-0.056, 0.252, 0.138), 0.0, 0.0, -brow_ang), 0.058, 0.014, 0.016, hair);
+        // 3D Viseme Mouth
+        let mh = if self.viseme >= 3 { 0.042 } else if self.viseme >= 1 { 0.024 } else { 0.010 };
+        let mw = if self.mood == MOOD_HAPPY { 0.072 } else { 0.054 };
+        add_round_box(scene, xf_at(Vec3::new(0.0, 0.115, 0.142), 0.0, 0.0, 0.0), mw, mh, 0.02, 0.005, mouth_m);
+
+        // Glasses
+        if self.glasses {
+            let frame = pbr(Color::new(0.10, 0.10, 0.12), 0.25, 0.6, 0);
+            add_box(scene, xf_at(Vec3::new(0.0, 0.208, 0.162), 0.0, 0.0, 0.0), 0.032, 0.010, 0.010, frame);
+            add_round_box(scene, xf_at(Vec3::new(0.058, 0.205, 0.162), 0.0, 0.0, 0.0), 0.068, 0.050, 0.012, 0.006, PBRMaterial::glass(Color::new(0.82, 0.94, 1.0), 1.45));
+            add_round_box(scene, xf_at(Vec3::new(-0.058, 0.205, 0.162), 0.0, 0.0, 0.0), 0.068, 0.050, 0.012, 0.006, PBRMaterial::glass(Color::new(0.82, 0.94, 1.0), 1.45));
+        }
+
+        // Hair cap & Hats
+        put_ball(scene, Vec3::new(0.0, 0.23, -0.02), 0.152, hair);
+        let h_id = self.resolved_hat();
+        if h_id == 1 {
+            // Cap
+            let cap_m = pbr(Color::new(0.14, 0.26, 0.56), 0.65, 0.0, 0);
+            put_ball(scene, Vec3::new(0.0, 0.26, 0.0), 0.158, cap_m);
+            add_round_box(scene, xf_at(Vec3::new(0.0, 0.25, 0.14), 0.10, 0.0, 0.0), 0.18, 0.022, 0.14, 0.008, cap_m);
+        } else if h_id == 2 {
+            // Bowler
+            let bm = pbr(Color::new(0.12, 0.12, 0.15), 0.60, 0.0, 0);
+            add_cylinder(scene, xf_at(Vec3::new(0.0, 0.30, 0.0), 0.0, 0.0, 0.0), 0.21, 0.022, bm);
+            put_ball(scene, Vec3::new(0.0, 0.34, 0.0), 0.145, bm);
+        } else if h_id == 3 {
+            // Top hat
+            let tm = pbr(Color::new(0.09, 0.09, 0.11), 0.55, 0.0, 0);
+            add_cylinder(scene, xf_at(Vec3::new(0.0, 0.30, 0.0), 0.0, 0.0, 0.0), 0.22, 0.022, tm);
+            add_cylinder(scene, xf_at(Vec3::new(0.0, 0.43, 0.0), 0.0, 0.0, 0.0), 0.135, 0.26, tm);
+            add_cylinder(scene, xf_at(Vec3::new(0.0, 0.33, 0.0), 0.0, 0.0, 0.0), 0.139, 0.036, pbr(Color::new(0.84, 0.16, 0.16), 0.4, 0.0, 0));
+        } else if h_id == 5 {
+            // Hard hat
+            let hm = pbr(Color::new(0.96, 0.78, 0.12), 0.28, 0.05, 0);
+            put_ball(scene, Vec3::new(0.0, 0.27, 0.0), 0.168, hm);
+            add_cylinder(scene, xf_at(Vec3::new(0.0, 0.25, 0.02), 0.0, 0.0, 0.0), 0.195, 0.024, hm);
+        }
+        scene.pop_transform(); // end head
+
+        // --- LEFT ARM ---
+        scene.push_transform(xf_at(Vec3::new(0.22, 0.38, 0.0), p.l_shoulder_rot.x, p.l_shoulder_rot.y, p.l_shoulder_rot.z));
+        put_ball(scene, Vec3::new(0.0, 0.0, 0.0), 0.062, shirt);
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.13, 0.0), 0.0, 0.0, 0.0), 0.048, 0.18, shirt);
+        scene.push_transform(xf_at(Vec3::new(0.0, -0.26, 0.0), p.l_elbow_rx, 0.0, 0.0));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.12, 0.0), 0.0, 0.0, 0.0), 0.042, 0.16, skin);
+        put_ball(scene, Vec3::new(0.0, -0.25, 0.0), 0.048, skin);
+        scene.pop_transform();
+        scene.pop_transform();
+
+        // --- RIGHT ARM + HAND SOCKET PROPS ---
+        scene.push_transform(xf_at(Vec3::new(-0.22, 0.38, 0.0), p.r_shoulder_rot.x, p.r_shoulder_rot.y, p.r_shoulder_rot.z));
+        put_ball(scene, Vec3::new(0.0, 0.0, 0.0), 0.062, shirt);
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.13, 0.0), 0.0, 0.0, 0.0), 0.048, 0.18, shirt);
+        scene.push_transform(xf_at(Vec3::new(0.0, -0.26, 0.0), p.r_elbow_rx, 0.0, 0.0));
+        add_capsule(scene, xf_at(Vec3::new(0.0, -0.12, 0.0), 0.0, 0.0, 0.0), 0.042, 0.16, skin);
+        put_ball(scene, Vec3::new(0.0, -0.25, 0.0), 0.048, skin);
+
+        if self.prop != PROP3D_NONE {
+            scene.push_transform(xf_at(Vec3::new(0.0, -0.25, 0.03), 0.0, 0.0, 0.0));
+            if self.prop == PROP3D_CROWBAR {
+                let iron = pbr(Color::new(0.32, 0.34, 0.38), 0.35, 0.85, 0);
+                add_cylinder(scene, xf_at(Vec3::new(0.0, 0.0, 0.25), 1.5708, 0.0, 0.0), 0.018, 0.65, iron);
+            } else if self.prop == PROP3D_CANE {
+                let wood = pbr(Color::new(0.34, 0.20, 0.10), 0.42, 0.0, 0);
+                add_cylinder(scene, xf_at(Vec3::new(0.0, -0.35, 0.05), 0.0, 0.0, 0.0), 0.016, 0.85, wood);
+                put_ball(scene, Vec3::new(0.0, 0.08, 0.05), 0.030, pbr(Color::new(0.92, 0.76, 0.24), 0.2, 0.9, 0));
+            } else if self.prop == PROP3D_CLIPBOARD {
+                add_round_box(scene, xf_at(Vec3::new(0.0, 0.02, 0.12), -0.4, 0.0, 0.0), 0.24, 0.32, 0.018, 0.005, pbr(Color::new(0.55, 0.36, 0.18), 0.6, 0.0, 0));
+                add_box(scene, xf_at(Vec3::new(0.0, 0.02, 0.132), -0.4, 0.0, 0.0), 0.20, 0.26, 0.006, pbr(Color::new(0.96, 0.96, 0.94), 0.8, 0.0, 0));
+            } else if self.prop == PROP3D_FLASHLIGHT {
+                let body = pbr(Color::new(0.18, 0.20, 0.24), 0.35, 0.7, 0);
+                let bulb = PBRMaterial::new(Color::new(1.0, 0.95, 0.78)).with_emissive(Color::new(1.0, 0.94, 0.72), 4.5);
+                add_cylinder(scene, xf_at(Vec3::new(0.0, 0.0, 0.10), 1.5708, 0.0, 0.0), 0.026, 0.22, body);
+                add_cone(scene, xf_at(Vec3::new(0.0, 0.0, 0.23), -1.5708, 0.0, 0.0), 0.042, 0.06, bulb);
+                scene.add_point_light(PointLight {
+                    position: Vec3::new(0.0, 0.0, 0.36),
+                    color: Color::new(1.0, 0.92, 0.72),
+                    intensity: 7.5,
+                });
+            } else if self.prop == PROP3D_PHONE {
+                add_round_box(scene, xf_at(Vec3::new(0.0, 0.04, 0.08), -0.35, 0.0, 0.0), 0.075, 0.14, 0.012, 0.004, pbr(Color::new(0.10, 0.12, 0.16), 0.2, 0.5, 0));
+                add_box(scene, xf_at(Vec3::new(0.0, 0.04, 0.088), -0.35, 0.0, 0.0), 0.064, 0.12, 0.004, PBRMaterial::new(Color::new(0.4, 0.8, 1.0)).with_emissive(Color::new(0.4, 0.8, 1.0), 2.0));
+            } else if self.prop == PROP3D_SPOON {
+                let steel = pbr(Color::new(0.82, 0.84, 0.88), 0.2, 0.95, 0);
+                add_cylinder(scene, xf_at(Vec3::new(0.0, 0.0, 0.12), 1.5708, 0.0, 0.0), 0.008, 0.22, steel);
+                put_ball(scene, Vec3::new(0.0, 0.0, 0.25), 0.032, steel);
+            }
+            scene.pop_transform();
+        }
+        scene.pop_transform(); // end right forearm
+        scene.pop_transform(); // end right upper arm
+
+        scene.pop_transform(); // end spine
+        scene.pop_transform(); // end pelvis
+        scene.pop_transform(); // end root
+    }
+}

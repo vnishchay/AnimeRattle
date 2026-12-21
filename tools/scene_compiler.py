@@ -22,6 +22,7 @@ Usage:
 """
 import argparse
 import difflib
+import hashlib
 import json
 import shlex
 import subprocess
@@ -32,6 +33,49 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = REPO_ROOT / "rattle_ai" / "assets_registry.json"
 BUILD_RENDER_SH = REPO_ROOT / "rattle_ai" / "build_and_render.sh"
+TEX_CACHE_DIR = REPO_ROOT / ".rattle_cache" / "tex"
+
+POSE3D_MAP = {
+    "idle": "POSE3D_IDLE",
+    "walk": "POSE3D_WALK",
+    "wave": "POSE3D_WAVE",
+    "point": "POSE3D_POINT",
+    "explain": "POSE3D_EXPLAIN",
+    "celebrate": "POSE3D_CELEBRATE",
+    "sit": "POSE3D_SIT",
+    "run": "POSE3D_RUN",
+}
+
+PROP3D_MAP = {
+    "none": "PROP3D_NONE",
+    "crowbar": "PROP3D_CROWBAR",
+    "cane": "PROP3D_CANE",
+    "spoon": "PROP3D_SPOON",
+    "clipboard": "PROP3D_CLIPBOARD",
+    "flashlight": "PROP3D_FLASHLIGHT",
+    "phone": "PROP3D_PHONE",
+}
+
+
+def ensure_ppm_texture(tex_path: str, base_dir: Path | None = None) -> str:
+    """Return a .ppm/.arx path readable by studio_engine, auto-converting PNG/JPG via Pillow."""
+    p = Path(tex_path)
+    if not p.is_absolute() and base_dir is not None and (base_dir / p).exists():
+        p = (base_dir / p).resolve()
+    elif not p.is_absolute() and (REPO_ROOT / p).exists():
+        p = (REPO_ROOT / p).resolve()
+    if p.suffix.lower() in (".ppm", ".arx"):
+        return str(p).replace("\\", "/")
+    if not p.exists():
+        raise FileNotFoundError(f"Texture file not found: {p}")
+    TEX_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(p.read_bytes()).hexdigest()[:12]
+    out_ppm = TEX_CACHE_DIR / f"{p.stem}_{h}.ppm"
+    if not out_ppm.exists():
+        from PIL import Image
+        im = Image.open(p).convert("RGB")
+        im.save(out_ppm, format="PPM")
+    return str(out_ppm).replace("\\", "/")
 
 SKY_MAP = {
     "sunset": "SKY_SUNSET",
@@ -341,6 +385,40 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
         if shot.get("lights"):
             studio_imports.add("PointLight")
 
+        for pi_grp in shot.get("prefab_instances", []):
+            aid = pi_grp.get("id")
+            if aid not in registry:
+                suggestions = difflib.get_close_matches(str(aid), list(registry.keys()), n=5, cutoff=0.3)
+                raise ValueError(f"Shot {s_idx} prefab_instances: unknown asset id `{aid}`. Closest: {suggestions}")
+            entry = registry[aid]
+            crate_imports.setdefault(entry["crate"], set()).add(entry["fn"])
+            studio_imports.add("xf_at")
+
+        for ch3 in shot.get("characters_3d", []):
+            crate_imports.setdefault("char3d_rig", set()).add("Char3D")
+            studio_imports.add("auto_blink")
+            if ch3.get("speaking", True) and not words_schedule:
+                studio_imports.add("viseme_from_text_time")
+            mood_key = str(ch3.get("mood", "calm")).lower()
+            if mood_key not in MOOD_MAP:
+                raise ValueError(f"Shot {s_idx}: unknown 3D char mood `{mood_key}`")
+            if str(ch3.get("role", "scientist")).lower() not in ("boss", "mogul"):
+                studio_imports.add(MOOD_MAP[mood_key])
+            pose_key = str(ch3.get("pose", "idle")).lower()
+            if pose_key not in POSE3D_MAP:
+                raise ValueError(f"Shot {s_idx}: unknown 3D pose `{pose_key}`. Valid: {sorted(POSE3D_MAP)}")
+            crate_imports["char3d_rig"].add(POSE3D_MAP[pose_key])
+            if ch3.get("pose_end"):
+                pe_key = str(ch3["pose_end"]).lower()
+                if pe_key not in POSE3D_MAP:
+                    raise ValueError(f"Shot {s_idx}: unknown 3D pose_end `{pe_key}`")
+                crate_imports["char3d_rig"].add(POSE3D_MAP[pe_key])
+            if ch3.get("prop"):
+                pr_key = str(ch3["prop"]).lower()
+                if pr_key not in PROP3D_MAP:
+                    raise ValueError(f"Shot {s_idx}: unknown 3D prop `{pr_key}`. Valid: {sorted(PROP3D_MAP)}")
+                crate_imports["char3d_rig"].add(PROP3D_MAP[pr_key])
+
         for obj in shot.get("obj_meshes", []):
             studio_imports.update({"load_obj_file", "pbr", "PBRMaterial"})
 
@@ -469,7 +547,29 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
             if "intensity" in sun:
                 lines.append(f"{indent}scene.sun.intensity = {f64(sun['intensity'])};")
 
-        # Ground plane
+        # Atmospheric fog, volumetric sun god-rays, and multi-mip bloom
+        fog = shot.get("fog")
+        if fog:
+            lines.append(
+                f"{indent}scene.set_fog({f64(fog.get('density', 0.02))}, "
+                f"{f64(fog.get('height_falloff', 0.08))}, "
+                f"{color_expr(fog.get('color', [0.62, 0.74, 0.90]))}, "
+                f"{f64(fog.get('aerial_perspective', 0.70))});"
+            )
+        gr = shot.get("god_rays")
+        if gr:
+            lines.append(
+                f"{indent}scene.set_god_rays({f64(gr.get('strength', 0.5))}, "
+                f"{f64(gr.get('max_dist', 28.0))}, {int(gr.get('steps', 12))});"
+            )
+        bl = shot.get("bloom")
+        if bl:
+            lines.append(
+                f"{indent}scene.set_bloom({f64(bl.get('strength', 0.35))}, "
+                f"{f64(bl.get('threshold', 0.85))}, {f64(bl.get('knee', 0.35))});"
+            )
+
+        # Ground plane (with optional UV/triplanar image texture & normal map)
         ground = shot.get("ground")
         if ground is not None:
             g_col = ground.get("color", [0.80, 0.72, 0.58])
@@ -478,10 +578,24 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
             g_pat = int(ground.get("pattern", 1))
             g_size = ground.get("size", [42.0, 0.4, 42.0])
             g_pos = ground.get("pos", [0.0, -0.2, -8.0])
+            gmat = f"pbr({color_expr(g_col)}, {f64(g_rough)}, {f64(g_metal)}, {g_pat})"
+            if ground.get("texture"):
+                ppm = ensure_ppm_texture(ground["texture"], base_dir)
+                lines.append(f'{indent}let g_tex_id = scene.load_texture("{ppm}");')
+                gmat += ".with_texture(g_tex_id)"
+                if "triplanar_scale" in ground:
+                    gmat += f".with_triplanar({f64(ground['triplanar_scale'])})"
+                elif "uv_scale" in ground:
+                    gmat += f".with_uv_scale({f64(ground['uv_scale'])})"
+            if ground.get("normal_map"):
+                nppm = ensure_ppm_texture(ground["normal_map"], base_dir)
+                lines.append(f'{indent}let g_ntex_id = scene.load_texture("{nppm}");')
+                gmat += f".with_normal_map(g_ntex_id, {f64(ground.get('bump', 1.0))})"
+            elif "bump" in ground:
+                gmat += f".with_bump({f64(ground['bump'])})"
             lines.append(
                 f"{indent}add_box(&mut scene, xf_at({vec3_expr(g_pos)}, 0.0, 0.0, 0.0), "
-                f"{f64(g_size[0])}, {f64(g_size[1])}, {f64(g_size[2])}, "
-                f"pbr({color_expr(g_col)}, {f64(g_rough)}, {f64(g_metal)}, {g_pat}));"
+                f"{f64(g_size[0])}, {f64(g_size[1])}, {f64(g_size[2])}, {gmat});"
             )
 
         # Water plane
@@ -524,6 +638,84 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
                 lines.append(f"{indent}    let t = t + {f64(t_off)};")
             lines.append(f"{indent}    {snippet}")
             lines.append(f"{indent}}}")
+
+        # Instanced Lego Prefabs (register once, place dozens/hundreds via TLAS BVH)
+        for pi_idx, pi_grp in enumerate(shot.get("prefab_instances", [])):
+            entry = registry[pi_grp["id"]]
+            snippet_sub = entry["snippet"].replace("&mut scene", "&mut sub")
+            lines.append(f"{indent}{{ // Instanced Prefab: {pi_grp['id']}")
+            lines.append(f"{indent}    let mut sub = Scene::new();")
+            lines.append(f"{indent}    let pos = Vec3::new(0.0, 0.0, 0.0);")
+            if "yaw" in snippet_sub:
+                lines.append(f"{indent}    let yaw: f64 = 0.0;")
+            lines.append(f"{indent}    {snippet_sub}")
+            lines.append(f"{indent}    let pid_{pi_idx} = scene.register_prefab_from_scene(&sub);")
+            for pl in pi_grp.get("placements", []):
+                p_pos = pl.get("pos", [0.0, 0.0, -6.0])
+                p_yaw = float(pl.get("yaw", 0.0))
+                p_sc = pl.get("scale", 1.0)
+                if isinstance(p_sc, list):
+                    sc_expr = vec3_expr(p_sc)
+                else:
+                    sc_expr = f"Vec3::new({f64(p_sc)}, {f64(p_sc)}, {f64(p_sc)})"
+                lines.append(
+                    f"{indent}    scene.add_prefab_instance(pid_{pi_idx}, "
+                    f"xf_at({vec3_expr(p_pos)}, 0.0, {f64(p_yaw)}, 0.0), {sc_expr});"
+                )
+            lines.append(f"{indent}}}")
+
+        # Articulated 3D hierarchical characters (Char3D — 360-degree orbitable)
+        for ch3 in shot.get("characters_3d", []):
+            role = str(ch3.get("role", "scientist")).lower()
+            pos = ch3.get("pos", [0.0, 0.0, -3.5])
+            pos_end = ch3.get("pos_end")
+            yaw = float(ch3.get("yaw", 0.0))
+            yaw_end = ch3.get("yaw_end")
+            mood_const = MOOD_MAP[str(ch3.get("mood", "calm")).lower()]
+            pose_const = POSE3D_MAP[str(ch3.get("pose", "idle")).lower()]
+            easing = str(ch3.get("easing", "smoothstep"))
+            pos_e = vec3_expr(pos, pos_end, "c3u")
+            yaw_e = scalar_lerp_expr(yaw, yaw_end, "c3u")
+            if role == "worker":
+                ctor = f"Char3D::worker({pos_e}, {yaw_e}, {mood_const}, t)"
+            elif role == "boss":
+                ctor = f"Char3D::boss({pos_e}, {yaw_e}, t)"
+            elif role == "mogul":
+                ctor = f"Char3D::mogul({pos_e}, {yaw_e}, t)"
+            elif role == "runner":
+                ctor = f"Char3D::runner({pos_e}, {yaw_e}, {mood_const}, t)"
+            elif role == "official":
+                ctor = f"Char3D::official({pos_e}, {yaw_e}, {mood_const}, t)"
+            elif role == "civilian":
+                ctor = f"Char3D::civilian({pos_e}, {yaw_e}, {mood_const}, t)"
+            else:
+                ctor = f"Char3D::scientist({pos_e}, {yaw_e}, {mood_const}, t)"
+            chain = [ctor]
+            if "scale" in ch3:
+                chain.append(f".with_scale({f64(ch3['scale'])})")
+            if ch3.get("pose_end"):
+                pe_const = POSE3D_MAP[str(ch3["pose_end"]).lower()]
+                chain.append(f".with_pose_blend_id({pose_const}, {pe_const}, c3u, t)")
+            else:
+                chain.append(f".with_pose_id({pose_const}, t)")
+            chain.append(".with_blink(auto_blink(t))")
+            if ch3.get("prop"):
+                chain.append(f".with_prop({PROP3D_MAP[str(ch3['prop']).lower()]})")
+            if "hat" in ch3:
+                chain.append(f".with_hat({int(ch3['hat'])})")
+            if "glasses" in ch3:
+                chain.append(f".with_glasses({'true' if ch3['glasses'] else 'false'})")
+            if "shirt" in ch3:
+                chain.append(f".with_shirt({color_expr(ch3['shirt'])})")
+            if "pants" in ch3:
+                chain.append(f".with_pants({color_expr(ch3['pants'])})")
+            if ch3.get("speaking", True):
+                if words_schedule:
+                    chain.append(".with_viseme(synced_viseme(t))")
+                else:
+                    wps = f64(ch3.get("words_per_sec", 2.6))
+                    chain.append(f".with_viseme(viseme_from_text_time(t, {wps}))")
+            lines.append(f"{indent}{{ let c3u = {ease_u_expr(easing)}; {''.join(chain)}.emit(&mut scene); }}")
 
         # Custom .OBJ triangle meshes
         for obj in shot.get("obj_meshes", []):

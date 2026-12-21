@@ -1,12 +1,12 @@
 {
   "overall_status": "PASS",
-  "updated_at": "2026-12-21 04:51:36 UTC",
+  "updated_at": "2026-12-21 08:58:29 UTC",
   "summary": {
     "rattle_files": 16,
     "native_files": 10,
     "tests_passed": 205,
     "tests_total": 205,
-    "renders_count": 69
+    "renders_count": 73
   },
   "agents": [
     {
@@ -116,7 +116,7 @@
       "status": "pass",
       "passed": 58,
       "total": 58,
-      "duration": "0.33s",
+      "duration": "0.35s",
       "notes": "Three.js Python SDK & CLI unittest suite"
     },
     {
@@ -125,7 +125,7 @@
       "status": "pass",
       "passed": 13,
       "total": 13,
-      "duration": "0.19s",
+      "duration": "0.21s",
       "notes": "Scene IR v1 JSON & Rattle crate syntax verifier"
     },
     {
@@ -134,7 +134,7 @@
       "status": "pass",
       "passed": 7,
       "total": 7,
-      "duration": "2.52s",
+      "duration": "4.05s",
       "notes": "Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer"
     }
   ],
@@ -180,6 +180,27 @@
       "type": "image",
       "meta": "Side-by-side comparison",
       "description": "Comparison sheet of AnimeRattle railroad render against reference Short"
+    },
+    {
+      "title": "Char Pro Turnaround",
+      "file": "char_pro_turnaround.png",
+      "type": "image",
+      "meta": "636 KB",
+      "description": "Rendered output (636 KB)"
+    },
+    {
+      "title": "Hero Shot01 Parity",
+      "file": "hero_shot01_parity.png",
+      "type": "image",
+      "meta": "622 KB",
+      "description": "Rendered output (622 KB)"
+    },
+    {
+      "title": "Hero Shot01 Side By Side",
+      "file": "hero_shot01_side_by_side.jpg",
+      "type": "image",
+      "meta": "342 KB",
+      "description": "Rendered output (342 KB)"
     },
     {
       "title": "Lw38 0",
@@ -427,6 +448,13 @@
       "description": "Compiled by Anthropic bin/rattle from rattle/real_demo/src/main.rt (BVH + GGX PBR + ACES, zero C!)"
     },
     {
+      "title": "Ref Shot01 P2",
+      "file": "ref_shot01_p2.png",
+      "type": "image",
+      "meta": "724 KB",
+      "description": "Rendered output (724 KB)"
+    },
+    {
       "title": "Ricksclips Railroad Bench",
       "file": "ricksclips_railroad_bench.mp4",
       "type": "video",
@@ -662,6 +690,9 @@
     "[test-runner 2026-12-21 02:16:08 UTC] PASS: 198/198 checks across 5 suites in 0.75s; 67 renders indexed.",
     "[test-runner 2026-12-21 02:41:40 UTC] PASS: 198/198 checks across 5 suites in 0.63s; 69 renders indexed.",
     "[test-runner 2026-12-21 04:44:12 UTC] PASS: 205/205 checks across 6 suites in 3.37s; 69 renders indexed.",
-    "[test-runner 2026-12-21 04:51:36 UTC] PASS: 205/205 checks across 6 suites in 3.15s; 69 renders indexed."
+    "[test-runner 2026-12-21 04:51:36 UTC] PASS: 205/205 checks across 6 suites in 3.15s; 69 renders indexed.",
+    "[test-runner 2026-12-21 05:44:58 UTC] FAIL: 204/205 checks across 6 suites in 4.44s; 72 renders indexed.",
+    "[test-runner 2026-12-21 05:46:14 UTC] PASS: 205/205 checks across 6 suites in 3.95s; 72 renders indexed.",
+    "[test-runner 2026-12-21 08:58:29 UTC] PASS: 205/205 checks across 6 suites in 4.71s; 73 renders indexed."
   ]
 }

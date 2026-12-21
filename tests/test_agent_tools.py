@@ -280,6 +280,104 @@ fn main() {
             self.assertTrue((out_dir / "demo_manifest_storyboard.jpg").exists())
             self.assertTrue((out_dir / "qa_report.json").exists())
 
+            # 3. Deep 3D World Integration Test:
+            #    Instanced Prefabs (TLAS BVH) + PNG->PPM Triplanar Texture + Height Fog +
+            #    Volumetric God-Rays + Multi-Mip Bloom + Articulated 3D Characters (Char3D) + Orbit Camera
+            tex_png = td_path / "cobble.png"
+            tim = Image.new("RGB", (32, 32), (160, 140, 120))
+            for y in range(32):
+                for x in range(32):
+                    if ((x // 8) + (y // 8)) % 2 == 0:
+                        tim.putpixel((x, y), (195, 175, 150))
+            tim.save(tex_png)
+
+            deep_manifest = td_path / "deep_world.json"
+            deep_manifest.write_text(
+                json.dumps({
+                    "title": "Deep 3D World Full-Gap Verification",
+                    "fps": 24,
+                    "threads": 4,
+                    "shots": [
+                        {
+                            "name": "deep_world_hero",
+                            "duration": 1.0,
+                            "sky": "sunset",
+                            "sun": {"direction": [0.45, 0.35, -0.82], "color": [1.0, 0.78, 0.45], "intensity": 3.2},
+                            "fog": {"density": 0.022, "height_falloff": 0.09, "color": [0.85, 0.65, 0.48], "aerial_perspective": 0.75},
+                            "god_rays": {"strength": 0.65, "max_dist": 24.0, "steps": 8},
+                            "bloom": {"strength": 0.38, "threshold": 0.80, "knee": 0.35},
+                            "ground": {
+                                "color": [0.95, 0.92, 0.88],
+                                "roughness": 0.55,
+                                "pattern": 0,
+                                "texture": str(tex_png),
+                                "triplanar_scale": 0.5,
+                                "bump": 0.4,
+                            },
+                            "prefab_instances": [
+                                {
+                                    "id": "car.sedan.crimson",
+                                    "placements": [
+                                        {"pos": [-4.5, 0.0, -7.0], "yaw": 0.4, "scale": 0.8},
+                                        {"pos": [4.5, 0.0, -9.0], "yaw": -0.5, "scale": 0.8},
+                                        {"pos": [-2.5, 0.0, -13.0], "yaw": 0.9, "scale": 0.85},
+                                        {"pos": [3.0, 0.0, -14.0], "yaw": -0.8, "scale": 0.85},
+                                    ],
+                                }
+                            ],
+                            "characters_3d": [
+                                {
+                                    "role": "scientist",
+                                    "pos": [-0.8, 0.0, -3.6],
+                                    "yaw": 0.25,
+                                    "mood": "happy",
+                                    "pose": "wave",
+                                    "pose_end": "celebrate",
+                                    "prop": "flashlight",
+                                    "glasses": True,
+                                },
+                                {
+                                    "role": "worker",
+                                    "pos": [1.1, 0.0, -4.2],
+                                    "yaw": -0.35,
+                                    "mood": "calm",
+                                    "pose": "walk",
+                                    "prop": "crowbar",
+                                },
+                            ],
+                            "camera": {
+                                "fov": 48.0,
+                                "pos": [0.0, 2.3, 4.5],
+                                "target": [0.0, 1.2, -5.0],
+                                "easing": "smoothstep",
+                                "orbit_angle": 0.45,
+                                "handheld": 0.02,
+                            },
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            deep_out_dir = td_path / "deep_out"
+            r3 = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools" / "produce_short.py"),
+                    "--manifest", str(deep_manifest),
+                    "--out-dir", str(deep_out_dir),
+                    "--storyboard", "2",
+                    "--width", "180",
+                    "--height", "320",
+                    "--spp", "1",
+                    "--threads", "4",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r3.returncode, 0, f"deep 3D world render failed:\n{r3.stderr}")
+            self.assertTrue((deep_out_dir / "deep_world_storyboard.jpg").exists())
+            self.assertTrue((deep_out_dir / "qa_report.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

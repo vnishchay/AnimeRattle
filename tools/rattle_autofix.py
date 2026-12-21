@@ -40,9 +40,10 @@ FLOAT_ARG_FUNCS = {
 
 STUDIO_ENGINE_SYMBOLS = {
     # Types
-    "Camera", "Char2D", "Color", "PBRMaterial", "PointLight", "Scene", "TriMesh", "Vec3", "Xform",
+    "Camera", "Char2D", "Color", "MeshInstance", "PBRMaterial", "PointLight", "Prefab", "PrefabInstance", "Scene", "TriMesh", "Vec3", "Xform",
     # Constants
     "WIDTH", "HEIGHT", "FRAMES",
+    "TEX_MAP_UV", "TEX_MAP_TRIPLANAR",
     "SKY_SUNSET", "SKY_ALPINE_NOON", "SKY_NIGHT_AURORA", "SKY_NEON_CYBER", "SKY_STUDIO_COVE", "SKY_CUSTOM",
     "MOOD_CALM", "MOOD_ANGRY", "MOOD_SURPRISED", "MOOD_SMUG", "MOOD_HAPPY",
     "POSE_IDLE", "POSE_WALK", "POSE_WAVE", "POSE_POINT", "POSE_EXPLAIN", "POSE_CELEBRATE",
@@ -52,7 +53,7 @@ STUDIO_ENGINE_SYMBOLS = {
     "pbr", "xf_at", "render_movie", "render_movie_with_overlay",
     "auto_blink", "viseme_from_text_time",
     "fmin", "fmax", "clamp01", "fract",
-    "load_obj_file", "parse_obj_str", "build_canyon_cliff_mesh",
+    "load_obj_file", "parse_obj_str", "build_canyon_cliff_mesh", "load_ppm_texture", "parse_ppm_bytes",
 }
 
 
@@ -72,9 +73,9 @@ def build_symbol_map() -> dict[str, str]:
         except Exception:
             pass
 
-    # 2. Scan rattle_ai/lib/*.rt for top-level (unindented) `pub fn` and `pub struct` declarations
+    # 2. Scan rattle_ai/lib/*.rt for top-level (unindented) `pub fn`, `pub struct`, and `pub const` declarations
     if LIB_DIR.exists():
-        pub_re = re.compile(r"^pub\s+(?:fn|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
+        pub_re = re.compile(r"^pub\s+(?:fn|struct|const)\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
         for rt_file in sorted(LIB_DIR.glob("*.rt")):
             crate = rt_file.stem
             try:

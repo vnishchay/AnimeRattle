@@ -165,6 +165,24 @@ pub struct Xform {
     pub rot: Mat3,
 }
 
+impl Xform {
+    pub fn identity() -> Xform {
+        Xform { pos: Vec3::zero(), rot: Mat3::identity() }
+    }
+    pub fn compose(self, child: Xform) -> Xform {
+        Xform {
+            pos: self.pos.add(self.rot.mul_vec(child.pos)),
+            rot: self.rot.mul(child.rot),
+        }
+    }
+    pub fn transform_point(self, p: Vec3) -> Vec3 {
+        self.pos.add(self.rot.mul_vec(p))
+    }
+    pub fn transform_dir(self, d: Vec3) -> Vec3 {
+        self.rot.mul_vec(d)
+    }
+}
+
 pub fn xf_at(pos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
     Xform { pos: pos, rot: euler_mat(rx, ry, rz) }
 }
@@ -270,7 +288,20 @@ pub struct PBRMaterial {
     pub opacity: f64,
     pub vol_falloff: f64,
     pub bump_strength: f64,
+    pub tex_id: i32,
+    pub uv_scale: f64,
+    pub normal_tex_id: i32,
+    pub tex_mapping: u32,
+    pub ink_outline: f64,
+    pub face_mood: i32,
+    pub face_viseme: f64,
+    pub face_blink: f64,
+    pub face_eye_col: Color,
+    pub face_glow_eyes: f64,
 }
+
+pub const TEX_MAP_UV: u32 = 0;
+pub const TEX_MAP_TRIPLANAR: u32 = 1;
 
 impl PBRMaterial {
     pub fn new(albedo: Color) -> PBRMaterial {
@@ -288,7 +319,53 @@ impl PBRMaterial {
             opacity: 1.0,
             vol_falloff: 2.0,
             bump_strength: 0.0,
+            tex_id: -1,
+            uv_scale: 1.0,
+            normal_tex_id: -1,
+            tex_mapping: TEX_MAP_UV,
+            ink_outline: 0.0,
+            face_mood: 0,
+            face_viseme: 0.0,
+            face_blink: 0.0,
+            face_eye_col: Color::new(0.08, 0.06, 0.05),
+            face_glow_eyes: 0.0,
         }
+    }
+    pub fn with_ink_outline(self, width: f64) -> PBRMaterial {
+        let mut m = self;
+        m.ink_outline = width;
+        m
+    }
+    pub fn with_live_face(self, mood: i32, viseme: f64, blink: f64, eye_col: Color, glow_eyes: f64) -> PBRMaterial {
+        let mut m = self;
+        m.face_mood = mood;
+        m.face_viseme = viseme;
+        m.face_blink = blink;
+        m.face_eye_col = eye_col;
+        m.face_glow_eyes = glow_eyes;
+        m
+    }
+    pub fn with_texture(self, tex_id: i32) -> PBRMaterial {
+        let mut m = self;
+        m.tex_id = tex_id;
+        m
+    }
+    pub fn with_uv_scale(self, s: f64) -> PBRMaterial {
+        let mut m = self;
+        m.uv_scale = s;
+        m
+    }
+    pub fn with_normal_map(self, normal_tex_id: i32, strength: f64) -> PBRMaterial {
+        let mut m = self;
+        m.normal_tex_id = normal_tex_id;
+        m.bump_strength = strength;
+        m
+    }
+    pub fn with_triplanar(self, world_scale: f64) -> PBRMaterial {
+        let mut m = self;
+        m.tex_mapping = TEX_MAP_TRIPLANAR;
+        m.uv_scale = world_scale;
+        m
     }
     pub fn with_roughness(self, r: f64) -> PBRMaterial {
         let mut m = self;
@@ -381,6 +458,225 @@ pub fn pbr(albedo: Color, roughness: f64, metalness: f64, pattern: u32) -> PBRMa
 }
 
 // ---------------------------------------------------------------------------
+// Texture2D: Fast binary .arx RGBA8 texture loader + bilinear sampling
+// ---------------------------------------------------------------------------
+
+pub struct Texture2D {
+    pub width: usize,
+    pub height: usize,
+    pub data: Vec<u8>,
+}
+
+pub fn load_arx_texture(path: &str) -> Texture2D {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(_) => return Texture2D { width: 0, height: 0, data: Vec::new() },
+    };
+    if bytes.len() < 12 {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    if bytes[0] != b'A' || bytes[1] != b'R' || bytes[2] != b'X' || bytes[3] != b'1' {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    let w = (bytes[4] as u32)
+        | ((bytes[5] as u32) << 8)
+        | ((bytes[6] as u32) << 16)
+        | ((bytes[7] as u32) << 24);
+    let h = (bytes[8] as u32)
+        | ((bytes[9] as u32) << 8)
+        | ((bytes[10] as u32) << 16)
+        | ((bytes[11] as u32) << 24);
+    let wu = w as usize;
+    let hu = h as usize;
+    if wu == 0 || hu == 0 {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    let expected = wu * hu * 4;
+    if bytes.len() < 12 + expected {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    let mut data: Vec<u8> = Vec::with_capacity(expected);
+    let mut i = 0usize;
+    while i < expected {
+        data.push(bytes[12 + i]);
+        i += 1;
+    }
+    Texture2D { width: wu, height: hu, data: data }
+}
+
+fn ppm_skip_ws_comments(bytes: &[u8], pos: &mut usize) {
+    let n = bytes.len();
+    while *pos < n {
+        let b = bytes[*pos];
+        if b == b' ' || b == b'\t' || b == b'\r' || b == b'\n' {
+            *pos += 1;
+        } else if b == b'#' {
+            while *pos < n && bytes[*pos] != b'\n' {
+                *pos += 1;
+            }
+        } else {
+            break;
+        }
+    }
+}
+
+fn ppm_read_uint(bytes: &[u8], pos: &mut usize) -> i64 {
+    ppm_skip_ws_comments(bytes, pos);
+    let n = bytes.len();
+    if *pos >= n || bytes[*pos] < b'0' || bytes[*pos] > b'9' {
+        return -1;
+    }
+    let mut val = 0i64;
+    while *pos < n && bytes[*pos] >= b'0' && bytes[*pos] <= b'9' {
+        val = val * 10 + ((bytes[*pos] - b'0') as i64);
+        *pos += 1;
+    }
+    val
+}
+
+pub fn parse_ppm_bytes(bytes: &[u8]) -> Texture2D {
+    let n = bytes.len();
+    if n < 10 || bytes[0] != b'P' || (bytes[1] != b'6' && bytes[1] != b'3') {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    let is_binary = bytes[1] == b'6';
+    let mut pos = 2usize;
+    let w = ppm_read_uint(bytes, &mut pos);
+    let h = ppm_read_uint(bytes, &mut pos);
+    let maxv = ppm_read_uint(bytes, &mut pos);
+    if w <= 0 || h <= 0 || maxv <= 0 || maxv > 65535 {
+        return Texture2D { width: 0, height: 0, data: Vec::new() };
+    }
+    let wu = w as usize;
+    let hu = h as usize;
+    let pix = wu * hu;
+    let mut data: Vec<u8> = Vec::with_capacity(pix * 4);
+    let scale = 255.0 / (maxv as f64);
+    if is_binary {
+        if pos < n && (bytes[pos] == b' ' || bytes[pos] == b'\t' || bytes[pos] == b'\r' || bytes[pos] == b'\n') {
+            pos += 1;
+        }
+        let bpc = if maxv > 255 { 2usize } else { 1usize };
+        if pos + pix * 3 * bpc > n {
+            return Texture2D { width: 0, height: 0, data: Vec::new() };
+        }
+        let mut i = 0usize;
+        while i < pix {
+            let mut c = 0usize;
+            while c < 3 {
+                let raw = if bpc == 1 {
+                    bytes[pos] as f64
+                } else {
+                    (((bytes[pos] as u32) << 8) | (bytes[pos + 1] as u32)) as f64
+                };
+                pos += bpc;
+                let v = fmin(fmax(raw * scale + 0.5, 0.0), 255.0) as u8;
+                data.push(v);
+                c += 1;
+            }
+            data.push(255u8);
+            i += 1;
+        }
+    } else {
+        let mut i = 0usize;
+        while i < pix {
+            let r = ppm_read_uint(bytes, &mut pos);
+            let g = ppm_read_uint(bytes, &mut pos);
+            let b = ppm_read_uint(bytes, &mut pos);
+            if r < 0 || g < 0 || b < 0 {
+                return Texture2D { width: 0, height: 0, data: Vec::new() };
+            }
+            data.push(fmin(fmax((r as f64) * scale + 0.5, 0.0), 255.0) as u8);
+            data.push(fmin(fmax((g as f64) * scale + 0.5, 0.0), 255.0) as u8);
+            data.push(fmin(fmax((b as f64) * scale + 0.5, 0.0), 255.0) as u8);
+            data.push(255u8);
+            i += 1;
+        }
+    }
+    Texture2D { width: wu, height: hu, data: data }
+}
+
+pub fn load_ppm_texture(path: &str) -> Texture2D {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(_) => return Texture2D { width: 0, height: 0, data: Vec::new() },
+    };
+    parse_ppm_bytes(&bytes)
+}
+
+impl Texture2D {
+    pub fn sample_linear_rgb(&self, u: f64, v: f64) -> Vec3 {
+        if self.width == 0 || self.height == 0 || self.data.len() < self.width * self.height * 4 {
+            return Vec3::new(0.5, 0.5, 1.0);
+        }
+        let uu = u - u.floor();
+        let vv = v - v.floor();
+        let wf = self.width as f64;
+        let hf = self.height as f64;
+        let px = uu * wf - 0.5;
+        let py = vv * hf - 0.5;
+        let x0i = px.floor() as i64;
+        let y0i = py.floor() as i64;
+        let tx = px - (x0i as f64);
+        let ty = py - (y0i as f64);
+        let wi = self.width as i64;
+        let hi = self.height as i64;
+        let x0 = (((x0i % wi) + wi) % wi) as usize;
+        let x1 = ((((x0i + 1) % wi) + wi) % wi) as usize;
+        let y0 = (((y0i % hi) + hi) % hi) as usize;
+        let y1 = ((((y0i + 1) % hi) + hi) % hi) as usize;
+        let i00 = (y0 * self.width + x0) * 4;
+        let i10 = (y0 * self.width + x1) * 4;
+        let i01 = (y1 * self.width + x0) * 4;
+        let i11 = (y1 * self.width + x1) * 4;
+        let inv = 1.0 / 255.0;
+        let w00 = (1.0 - tx) * (1.0 - ty);
+        let w10 = tx * (1.0 - ty);
+        let w01 = (1.0 - tx) * ty;
+        let w11 = tx * ty;
+        let sr = ((self.data[i00] as f64) * w00 + (self.data[i10] as f64) * w10 + (self.data[i01] as f64) * w01 + (self.data[i11] as f64) * w11) * inv;
+        let sg = ((self.data[i00 + 1] as f64) * w00 + (self.data[i10 + 1] as f64) * w10 + (self.data[i01 + 1] as f64) * w01 + (self.data[i11 + 1] as f64) * w11) * inv;
+        let sb = ((self.data[i00 + 2] as f64) * w00 + (self.data[i10 + 2] as f64) * w10 + (self.data[i01 + 2] as f64) * w01 + (self.data[i11 + 2] as f64) * w11) * inv;
+        Vec3::new(sr, sg, sb)
+    }
+    pub fn sample_rgba(&self, u: f64, v: f64) -> (Color, f64) {
+        if self.width == 0 || self.height == 0 || self.data.len() < self.width * self.height * 4 {
+            return (Color::new(1.0, 1.0, 1.0), 1.0);
+        }
+        let uu = u - u.floor();
+        let vv = v - v.floor();
+        let wf = self.width as f64;
+        let hf = self.height as f64;
+        let px = uu * wf - 0.5;
+        let py = vv * hf - 0.5;
+        let x0i = px.floor() as i64;
+        let y0i = py.floor() as i64;
+        let tx = px - (x0i as f64);
+        let ty = py - (y0i as f64);
+        let wi = self.width as i64;
+        let hi = self.height as i64;
+        let x0 = (((x0i % wi) + wi) % wi) as usize;
+        let x1 = ((((x0i + 1) % wi) + wi) % wi) as usize;
+        let y0 = (((y0i % hi) + hi) % hi) as usize;
+        let y1 = ((((y0i + 1) % hi) + hi) % hi) as usize;
+        let i00 = (y0 * self.width + x0) * 4;
+        let i10 = (y0 * self.width + x1) * 4;
+        let i01 = (y1 * self.width + x0) * 4;
+        let i11 = (y1 * self.width + x1) * 4;
+        let inv = 1.0 / 255.0;
+        let w00 = (1.0 - tx) * (1.0 - ty);
+        let w10 = tx * (1.0 - ty);
+        let w01 = (1.0 - tx) * ty;
+        let w11 = tx * ty;
+        let sr = ((self.data[i00] as f64) * w00 + (self.data[i10] as f64) * w10 + (self.data[i01] as f64) * w01 + (self.data[i11] as f64) * w11) * inv;
+        let sg = ((self.data[i00 + 1] as f64) * w00 + (self.data[i10 + 1] as f64) * w10 + (self.data[i01 + 1] as f64) * w01 + (self.data[i11 + 1] as f64) * w11) * inv;
+        let sb = ((self.data[i00 + 2] as f64) * w00 + (self.data[i10 + 2] as f64) * w10 + (self.data[i01 + 2] as f64) * w01 + (self.data[i11 + 2] as f64) * w11) * inv;
+        let sa = ((self.data[i00 + 3] as f64) * w00 + (self.data[i10 + 3] as f64) * w10 + (self.data[i01 + 3] as f64) * w01 + (self.data[i11 + 3] as f64) * w11) * inv;
+        (Color::new(sr.powf(2.2), sg.powf(2.2), sb.powf(2.2)), sa)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Triangle meshes: Tri, TriMesh, BVH, OBJ loader, ridged-fBM terrain
 // ---------------------------------------------------------------------------
 
@@ -392,6 +688,12 @@ pub struct Tri {
     pub n0: Vec3,
     pub n1: Vec3,
     pub n2: Vec3,
+    pub u0: f64,
+    pub v0_uv: f64,
+    pub u1: f64,
+    pub v1_uv: f64,
+    pub u2: f64,
+    pub v2_uv: f64,
     pub mat: PBRMaterial,
 }
 
@@ -399,35 +701,42 @@ pub struct TriMesh {
     pub tris: Vec<Tri>,
 }
 
-pub fn hit_tri(t: &Tri, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3) {
+pub fn hit_tri_uv(t: &Tri, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3, f64, f64) {
     let e1 = t.v1.sub(t.v0);
     let e2 = t.v2.sub(t.v0);
     let pvec = rd.cross(e2);
     let det = e1.dot(pvec);
     if det.abs() < 1.0e-12 {
-        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0), 0.0, 0.0);
     }
     let inv_det = 1.0 / det;
     let tvec = ro.sub(t.v0);
     let u = tvec.dot(pvec) * inv_det;
     if u < -1.0e-7 || u > 1.0 + 1.0e-7 {
-        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0), 0.0, 0.0);
     }
     let qvec = tvec.cross(e1);
     let v = rd.dot(qvec) * inv_det;
     if v < -1.0e-7 || u + v > 1.0 + 2.0e-7 {
-        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0), 0.0, 0.0);
     }
     let dist = e2.dot(qvec) * inv_det;
     if dist <= 1.0e-7 || dist > t_max {
-        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0), 0.0, 0.0);
     }
     let w = 1.0 - u - v;
     let n = t.n0.scale(w)
         .add(t.n1.scale(u))
         .add(t.n2.scale(v))
         .normalize();
-    (dist, n)
+    let tu = t.u0 * w + t.u1 * u + t.u2 * v;
+    let tv = t.v0_uv * w + t.v1_uv * u + t.v2_uv * v;
+    (dist, n, tu, tv)
+}
+
+pub fn hit_tri(t: &Tri, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3) {
+    let h = hit_tri_uv(t, ro, rd, t_max);
+    (h.0, h.1)
 }
 
 #[derive(Clone, Copy)]
@@ -902,11 +1211,177 @@ pub fn parse_obj_str(src: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> T
             n0: n0,
             n1: n1,
             n2: n2,
+            u0: 0.0,
+            v0_uv: 0.0,
+            u1: 0.0,
+            v1_uv: 0.0,
+            u2: 0.0,
+            v2_uv: 0.0,
             mat: mat,
         });
         r += 1;
     }
     TriMesh { tris: tris }
+}
+
+fn obj_bytes_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn obj_trim_end(bytes: &[u8], start: usize, end: usize) -> usize {
+    let mut e = end;
+    while e > start && obj_is_space(bytes[e - 1]) {
+        e -= 1;
+    }
+    e
+}
+
+fn path_dir_prefix(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut last_slash: i64 = -1;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'/' {
+            last_slash = i as i64;
+        }
+        i += 1;
+    }
+    if last_slash < 0 {
+        return String::from("");
+    }
+    let end = (last_slash + 1) as usize;
+    String::from(std::str::from_utf8(&bytes[0..end]).unwrap_or(""))
+}
+
+fn resolve_rel_path(dir: &str, name: &str) -> String {
+    let nb = name.as_bytes();
+    if nb.len() > 0 && nb[0] == b'/' {
+        return String::from(name);
+    }
+    let mut out = String::from(dir);
+    out.push_str(name);
+    out
+}
+
+fn parse_mtl_into_scene(
+    scene: &mut Scene,
+    mtl_path: &str,
+    mat_names: &mut Vec<String>,
+    mat_vals: &mut Vec<PBRMaterial>,
+) {
+    let src = match std::fs::read_to_string(mtl_path) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let dir = path_dir_prefix(mtl_path);
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut cur_idx: i32 = -1;
+    let mut line_start: usize = 0;
+    while line_start < n {
+        let mut line_end = line_start;
+        while line_end < n && bytes[line_end] != 10 && bytes[line_end] != 13 {
+            line_end += 1;
+        }
+        let mut p = line_start;
+        while p < line_end && obj_is_space(bytes[p]) {
+            p += 1;
+        }
+        if p < line_end && bytes[p] != b'#' {
+            let tok_end = obj_token_end(bytes, line_end, p);
+            let tok = &bytes[p..tok_end];
+            if obj_bytes_eq(tok, b"newmtl") {
+                let mut q = tok_end;
+                while q < line_end && obj_is_space(bytes[q]) {
+                    q += 1;
+                }
+                let qe = obj_trim_end(bytes, q, line_end);
+                if qe > q {
+                    let name = std::str::from_utf8(&bytes[q..qe]).unwrap_or("");
+                    cur_idx = mat_names.len() as i32;
+                    mat_names.push(String::from(name));
+                    mat_vals.push(PBRMaterial::new(Color::new(0.8, 0.8, 0.8)));
+                }
+            } else if cur_idx >= 0 {
+                let ci = cur_idx as usize;
+                let mut q = tok_end;
+                if obj_bytes_eq(tok, b"Kd") {
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    let r1 = obj_read_f64(bytes, line_end, &mut q);
+                    let r2 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r1.0 && r2.0 {
+                        mat_vals[ci].albedo = Color::new(r0.1, r1.1, r2.1);
+                    }
+                } else if obj_bytes_eq(tok, b"Pr") {
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 {
+                        mat_vals[ci].roughness = clamp01(r0.1);
+                    }
+                } else if obj_bytes_eq(tok, b"Pm") {
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 {
+                        mat_vals[ci].metalness = clamp01(r0.1);
+                    }
+                } else if obj_bytes_eq(tok, b"Ke") {
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    let r1 = obj_read_f64(bytes, line_end, &mut q);
+                    let r2 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r1.0 && r2.0 {
+                        let em = fmax(r0.1, fmax(r1.1, r2.1));
+                        if em > 0.001 {
+                            mat_vals[ci].emissive = Color::new(r0.1, r1.1, r2.1);
+                            mat_vals[ci].emissive_strength = 1.0;
+                        }
+                    }
+                } else if obj_bytes_eq(tok, b"d") {
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r0.1 < 0.9 {
+                        mat_vals[ci].transmission = clamp01(1.0 - r0.1);
+                        mat_vals[ci].ior = 1.5;
+                    }
+                } else if obj_bytes_eq(tok, b"map_Kd") {
+                    while q < line_end && obj_is_space(bytes[q]) {
+                        q += 1;
+                    }
+                    let qe = obj_trim_end(bytes, q, line_end);
+                    if qe > q {
+                        let tex_name = std::str::from_utf8(&bytes[q..qe]).unwrap_or("");
+                        let tex_path = resolve_rel_path(dir.as_str(), tex_name);
+                        let tid = scene.load_texture(tex_path.as_str());
+                        if tid >= 0 {
+                            mat_vals[ci].tex_id = tid;
+                        }
+                    }
+                }
+            }
+        }
+        line_start = line_end;
+        while line_start < n && (bytes[line_start] == 10 || bytes[line_start] == 13) {
+            line_start += 1;
+        }
+    }
+}
+
+fn find_mtl_index(mat_names: &Vec<String>, name: &str) -> i32 {
+    let target = name.as_bytes();
+    let mut i = 0usize;
+    while i < mat_names.len() {
+        if obj_bytes_eq(mat_names[i].as_bytes(), target) {
+            return i as i32;
+        }
+        i += 1;
+    }
+    -1
 }
 
 pub fn load_obj_file(path: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> TriMesh {
@@ -1039,6 +1514,12 @@ pub fn build_terrain_mesh(
                 n0: normals[i00],
                 n1: normals[i01],
                 n2: normals[i10],
+                u0: 0.0,
+                v0_uv: 0.0,
+                u1: 0.0,
+                v1_uv: 0.0,
+                u2: 0.0,
+                v2_uv: 0.0,
                 mat: mat,
             });
             tris.push(Tri {
@@ -1048,6 +1529,12 @@ pub fn build_terrain_mesh(
                 n0: normals[i10],
                 n1: normals[i01],
                 n2: normals[i11],
+                u0: 0.0,
+                v0_uv: 0.0,
+                u1: 0.0,
+                v1_uv: 0.0,
+                u2: 0.0,
+                v2_uv: 0.0,
                 mat: mat,
             });
             i += 1;
@@ -1120,11 +1607,13 @@ pub fn build_canyon_cliff_mesh(
             tris.push(Tri {
                 v0: positions[i00], v1: positions[i01], v2: positions[i10],
                 n0: smooth[i00].normalize(), n1: smooth[i01].normalize(), n2: smooth[i10].normalize(),
+                u0: 0.0, v0_uv: 0.0, u1: 0.0, v1_uv: 0.0, u2: 0.0, v2_uv: 0.0,
                 mat: mat,
             });
             tris.push(Tri {
                 v0: positions[i10], v1: positions[i01], v2: positions[i11],
                 n0: smooth[i10].normalize(), n1: smooth[i01].normalize(), n2: smooth[i11].normalize(),
+                u0: 0.0, v0_uv: 0.0, u1: 0.0, v1_uv: 0.0, u2: 0.0, v2_uv: 0.0,
                 mat: mat,
             });
             i += 1;
@@ -1566,10 +2055,74 @@ pub struct Sign3D {
     pub text: [u8; 32],
 }
 
+#[derive(Clone, Copy)]
+pub struct Sprite2D {
+    pub anchor: Vec3,
+    pub width: f64,
+    pub height: f64,
+    pub tex_id: usize,
+    pub yaw: f64,
+    pub billboard: bool,
+    pub unlit: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct MeshInstance {
+    pub proto_id: usize,
+    pub xf: Xform,
+    pub scale: Vec3,
+    pub inv_scale: Vec3,
+    pub has_mat_override: bool,
+    pub mat_override: PBRMaterial,
+    pub aabb_mn: Vec3,
+    pub aabb_mx: Vec3,
+}
+
+pub struct Prefab {
+    pub meshes: Vec<Mesh>,
+    pub bvh: BvhData,
+    pub local_mn: Vec3,
+    pub local_mx: Vec3,
+}
+
+#[derive(Clone, Copy)]
+pub struct PrefabInstance {
+    pub prefab_id: usize,
+    pub xf: Xform,
+    pub scale: Vec3,
+    pub inv_scale: Vec3,
+    pub has_mat_override: bool,
+    pub mat_override: PBRMaterial,
+    pub aabb_mn: Vec3,
+    pub aabb_mx: Vec3,
+}
+
+fn transform_aabb(xf: Xform, scale: Vec3, mn: Vec3, mx: Vec3) -> (Vec3, Vec3) {
+    let lc = Vec3::new((mn.x + mx.x) * 0.5 * scale.x, (mn.y + mx.y) * 0.5 * scale.y, (mn.z + mx.z) * 0.5 * scale.z);
+    let hx = ((mx.x - mn.x) * 0.5 * scale.x).abs();
+    let hy = ((mx.y - mn.y) * 0.5 * scale.y).abs();
+    let hz = ((mx.z - mn.z) * 0.5 * scale.z).abs();
+    let wc = xf.pos.add(xf.rot.mul_vec(lc));
+    let rx = xf.rot.ex.x.abs() * hx + xf.rot.ey.x.abs() * hy + xf.rot.ez.x.abs() * hz + 1.0e-4;
+    let ry = xf.rot.ex.y.abs() * hx + xf.rot.ey.y.abs() * hy + xf.rot.ez.y.abs() * hz + 1.0e-4;
+    let rz = xf.rot.ex.z.abs() * hx + xf.rot.ey.z.abs() * hy + xf.rot.ez.z.abs() * hz + 1.0e-4;
+    (Vec3::new(wc.x - rx, wc.y - ry, wc.z - rz), Vec3::new(wc.x + rx, wc.y + ry, wc.z + rz))
+}
+
 pub struct Scene {
     pub meshes: Vec<Mesh>,
     pub trimeshes: Vec<TriMesh>,
     pub tri_bvhs: Vec<TriBvh>,
+    pub proto_meshes: Vec<TriMesh>,
+    pub proto_bvhs: Vec<TriBvh>,
+    pub proto_bounds: Vec<(Vec3, Vec3)>,
+    pub mesh_instances: Vec<MeshInstance>,
+    pub prefabs: Vec<Prefab>,
+    pub prefab_instances: Vec<PrefabInstance>,
+    pub xf_stack: Vec<Xform>,
+    pub xf_scale_stack: Vec<f64>,
+    pub textures: Vec<Texture2D>,
+    pub sprites: Vec<Sprite2D>,
     pub fluid_blobs: Vec<FluidBlob>,
     pub fluid_mat: PBRMaterial,
     pub fluid_smooth: f64,
@@ -1582,6 +2135,8 @@ pub struct Scene {
     pub rim: DirectionalLight,
     pub sky_sun: Vec3,
     pub sky_preset: u32,
+    pub sky_tex: i32,
+    pub sky_tex_exposure: f64,
     pub sky_horizon: Color,
     pub sky_zenith: Color,
     pub point_lights: Vec<PointLight>,
@@ -1591,7 +2146,18 @@ pub struct Scene {
     pub lamp_position: Vec3,
     pub lamp_enabled: bool,
     pub fog_density: f64,
+    pub fog_height_falloff: f64,
+    pub fog_base_height: f64,
+    pub fog_color: Color,
+    pub fog_use_custom_color: bool,
+    pub aerial_perspective: f64,
+    pub god_rays_strength: f64,
+    pub god_rays_max_dist: f64,
+    pub god_rays_anisotropy: f64,
+    pub god_rays_steps: usize,
     pub bloom_strength: f64,
+    pub bloom_threshold: f64,
+    pub bloom_knee: f64,
     pub vignette: f64,
     pub denoise_passes: usize,
     pub sun_softness: f64,
@@ -1604,6 +2170,16 @@ impl Scene {
             meshes: Vec::new(),
             trimeshes: Vec::new(),
             tri_bvhs: Vec::new(),
+            proto_meshes: Vec::new(),
+            proto_bvhs: Vec::new(),
+            proto_bounds: Vec::new(),
+            mesh_instances: Vec::new(),
+            prefabs: Vec::new(),
+            prefab_instances: Vec::new(),
+            xf_stack: Vec::new(),
+            xf_scale_stack: Vec::new(),
+            textures: Vec::new(),
+            sprites: Vec::new(),
             fluid_blobs: Vec::new(),
             fluid_mat: PBRMaterial::glass(Color::new(0.22, 0.78, 0.96), 1.333),
             fluid_smooth: 0.18,
@@ -1624,6 +2200,8 @@ impl Scene {
             },
             sky_sun: Vec3::new(-0.55, 2.45, -10.8).normalize(),
             sky_preset: SKY_SUNSET,
+            sky_tex: -1,
+            sky_tex_exposure: 1.0,
             sky_horizon: Color::new(0.99, 0.62, 0.32),
             sky_zenith: Color::new(0.032, 0.16, 0.56),
             point_lights: Vec::new(),
@@ -1633,15 +2211,89 @@ impl Scene {
             lamp_position: Vec3::zero(),
             lamp_enabled: false,
             fog_density: 0.015,
+            fog_height_falloff: 0.08,
+            fog_base_height: 0.0,
+            fog_color: Color::new(0.62, 0.74, 0.90),
+            fog_use_custom_color: false,
+            aerial_perspective: 0.65,
+            god_rays_strength: 0.0,
+            god_rays_max_dist: 28.0,
+            god_rays_anisotropy: 0.72,
+            god_rays_steps: 12,
             bloom_strength: 0.32,
+            bloom_threshold: 0.86,
+            bloom_knee: 0.35,
             vignette: 0.30,
             denoise_passes: 3,
             sun_softness: 0.014,
             time: 0.0,
         }
     }
+    pub fn set_fog(&mut self, density: f64, height_falloff: f64, color: Color, aerial_perspective: f64) {
+        self.fog_density = fmax(density, 0.0);
+        self.fog_height_falloff = fmax(height_falloff, 0.0);
+        self.fog_color = color;
+        self.fog_use_custom_color = true;
+        self.aerial_perspective = clamp01(aerial_perspective);
+    }
+    pub fn set_god_rays(&mut self, strength: f64, max_dist: f64, steps: usize) {
+        self.god_rays_strength = fmax(strength, 0.0);
+        self.god_rays_max_dist = fmax(max_dist, 1.0);
+        self.god_rays_steps = if steps < 4 { 4 } else if steps > 48 { 48 } else { steps };
+    }
+    pub fn set_bloom(&mut self, strength: f64, threshold: f64, knee: f64) {
+        self.bloom_strength = fmax(strength, 0.0);
+        self.bloom_threshold = fmax(threshold, 0.0);
+        self.bloom_knee = fmax(knee, 0.01);
+    }
+    pub fn current_transform(&self) -> Xform {
+        let n = self.xf_stack.len();
+        if n == 0 { Xform::identity() } else { self.xf_stack[n - 1] }
+    }
+    pub fn current_scale(&self) -> f64 {
+        let n = self.xf_scale_stack.len();
+        if n == 0 { 1.0 } else { self.xf_scale_stack[n - 1] }
+    }
+    pub fn resolve_xform(&self, local: Xform) -> Xform {
+        let n = self.xf_stack.len();
+        if n == 0 {
+            return local;
+        }
+        let p = self.xf_stack[n - 1];
+        let ps = self.xf_scale_stack[n - 1];
+        Xform {
+            pos: p.pos.add(p.rot.mul_vec(local.pos.scale(ps))),
+            rot: p.rot.mul(local.rot),
+        }
+    }
+    pub fn push_transform(&mut self, local: Xform) {
+        let w = self.resolve_xform(local);
+        let s = self.current_scale();
+        self.xf_stack.push(w);
+        self.xf_scale_stack.push(s);
+    }
+    pub fn push_transform_scaled(&mut self, local: Xform, scale: f64) {
+        let w = self.resolve_xform(local);
+        let s = self.current_scale() * fmax(scale, 1.0e-4);
+        self.xf_stack.push(w);
+        self.xf_scale_stack.push(s);
+    }
+    pub fn pop_transform(&mut self) {
+        if self.xf_stack.len() > 0 {
+            let _ = self.xf_stack.pop();
+            let _ = self.xf_scale_stack.pop();
+        }
+    }
+    pub fn clear_transforms(&mut self) {
+        self.xf_stack.clear();
+        self.xf_scale_stack.clear();
+    }
     pub fn set_sky_preset(&mut self, preset: u32) {
         self.sky_preset = preset;
+    }
+    pub fn set_sky_texture(&mut self, tex_id: i32, exposure: f64) {
+        self.sky_tex = tex_id;
+        self.sky_tex_exposure = exposure;
     }
     pub fn set_sky_gradient(&mut self, horizon: Color, zenith: Color) {
         self.sky_preset = SKY_CUSTOM;
@@ -1652,29 +2304,419 @@ impl Scene {
         self.lamp_position = pos;
         self.lamp_enabled = true;
     }
-    pub fn add_mesh(&mut self, m: Mesh) {
-        self.meshes.push(m);
+    pub fn load_texture(&mut self, path: &str) -> i32 {
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(_) => return -1,
+        };
+        let tex = if bytes.len() >= 4 && bytes[0] == b'A' && bytes[1] == b'R' && bytes[2] == b'X' && bytes[3] == b'1' {
+            load_arx_texture(path)
+        } else {
+            parse_ppm_bytes(&bytes)
+        };
+        if tex.width == 0 || tex.height == 0 {
+            return -1;
+        }
+        let id = self.textures.len() as i32;
+        self.textures.push(tex);
+        id
     }
-    pub fn add_trimesh(&mut self, tm: TriMesh) {
+    pub fn add_sprite2d(
+        &mut self,
+        anchor: Vec3,
+        width: f64,
+        height: f64,
+        tex_id: i32,
+        yaw: f64,
+        billboard: bool,
+    ) {
+        if tex_id < 0 || (tex_id as usize) >= self.textures.len() {
+            return;
+        }
+        self.sprites.push(Sprite2D {
+            anchor: anchor,
+            width: width,
+            height: height,
+            tex_id: tex_id as usize,
+            yaw: yaw,
+            billboard: billboard,
+            unlit: false,
+        });
+    }
+    pub fn load_obj_mtl(&mut self, obj_path: &str, scale: f64, offset: Vec3, yaw: f64) {
+        let src = match std::fs::read_to_string(obj_path) {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        let dir = path_dir_prefix(obj_path);
+        let bytes = src.as_bytes();
+        let n = bytes.len();
+        let mut positions: Vec<Vec3> = Vec::new();
+        let mut uvs: Vec<(f64, f64)> = Vec::new();
+        let mut normals: Vec<Vec3> = Vec::new();
+        let mut mat_names: Vec<String> = Vec::new();
+        let mut mat_vals: Vec<PBRMaterial> = Vec::new();
+        let mut cur_mat: i32 = -1;
+        let mut ri0: Vec<usize> = Vec::new();
+        let mut ri1: Vec<usize> = Vec::new();
+        let mut ri2: Vec<usize> = Vec::new();
+        let mut rt0: Vec<i32> = Vec::new();
+        let mut rt1: Vec<i32> = Vec::new();
+        let mut rt2: Vec<i32> = Vec::new();
+        let mut rn0: Vec<i32> = Vec::new();
+        let mut rn1: Vec<i32> = Vec::new();
+        let mut rn2: Vec<i32> = Vec::new();
+        let mut rm: Vec<i32> = Vec::new();
+
+        let mut line_start: usize = 0;
+        while line_start < n {
+            let mut line_end = line_start;
+            while line_end < n && bytes[line_end] != 10 && bytes[line_end] != 13 {
+                line_end += 1;
+            }
+            let mut p = line_start;
+            while p < line_end && obj_is_space(bytes[p]) {
+                p += 1;
+            }
+            if p < line_end && bytes[p] != b'#' {
+                let tok_end = obj_token_end(bytes, line_end, p);
+                let tok = &bytes[p..tok_end];
+                if obj_bytes_eq(tok, b"mtllib") {
+                    let mut q = tok_end;
+                    while q < line_end && obj_is_space(bytes[q]) {
+                        q += 1;
+                    }
+                    let qe = obj_trim_end(bytes, q, line_end);
+                    if qe > q {
+                        let mname = std::str::from_utf8(&bytes[q..qe]).unwrap_or("");
+                        let mpath = resolve_rel_path(dir.as_str(), mname);
+                        parse_mtl_into_scene(self, mpath.as_str(), &mut mat_names, &mut mat_vals);
+                    }
+                } else if obj_bytes_eq(tok, b"usemtl") {
+                    let mut q = tok_end;
+                    while q < line_end && obj_is_space(bytes[q]) {
+                        q += 1;
+                    }
+                    let qe = obj_trim_end(bytes, q, line_end);
+                    if qe > q {
+                        let uname = std::str::from_utf8(&bytes[q..qe]).unwrap_or("");
+                        cur_mat = find_mtl_index(&mat_names, uname);
+                    }
+                } else if obj_bytes_eq(tok, b"v") {
+                    let mut q = tok_end;
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    let r1 = obj_read_f64(bytes, line_end, &mut q);
+                    let r2 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r1.0 && r2.0 {
+                        positions.push(Vec3::new(r0.1, r1.1, r2.1));
+                    }
+                } else if obj_bytes_eq(tok, b"vt") {
+                    let mut q = tok_end;
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    let r1 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r1.0 {
+                        uvs.push((r0.1, 1.0 - r1.1));
+                    }
+                } else if obj_bytes_eq(tok, b"vn") {
+                    let mut q = tok_end;
+                    let r0 = obj_read_f64(bytes, line_end, &mut q);
+                    let r1 = obj_read_f64(bytes, line_end, &mut q);
+                    let r2 = obj_read_f64(bytes, line_end, &mut q);
+                    if r0.0 && r1.0 && r2.0 {
+                        normals.push(Vec3::new(r0.1, r1.1, r2.1));
+                    }
+                } else if obj_bytes_eq(tok, b"f") {
+                    let mut fv: Vec<usize> = Vec::new();
+                    let mut ftv: Vec<i32> = Vec::new();
+                    let mut fnv: Vec<i32> = Vec::new();
+                    let mut fp = tok_end;
+                    while fp < line_end {
+                        while fp < line_end && obj_is_space(bytes[fp]) {
+                            fp += 1;
+                        }
+                        if fp >= line_end || bytes[fp] == b'#' {
+                            break;
+                        }
+                        let te = obj_token_end(bytes, line_end, fp);
+                        let p0 = fp;
+                        let mut s0e = te;
+                        let mut s1s = te;
+                        let mut s1e = te;
+                        let mut s2s = te;
+                        let mut s2e = te;
+                        let mut q = fp;
+                        let mut part = 0;
+                        let mut cur = fp;
+                        while q <= te {
+                            if q == te || bytes[q] == b'/' {
+                                if part == 0 {
+                                    s0e = q;
+                                } else if part == 1 {
+                                    s1s = cur;
+                                    s1e = q;
+                                } else if part == 2 {
+                                    s2s = cur;
+                                    s2e = q;
+                                }
+                                part += 1;
+                                cur = q + 1;
+                            }
+                            q += 1;
+                        }
+                        let raw_v = obj_parse_i32(bytes, p0, s0e);
+                        let vi = obj_resolve_index(raw_v, positions.len());
+                        if vi >= 0 {
+                            fv.push(vi as usize);
+                            let mut ti: i32 = -1;
+                            if s1e > s1s {
+                                let raw_t = obj_parse_i32(bytes, s1s, s1e);
+                                ti = obj_resolve_index(raw_t, uvs.len());
+                            }
+                            ftv.push(ti);
+                            let mut ni: i32 = -1;
+                            if s2e > s2s {
+                                let raw_n = obj_parse_i32(bytes, s2s, s2e);
+                                ni = obj_resolve_index(raw_n, normals.len());
+                            }
+                            fnv.push(ni);
+                        }
+                        fp = te;
+                    }
+                    if fv.len() >= 3 {
+                        let mut k = 1usize;
+                        while k + 1 < fv.len() {
+                            ri0.push(fv[0]);
+                            ri1.push(fv[k]);
+                            ri2.push(fv[k + 1]);
+                            rt0.push(ftv[0]);
+                            rt1.push(ftv[k]);
+                            rt2.push(ftv[k + 1]);
+                            rn0.push(fnv[0]);
+                            rn1.push(fnv[k]);
+                            rn2.push(fnv[k + 1]);
+                            rm.push(cur_mat);
+                            k += 1;
+                        }
+                    }
+                }
+            }
+            line_start = line_end;
+            while line_start < n && (bytes[line_start] == 10 || bytes[line_start] == 13) {
+                line_start += 1;
+            }
+        }
+        if ri0.len() == 0 {
+            return;
+        }
+        let mut smooth: Vec<Vec3> = Vec::with_capacity(positions.len());
+        let mut s = 0usize;
+        while s < positions.len() {
+            smooth.push(Vec3::zero());
+            s += 1;
+        }
+        let mut r = 0usize;
+        while r < ri0.len() {
+            let p0 = positions[ri0[r]];
+            let p1 = positions[ri1[r]];
+            let p2 = positions[ri2[r]];
+            let fnorm = p1.sub(p0).cross(p2.sub(p0));
+            smooth[ri0[r]] = smooth[ri0[r]].add(fnorm);
+            smooth[ri1[r]] = smooth[ri1[r]].add(fnorm);
+            smooth[ri2[r]] = smooth[ri2[r]].add(fnorm);
+            r += 1;
+        }
+        let rot = Mat3::rot_y(yaw);
+        let default_mat = PBRMaterial::new(Color::new(0.8, 0.8, 0.8));
+        let mut tris: Vec<Tri> = Vec::with_capacity(ri0.len());
+        r = 0usize;
+        while r < ri0.len() {
+            let v0 = rot.mul_vec(positions[ri0[r]].scale(scale)).add(offset);
+            let v1 = rot.mul_vec(positions[ri1[r]].scale(scale)).add(offset);
+            let v2 = rot.mul_vec(positions[ri2[r]].scale(scale)).add(offset);
+            let ln0 = if rn0[r] >= 0 { normals[rn0[r] as usize] } else { smooth[ri0[r]] };
+            let ln1 = if rn1[r] >= 0 { normals[rn1[r] as usize] } else { smooth[ri1[r]] };
+            let ln2 = if rn2[r] >= 0 { normals[rn2[r] as usize] } else { smooth[ri2[r]] };
+            let n0 = rot.mul_vec(ln0).normalize();
+            let n1 = rot.mul_vec(ln1).normalize();
+            let n2 = rot.mul_vec(ln2).normalize();
+            let uv0 = if rt0[r] >= 0 { uvs[rt0[r] as usize] } else { (0.0, 0.0) };
+            let uv1 = if rt1[r] >= 0 { uvs[rt1[r] as usize] } else { (0.0, 0.0) };
+            let uv2 = if rt2[r] >= 0 { uvs[rt2[r] as usize] } else { (0.0, 0.0) };
+            let mat = if rm[r] >= 0 { mat_vals[rm[r] as usize] } else { default_mat };
+            tris.push(Tri {
+                v0: v0, v1: v1, v2: v2,
+                n0: n0, n1: n1, n2: n2,
+                u0: uv0.0, v0_uv: uv0.1,
+                u1: uv1.0, v1_uv: uv1.1,
+                u2: uv2.0, v2_uv: uv2.1,
+                mat: mat,
+            });
+            r += 1;
+        }
+        self.add_trimesh(TriMesh { tris: tris });
+    }
+    pub fn add_mesh(&mut self, m: Mesh) {
+        if self.xf_stack.len() == 0 {
+            self.meshes.push(m);
+            return;
+        }
+        let p = self.current_transform();
+        let s = self.current_scale();
+        let mut wm = m;
+        wm.center = p.pos.add(p.rot.mul_vec(m.center.scale(s)));
+        wm.rot = p.rot.mul(m.rot);
+        wm.ext = m.ext.scale(s);
+        wm.bevel = m.bevel * s;
+        self.meshes.push(wm);
+    }
+    fn push_trimesh_raw(&mut self, tm: TriMesh) {
         let bvh = build_tri_bvh(&tm);
         self.trimeshes.push(tm);
         self.tri_bvhs.push(bvh);
     }
-    pub fn add_trimesh_xf(&mut self, tm: &TriMesh, xf: Xform, scale: f64) {
+    pub fn add_trimesh(&mut self, tm: TriMesh) {
+        if self.xf_stack.len() == 0 {
+            self.push_trimesh_raw(tm);
+            return;
+        }
+        let xf = self.current_transform();
+        let scale = self.current_scale();
         let mut tris: Vec<Tri> = Vec::with_capacity(tm.tris.len());
         let mut i = 0usize;
         while i < tm.tris.len() {
             let t = tm.tris[i];
-            let v0 = xf.rot.mul_vec(t.v0.scale(scale)).add(xf.pos);
-            let v1 = xf.rot.mul_vec(t.v1.scale(scale)).add(xf.pos);
-            let v2 = xf.rot.mul_vec(t.v2.scale(scale)).add(xf.pos);
-            let n0 = xf.rot.mul_vec(t.n0).normalize();
-            let n1 = xf.rot.mul_vec(t.n1).normalize();
-            let n2 = xf.rot.mul_vec(t.n2).normalize();
-            tris.push(Tri { v0: v0, v1: v1, v2: v2, n0: n0, n1: n1, n2: n2, mat: t.mat });
+            tris.push(Tri {
+                v0: xf.rot.mul_vec(t.v0.scale(scale)).add(xf.pos),
+                v1: xf.rot.mul_vec(t.v1.scale(scale)).add(xf.pos),
+                v2: xf.rot.mul_vec(t.v2.scale(scale)).add(xf.pos),
+                n0: xf.rot.mul_vec(t.n0).normalize(),
+                n1: xf.rot.mul_vec(t.n1).normalize(),
+                n2: xf.rot.mul_vec(t.n2).normalize(),
+                u0: t.u0, v0_uv: t.v0_uv,
+                u1: t.u1, v1_uv: t.v1_uv,
+                u2: t.u2, v2_uv: t.v2_uv,
+                mat: t.mat,
+            });
             i += 1;
         }
-        self.add_trimesh(TriMesh { tris: tris });
+        self.push_trimesh_raw(TriMesh { tris: tris });
+    }
+    pub fn add_trimesh_xf(&mut self, tm: &TriMesh, xf: Xform, scale: f64) {
+        let w_xf = self.resolve_xform(xf);
+        let w_s = scale * self.current_scale();
+        let mut tris: Vec<Tri> = Vec::with_capacity(tm.tris.len());
+        let mut i = 0usize;
+        while i < tm.tris.len() {
+            let t = tm.tris[i];
+            let v0 = w_xf.rot.mul_vec(t.v0.scale(w_s)).add(w_xf.pos);
+            let v1 = w_xf.rot.mul_vec(t.v1.scale(w_s)).add(w_xf.pos);
+            let v2 = w_xf.rot.mul_vec(t.v2.scale(w_s)).add(w_xf.pos);
+            let n0 = w_xf.rot.mul_vec(t.n0).normalize();
+            let n1 = w_xf.rot.mul_vec(t.n1).normalize();
+            let n2 = w_xf.rot.mul_vec(t.n2).normalize();
+            tris.push(Tri {
+                v0: v0, v1: v1, v2: v2,
+                n0: n0, n1: n1, n2: n2,
+                u0: t.u0, v0_uv: t.v0_uv,
+                u1: t.u1, v1_uv: t.v1_uv,
+                u2: t.u2, v2_uv: t.v2_uv,
+                mat: t.mat,
+            });
+            i += 1;
+        }
+        self.push_trimesh_raw(TriMesh { tris: tris });
+    }
+    pub fn register_trimesh(&mut self, tm: TriMesh) -> usize {
+        let mut mn = Vec3::new(1e9, 1e9, 1e9);
+        let mut mx = Vec3::new(-1e9, -1e9, -1e9);
+        let mut i = 0usize;
+        while i < tm.tris.len() {
+            let t = tm.tris[i];
+            mn = Vec3::new(fmin(mn.x, fmin(t.v0.x, fmin(t.v1.x, t.v2.x))), fmin(mn.y, fmin(t.v0.y, fmin(t.v1.y, t.v2.y))), fmin(mn.z, fmin(t.v0.z, fmin(t.v1.z, t.v2.z))));
+            mx = Vec3::new(fmax(mx.x, fmax(t.v0.x, fmax(t.v1.x, t.v2.x))), fmax(mx.y, fmax(t.v0.y, fmax(t.v1.y, t.v2.y))), fmax(mx.z, fmax(t.v0.z, fmax(t.v1.z, t.v2.z))));
+            i += 1;
+        }
+        let bvh = build_tri_bvh(&tm);
+        let id = self.proto_meshes.len();
+        self.proto_meshes.push(tm);
+        self.proto_bvhs.push(bvh);
+        self.proto_bounds.push((mn, mx));
+        id
+    }
+    pub fn add_mesh_instance(&mut self, proto_id: usize, xf: Xform, scale: Vec3) {
+        self.add_mesh_instance_internal(proto_id, xf, scale, false, PBRMaterial::new(Color::zero()));
+    }
+    pub fn add_mesh_instance_mat(&mut self, proto_id: usize, xf: Xform, scale: Vec3, mat: PBRMaterial) {
+        self.add_mesh_instance_internal(proto_id, xf, scale, true, mat);
+    }
+    fn add_mesh_instance_internal(&mut self, proto_id: usize, xf: Xform, scale: Vec3, has_mat: bool, mat: PBRMaterial) {
+        if proto_id >= self.proto_meshes.len() {
+            return;
+        }
+        let w_xf = self.resolve_xform(xf);
+        let ps = self.current_scale();
+        let sc = Vec3::new(fmax(scale.x * ps, 1.0e-4), fmax(scale.y * ps, 1.0e-4), fmax(scale.z * ps, 1.0e-4));
+        let inv_sc = Vec3::new(1.0 / sc.x, 1.0 / sc.y, 1.0 / sc.z);
+        let (lmn, lmx) = self.proto_bounds[proto_id];
+        let (amn, amx) = transform_aabb(w_xf, sc, lmn, lmx);
+        self.mesh_instances.push(MeshInstance {
+            proto_id: proto_id,
+            xf: w_xf,
+            scale: sc,
+            inv_scale: inv_sc,
+            has_mat_override: has_mat,
+            mat_override: mat,
+            aabb_mn: amn,
+            aabb_mx: amx,
+        });
+    }
+    pub fn register_prefab_from_scene(&mut self, sub: &Scene) -> usize {
+        let mut op_meshes: Vec<Mesh> = Vec::new();
+        let mut mn = Vec3::new(1e9, 1e9, 1e9);
+        let mut mx = Vec3::new(-1e9, -1e9, -1e9);
+        let mut i = 0usize;
+        while i < sub.meshes.len() {
+            let m = sub.meshes[i];
+            if m.mat.blend_mode == BLEND_OPAQUE {
+                let bb = mesh_bounds(&m);
+                mn = Vec3::new(fmin(mn.x, bb.mn.x), fmin(mn.y, bb.mn.y), fmin(mn.z, bb.mn.z));
+                mx = Vec3::new(fmax(mx.x, bb.mx.x), fmax(mx.y, bb.mx.y), fmax(mx.z, bb.mx.z));
+                op_meshes.push(m);
+            }
+            i += 1;
+        }
+        let bvh = build_bvh(&op_meshes);
+        let id = self.prefabs.len();
+        self.prefabs.push(Prefab { meshes: op_meshes, bvh: bvh, local_mn: mn, local_mx: mx });
+        id
+    }
+    pub fn add_prefab_instance(&mut self, prefab_id: usize, xf: Xform, scale: Vec3) {
+        self.add_prefab_instance_internal(prefab_id, xf, scale, false, PBRMaterial::new(Color::zero()));
+    }
+    pub fn add_prefab_instance_mat(&mut self, prefab_id: usize, xf: Xform, scale: Vec3, mat: PBRMaterial) {
+        self.add_prefab_instance_internal(prefab_id, xf, scale, true, mat);
+    }
+    fn add_prefab_instance_internal(&mut self, prefab_id: usize, xf: Xform, scale: Vec3, has_mat: bool, mat: PBRMaterial) {
+        if prefab_id >= self.prefabs.len() {
+            return;
+        }
+        let w_xf = self.resolve_xform(xf);
+        let ps = self.current_scale();
+        let sc = Vec3::new(fmax(scale.x * ps, 1.0e-4), fmax(scale.y * ps, 1.0e-4), fmax(scale.z * ps, 1.0e-4));
+        let inv_sc = Vec3::new(1.0 / sc.x, 1.0 / sc.y, 1.0 / sc.z);
+        let lmn = self.prefabs[prefab_id].local_mn;
+        let lmx = self.prefabs[prefab_id].local_mx;
+        let (amn, amx) = transform_aabb(w_xf, sc, lmn, lmx);
+        self.prefab_instances.push(PrefabInstance {
+            prefab_id: prefab_id,
+            xf: w_xf,
+            scale: sc,
+            inv_scale: inv_sc,
+            has_mat_override: has_mat,
+            mat_override: mat,
+            aabb_mn: amn,
+            aabb_mx: amx,
+        });
     }
     pub fn add_terrain(
         &mut self,
@@ -1703,7 +2745,17 @@ impl Scene {
         self.add_mesh(Mesh::box_mesh(xf, Box::new(width, h, depth), mat));
     }
     pub fn add_point_light(&mut self, l: PointLight) {
-        self.point_lights.push(l);
+        if self.xf_stack.len() == 0 {
+            self.point_lights.push(l);
+            return;
+        }
+        let p = self.current_transform();
+        let s = self.current_scale();
+        self.point_lights.push(PointLight {
+            position: p.pos.add(p.rot.mul_vec(l.position.scale(s))),
+            color: l.color,
+            intensity: l.intensity,
+        });
     }
     pub fn add_char(&mut self, ch: Char2D) {
         self.ao_blobs.push(ContactAO {
@@ -2254,6 +3306,12 @@ struct BvhData {
     idx: Vec<usize>,
     nodes: Vec<BvhNode>,
     root: i32,
+    has_volumetrics: bool,
+    inst_nodes: Vec<BvhNode>,
+    inst_order: Vec<usize>,
+    inst_kind: Vec<u32>,
+    inst_index: Vec<usize>,
+    inst_root: i32,
 }
 
 fn build_node(
@@ -2357,7 +3415,150 @@ fn build_bvh(meshes: &Vec<Mesh>) -> BvhData {
     } else {
         -1
     };
-    BvhData { idx: idx, nodes: nodes, root: root }
+    BvhData {
+        idx: idx,
+        nodes: nodes,
+        root: root,
+        has_volumetrics: false,
+        inst_nodes: Vec::new(),
+        inst_order: Vec::new(),
+        inst_kind: Vec::new(),
+        inst_index: Vec::new(),
+        inst_root: -1,
+    }
+}
+
+fn build_inst_node(
+    mns: &Vec<Vec3>,
+    mxs: &Vec<Vec3>,
+    order: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<BvhNode>,
+) -> i32 {
+    let mut mnx = 1e9f64;
+    let mut mny = 1e9f64;
+    let mut mnz = 1e9f64;
+    let mut mxx = -1e9f64;
+    let mut mxy = -1e9f64;
+    let mut mxz = -1e9f64;
+    let mut i = start;
+    while i < end {
+        let id = order[i];
+        let bmn = mns[id];
+        let bmx = mxs[id];
+        if bmn.x < mnx { mnx = bmn.x; }
+        if bmn.y < mny { mny = bmn.y; }
+        if bmn.z < mnz { mnz = bmn.z; }
+        if bmx.x > mxx { mxx = bmx.x; }
+        if bmx.y > mxy { mxy = bmx.y; }
+        if bmx.z > mxz { mxz = bmx.z; }
+        i += 1;
+    }
+    let count = end - start;
+    let ni = nodes.len() as i32;
+    nodes.push(BvhNode {
+        mnx: mnx, mny: mny, mnz: mnz,
+        mxx: mxx, mxy: mxy, mxz: mxz,
+        left: -1, right: -1,
+        start: start as u32, count: count as u32,
+    });
+    if count <= 4 {
+        return ni;
+    }
+    let ex = mxx - mnx;
+    let ey = mxy - mny;
+    let ez = mxz - mnz;
+    let axis = if ex >= ey && ex >= ez { 0 } else if ey >= ez { 1 } else { 2 };
+    let mid_v = if axis == 0 {
+        (mnx + mxx) * 0.5
+    } else if axis == 1 {
+        (mny + mxy) * 0.5
+    } else {
+        (mnz + mxz) * 0.5
+    };
+    let mut l = start;
+    let mut r = end;
+    while l < r {
+        let id = order[l];
+        let c = if axis == 0 {
+            (mns[id].x + mxs[id].x) * 0.5
+        } else if axis == 1 {
+            (mns[id].y + mxs[id].y) * 0.5
+        } else {
+            (mns[id].z + mxs[id].z) * 0.5
+        };
+        if c < mid_v {
+            l += 1;
+        } else {
+            r -= 1;
+            let tmp = order[l];
+            order[l] = order[r];
+            order[r] = tmp;
+        }
+    }
+    if l == start || l == end {
+        l = start + count / 2;
+    }
+    let lc = build_inst_node(mns, mxs, order, start, l, nodes);
+    let rc = build_inst_node(mns, mxs, order, l, end, nodes);
+    nodes[ni as usize].left = lc;
+    nodes[ni as usize].right = rc;
+    nodes[ni as usize].count = 0;
+    ni
+}
+
+fn build_scene_bvh(scene: &Scene) -> BvhData {
+    let mut bvh = build_bvh(&scene.meshes);
+    let mut has_vol = false;
+    let mut i = 0usize;
+    while i < scene.meshes.len() {
+        if scene.meshes[i].mat.blend_mode != BLEND_OPAQUE {
+            has_vol = true;
+            break;
+        }
+        i += 1;
+    }
+    bvh.has_volumetrics = has_vol;
+
+    let n_mi = scene.mesh_instances.len();
+    let n_pi = scene.prefab_instances.len();
+    let total_inst = n_mi + n_pi;
+    if total_inst > 0 {
+        let mut mns: Vec<Vec3> = Vec::with_capacity(total_inst);
+        let mut mxs: Vec<Vec3> = Vec::with_capacity(total_inst);
+        let mut kinds: Vec<u32> = Vec::with_capacity(total_inst);
+        let mut idxs: Vec<usize> = Vec::with_capacity(total_inst);
+        let mut order: Vec<usize> = Vec::with_capacity(total_inst);
+        let mut k = 0usize;
+        while k < n_mi {
+            let mi = scene.mesh_instances[k];
+            mns.push(mi.aabb_mn);
+            mxs.push(mi.aabb_mx);
+            kinds.push(0);
+            idxs.push(k);
+            order.push(k);
+            k += 1;
+        }
+        let mut p = 0usize;
+        while p < n_pi {
+            let pi = scene.prefab_instances[p];
+            mns.push(pi.aabb_mn);
+            mxs.push(pi.aabb_mx);
+            kinds.push(1);
+            idxs.push(p);
+            order.push(n_mi + p);
+            p += 1;
+        }
+        let mut inodes: Vec<BvhNode> = Vec::new();
+        let iroot = build_inst_node(&mns, &mxs, &mut order, 0, total_inst, &mut inodes);
+        bvh.inst_nodes = inodes;
+        bvh.inst_order = order;
+        bvh.inst_kind = kinds;
+        bvh.inst_index = idxs;
+        bvh.inst_root = iroot;
+    }
+    bvh
 }
 
 #[derive(Clone, Copy)]
@@ -2368,9 +3569,19 @@ struct Hit {
     is_tri: bool,
     is_fluid: bool,
     is_sign: bool,
+    is_sprite: bool,
+    is_mesh_inst: bool,
+    is_prefab_inst: bool,
+    inst_index: usize,
+    prefab_mesh_idx: usize,
     sign_index: usize,
     sign_u: f64,
     sign_v: f64,
+    sprite_index: usize,
+    sprite_u: f64,
+    sprite_v: f64,
+    hit_u: f64,
+    hit_v: f64,
     tri_index: usize,
     tri_prim: usize,
     normal: Vec3,
@@ -2467,6 +3678,106 @@ fn sign_glyph_row(ch0: u8, row: i32) -> i32 {
         return if row == 0 || row == 6 { 16 } else if row == 1 || row == 5 { 8 } else if row == 2 || row == 4 { 4 } else { 2 };
     }
     0
+}
+
+fn trace_sprites(
+    scene: &Scene,
+    ro: Vec3,
+    rd: Vec3,
+    max_t: f64,
+    out_idx: &mut usize,
+    out_u: &mut f64,
+    out_v: &mut f64,
+    out_n: &mut Vec3,
+) -> f64 {
+    let mut best_t = max_t;
+    let mut found = false;
+    let mut i = 0usize;
+    while i < scene.sprites.len() {
+        let sp = scene.sprites[i];
+        if sp.tex_id < scene.textures.len() {
+            let n = if sp.billboard {
+                Vec3::new(-rd.x, 0.0, -rd.z).normalize()
+            } else {
+                Vec3::new(sp.yaw.sin(), 0.0, sp.yaw.cos()).normalize()
+            };
+            let right = Vec3::new(n.z, 0.0, -n.x);
+            let center = if sp.billboard {
+                sp.anchor.add(Vec3::new(0.0, sp.height * 0.5, 0.0))
+            } else {
+                sp.anchor
+            };
+            let denom = rd.dot(n);
+            if denom.abs() > 1e-6 {
+                let t = center.sub(ro).dot(n) / denom;
+                if t > 0.001 && t < best_t {
+                    let hp = ro.add(rd.scale(t));
+                    let rel = hp.sub(center);
+                    let lx = rel.dot(right);
+                    let ly = rel.y;
+                    let hw = sp.width * 0.5;
+                    let hh = sp.height * 0.5;
+                    if lx.abs() <= hw && ly.abs() <= hh {
+                        let u = lx / sp.width + 0.5;
+                        let v = ly / sp.height + 0.5;
+                        let (_c, alpha) = scene.textures[sp.tex_id].sample_rgba(u, 1.0 - v);
+                        if alpha > 0.45 {
+                            best_t = t;
+                            *out_idx = i;
+                            *out_u = u;
+                            *out_v = v;
+                            *out_n = if denom < 0.0 { n } else { n.scale(-1.0) };
+                            found = true;
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    if found { best_t } else { -1.0 }
+}
+
+fn sprite_occludes_ray(scene: &Scene, ro: Vec3, rd: Vec3, max_t: f64) -> bool {
+    let mut i = 0usize;
+    while i < scene.sprites.len() {
+        let sp = scene.sprites[i];
+        if sp.tex_id < scene.textures.len() {
+            let n = if sp.billboard {
+                Vec3::new(-rd.x, 0.0, -rd.z).normalize()
+            } else {
+                Vec3::new(sp.yaw.sin(), 0.0, sp.yaw.cos()).normalize()
+            };
+            let right = Vec3::new(n.z, 0.0, -n.x);
+            let center = if sp.billboard {
+                sp.anchor.add(Vec3::new(0.0, sp.height * 0.5, 0.0))
+            } else {
+                sp.anchor
+            };
+            let denom = rd.dot(n);
+            if denom.abs() > 1e-6 {
+                let t = center.sub(ro).dot(n) / denom;
+                if t > 0.0008 && t < max_t {
+                    let hp = ro.add(rd.scale(t));
+                    let rel = hp.sub(center);
+                    let lx = rel.dot(right);
+                    let ly = rel.y;
+                    let hw = sp.width * 0.5;
+                    let hh = sp.height * 0.5;
+                    if lx.abs() <= hw && ly.abs() <= hh {
+                        let u = lx / sp.width + 0.5;
+                        let v = ly / sp.height + 0.5;
+                        let (_c, alpha) = scene.textures[sp.tex_id].sample_rgba(u, 1.0 - v);
+                        if alpha > 0.45 {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn trace_signs(
@@ -2586,9 +3897,19 @@ fn trace(
     let mut best_is_tri = false;
     let mut best_is_fluid = false;
     let mut best_is_sign = false;
+    let mut best_is_sprite = false;
+    let mut best_is_mesh_inst = false;
+    let mut best_is_prefab_inst = false;
+    let mut best_inst_idx = 0usize;
+    let mut best_prefab_mesh = 0usize;
     let mut best_sign_idx = 0usize;
     let mut best_sign_u = 0.0;
     let mut best_sign_v = 0.0;
+    let mut best_sprite_idx = 0usize;
+    let mut best_sprite_u = 0.0;
+    let mut best_sprite_v = 0.0;
+    let mut best_u = 0.0;
+    let mut best_v = 0.0;
     let mut best_tri = 0usize;
     let mut best_prim = 0usize;
     let mut best_n = Vec3::new(0.0, 1.0, 0.0);
@@ -2654,13 +3975,15 @@ fn trace(
                     let e = j + nd.count as usize;
                     while j < e {
                         let pi = tbvh.order[j];
-                        let ht = hit_tri(&tmesh.tris[pi], ro, rd, best);
+                        let ht = hit_tri_uv(&tmesh.tris[pi], ro, rd, best);
                         if ht.0 > 0.0 && ht.0 < best {
                             best = ht.0;
                             best_is_tri = true;
                             best_tri = ti;
                             best_prim = pi;
                             best_n = ht.1;
+                            best_u = ht.2;
+                            best_v = ht.3;
                         }
                         j += 1;
                     }
@@ -2675,6 +3998,158 @@ fn trace(
             }
         }
         ti += 1;
+    }
+    if bvh.inst_root >= 0 {
+        let mut istack = [0i32; 64];
+        let mut isp = 1usize;
+        istack[0] = bvh.inst_root;
+        while isp > 0 {
+            isp -= 1;
+            let ni = istack[isp];
+            let nd = bvh.inst_nodes[ni as usize];
+            let entry = slab_bounds(
+                ox, oy, oz, idxr, idyr, idzr,
+                nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+            );
+            if entry < 0.0 || entry > best {
+                continue;
+            }
+            if nd.count > 0 {
+                let mut j = nd.start as usize;
+                let e = j + nd.count as usize;
+                while j < e {
+                    let ord = bvh.inst_order[j];
+                    let kind = bvh.inst_kind[ord];
+                    let idx_i = bvh.inst_index[ord];
+                    if kind == 0 {
+                        let inst = scene.mesh_instances[idx_i];
+                        let rel = inst.xf.rot.transpose_mul_vec(ro.sub(inst.xf.pos));
+                        let l_ro = Vec3::new(rel.x * inst.inv_scale.x, rel.y * inst.inv_scale.y, rel.z * inst.inv_scale.z);
+                        let rd_rot = inst.xf.rot.transpose_mul_vec(rd);
+                        let l_rd_raw = Vec3::new(rd_rot.x * inst.inv_scale.x, rd_rot.y * inst.inv_scale.y, rd_rot.z * inst.inv_scale.z);
+                        let rd_len = l_rd_raw.length();
+                        if rd_len > 1.0e-12 {
+                            let inv_rd_len = 1.0 / rd_len;
+                            let l_rd = l_rd_raw.scale(inv_rd_len);
+                            let tbvh = &scene.proto_bvhs[inst.proto_id];
+                            let tmesh = &scene.proto_meshes[inst.proto_id];
+                            if tbvh.root >= 0 && tmesh.tris.len() > 0 {
+                                let mut bstack = [0i32; 64];
+                                let mut bsp = 1usize;
+                                bstack[0] = tbvh.root;
+                                while bsp > 0 {
+                                    bsp -= 1;
+                                    let bni = bstack[bsp];
+                                    let bnd = tbvh.nodes[bni as usize];
+                                    let mut tmin = 0.0;
+                                    let mut tmax = best * rd_len;
+                                    if !bvh_slab_axis(l_ro.x, l_rd.x, bnd.mn.x, bnd.mx.x, &mut tmin, &mut tmax) { continue; }
+                                    if !bvh_slab_axis(l_ro.y, l_rd.y, bnd.mn.y, bnd.mx.y, &mut tmin, &mut tmax) { continue; }
+                                    if !bvh_slab_axis(l_ro.z, l_rd.z, bnd.mn.z, bnd.mx.z, &mut tmin, &mut tmax) { continue; }
+                                    if bnd.count > 0 {
+                                        let mut bj = bnd.start as usize;
+                                        let be = bj + bnd.count as usize;
+                                        while bj < be {
+                                            let pi = tbvh.order[bj];
+                                            let ht = hit_tri_uv(&tmesh.tris[pi], l_ro, l_rd, best * rd_len);
+                                            if ht.0 > 0.0 {
+                                                let tw = ht.0 * inv_rd_len;
+                                                if tw > 0.0 && tw < best {
+                                                    let ln = ht.1;
+                                                    let ln_s = Vec3::new(ln.x * inst.inv_scale.x, ln.y * inst.inv_scale.y, ln.z * inst.inv_scale.z);
+                                                    best = tw;
+                                                    best_is_tri = false;
+                                                    best_is_fluid = false;
+                                                    best_is_sign = false;
+                                                    best_is_sprite = false;
+                                                    best_is_mesh_inst = true;
+                                                    best_is_prefab_inst = false;
+                                                    best_inst_idx = idx_i;
+                                                    best_prim = pi;
+                                                    best_n = inst.xf.rot.mul_vec(ln_s).normalize();
+                                                    best_u = ht.2;
+                                                    best_v = ht.3;
+                                                }
+                                            }
+                                            bj += 1;
+                                        }
+                                    } else {
+                                        if bnd.left >= 0 && bsp < 64 { bstack[bsp] = bnd.left; bsp += 1; }
+                                        if bnd.right >= 0 && bsp < 64 { bstack[bsp] = bnd.right; bsp += 1; }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        let inst = scene.prefab_instances[idx_i];
+                        let pref = &scene.prefabs[inst.prefab_id];
+                        if pref.bvh.root >= 0 {
+                            let rel = inst.xf.rot.transpose_mul_vec(ro.sub(inst.xf.pos));
+                            let l_ro = Vec3::new(rel.x * inst.inv_scale.x, rel.y * inst.inv_scale.y, rel.z * inst.inv_scale.z);
+                            let rd_rot = inst.xf.rot.transpose_mul_vec(rd);
+                            let l_rd_raw = Vec3::new(rd_rot.x * inst.inv_scale.x, rd_rot.y * inst.inv_scale.y, rd_rot.z * inst.inv_scale.z);
+                            let rd_len = l_rd_raw.length();
+                            if rd_len > 1.0e-12 {
+                                let inv_rd_len = 1.0 / rd_len;
+                                let l_rd = l_rd_raw.scale(inv_rd_len);
+                                let l_idx = 1.0 / l_rd.x;
+                                let l_idy = 1.0 / l_rd.y;
+                                let l_idz = 1.0 / l_rd.z;
+                                let mut bstack = [0i32; 64];
+                                let mut bsp = 1usize;
+                                bstack[0] = pref.bvh.root;
+                                while bsp > 0 {
+                                    bsp -= 1;
+                                    let bni = bstack[bsp];
+                                    let bnd = pref.bvh.nodes[bni as usize];
+                                    let b_entry = slab_bounds(
+                                        l_ro.x, l_ro.y, l_ro.z, l_idx, l_idy, l_idz,
+                                        bnd.mnx, bnd.mny, bnd.mnz, bnd.mxx, bnd.mxy, bnd.mxz,
+                                    );
+                                    if b_entry < 0.0 || b_entry > best * rd_len {
+                                        continue;
+                                    }
+                                    if bnd.count > 0 {
+                                        let mut bj = bnd.start as usize;
+                                        let be = bj + bnd.count as usize;
+                                        while bj < be {
+                                            let mi = pref.bvh.idx[bj];
+                                            let tl = hit_mesh(&pref.meshes[mi], l_ro.x, l_ro.y, l_ro.z, l_rd.x, l_rd.y, l_rd.z);
+                                            if tl > 0.0 {
+                                                let tw = tl * inv_rd_len;
+                                                if tw > 0.0 && tw < best {
+                                                    let lp = l_ro.add(l_rd.scale(tl));
+                                                    let ln = mesh_normal(&pref.meshes[mi], lp);
+                                                    let ln_s = Vec3::new(ln.x * inst.inv_scale.x, ln.y * inst.inv_scale.y, ln.z * inst.inv_scale.z);
+                                                    best = tw;
+                                                    best_is_tri = false;
+                                                    best_is_fluid = false;
+                                                    best_is_sign = false;
+                                                    best_is_sprite = false;
+                                                    best_is_mesh_inst = false;
+                                                    best_is_prefab_inst = true;
+                                                    best_inst_idx = idx_i;
+                                                    best_prefab_mesh = mi;
+                                                    best_n = inst.xf.rot.mul_vec(ln_s).normalize();
+                                                }
+                                            }
+                                            bj += 1;
+                                        }
+                                    } else {
+                                        if bnd.left >= 0 && bsp < 64 { bstack[bsp] = bnd.left; bsp += 1; }
+                                        if bnd.right >= 0 && bsp < 64 { bstack[bsp] = bnd.right; bsp += 1; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    j += 1;
+                }
+            } else {
+                if nd.left >= 0 && isp < 64 { istack[isp] = nd.left; isp += 1; }
+                if nd.right >= 0 && isp < 64 { istack[isp] = nd.right; isp += 1; }
+            }
+        }
     }
     if scene.fluid_blobs.len() > 0 {
         let fh = trace_fluid_metaballs(scene, ro, rd, best);
@@ -2697,10 +4172,31 @@ fn trace(
             best_is_tri = false;
             best_is_fluid = false;
             best_is_sign = true;
+            best_is_sprite = false;
             best_sign_idx = s_idx;
             best_sign_u = s_u;
             best_sign_v = s_v;
             best_n = s_n;
+        }
+    }
+    if scene.sprites.len() > 0 {
+        let mut sp_idx = 0usize;
+        let mut sp_u = 0.0;
+        let mut sp_v = 0.0;
+        let mut sp_n = Vec3::new(0.0, 0.0, 1.0);
+        let spt = trace_sprites(scene, ro, rd, best, &mut sp_idx, &mut sp_u, &mut sp_v, &mut sp_n);
+        if spt > 0.0 && spt < best {
+            best = spt;
+            best_is_tri = false;
+            best_is_fluid = false;
+            best_is_sign = false;
+            best_is_sprite = true;
+            best_is_mesh_inst = false;
+            best_is_prefab_inst = false;
+            best_sprite_idx = sp_idx;
+            best_sprite_u = sp_u;
+            best_sprite_v = sp_v;
+            best_n = sp_n;
         }
     }
     if best < 1e8 {
@@ -2711,9 +4207,19 @@ fn trace(
             is_tri: best_is_tri,
             is_fluid: best_is_fluid,
             is_sign: best_is_sign,
+            is_sprite: best_is_sprite,
+            is_mesh_inst: best_is_mesh_inst,
+            is_prefab_inst: best_is_prefab_inst,
+            inst_index: best_inst_idx,
+            prefab_mesh_idx: best_prefab_mesh,
             sign_index: best_sign_idx,
             sign_u: best_sign_u,
             sign_v: best_sign_v,
+            sprite_index: best_sprite_idx,
+            sprite_u: best_sprite_u,
+            sprite_v: best_sprite_v,
+            hit_u: best_u,
+            hit_v: best_v,
             tri_index: best_tri,
             tri_prim: best_prim,
             normal: best_n,
@@ -2726,9 +4232,19 @@ fn trace(
         is_tri: false,
         is_fluid: false,
         is_sign: false,
+        is_sprite: false,
+        is_mesh_inst: false,
+        is_prefab_inst: false,
+        inst_index: 0,
+        prefab_mesh_idx: 0,
         sign_index: 0,
         sign_u: 0.0,
         sign_v: 0.0,
+        sprite_index: 0,
+        sprite_u: 0.0,
+        sprite_v: 0.0,
+        hit_u: 0.0,
+        hit_v: 0.0,
         tri_index: 0,
         tri_prim: 0,
         normal: Vec3::new(0.0, 1.0, 0.0),
@@ -3900,6 +5416,9 @@ fn occluded(
     if char_occludes_ray(scene, cam_pos, ro, rd, max_t) {
         return true;
     }
+    if scene.sprites.len() > 0 && sprite_occludes_ray(scene, ro, rd, max_t) {
+        return true;
+    }
     let idxr = 1.0 / dx;
     let idyr = 1.0 / dy;
     let idzr = 1.0 / dz;
@@ -3978,6 +5497,133 @@ fn occluded(
             }
         }
         ti += 1;
+    }
+    if bvh.inst_root >= 0 {
+        let mut istack = [0i32; 64];
+        let mut isp = 1usize;
+        istack[0] = bvh.inst_root;
+        while isp > 0 {
+            isp -= 1;
+            let ni = istack[isp];
+            let nd = bvh.inst_nodes[ni as usize];
+            let entry = slab_bounds(
+                ox, oy, oz, idxr, idyr, idzr,
+                nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+            );
+            if entry < 0.0 || entry > max_t {
+                continue;
+            }
+            if nd.count > 0 {
+                let mut j = nd.start as usize;
+                let e = j + nd.count as usize;
+                while j < e {
+                    let ord = bvh.inst_order[j];
+                    let kind = bvh.inst_kind[ord];
+                    let idx_i = bvh.inst_index[ord];
+                    if kind == 0 {
+                        let inst = scene.mesh_instances[idx_i];
+                        let rel = inst.xf.rot.transpose_mul_vec(ro.sub(inst.xf.pos));
+                        let l_ro = Vec3::new(rel.x * inst.inv_scale.x, rel.y * inst.inv_scale.y, rel.z * inst.inv_scale.z);
+                        let rd_rot = inst.xf.rot.transpose_mul_vec(rd);
+                        let l_rd_raw = Vec3::new(rd_rot.x * inst.inv_scale.x, rd_rot.y * inst.inv_scale.y, rd_rot.z * inst.inv_scale.z);
+                        let rd_len = l_rd_raw.length();
+                        if rd_len > 1.0e-12 {
+                            let inv_rd_len = 1.0 / rd_len;
+                            let l_rd = l_rd_raw.scale(inv_rd_len);
+                            let tbvh = &scene.proto_bvhs[inst.proto_id];
+                            let tmesh = &scene.proto_meshes[inst.proto_id];
+                            if tbvh.root >= 0 && tmesh.tris.len() > 0 {
+                                let mut bstack = [0i32; 64];
+                                let mut bsp = 1usize;
+                                bstack[0] = tbvh.root;
+                                while bsp > 0 {
+                                    bsp -= 1;
+                                    let bni = bstack[bsp];
+                                    let bnd = tbvh.nodes[bni as usize];
+                                    let mut tmin = 0.0;
+                                    let mut tmax = max_t * rd_len;
+                                    if !bvh_slab_axis(l_ro.x, l_rd.x, bnd.mn.x, bnd.mx.x, &mut tmin, &mut tmax) { continue; }
+                                    if !bvh_slab_axis(l_ro.y, l_rd.y, bnd.mn.y, bnd.mx.y, &mut tmin, &mut tmax) { continue; }
+                                    if !bvh_slab_axis(l_ro.z, l_rd.z, bnd.mn.z, bnd.mx.z, &mut tmin, &mut tmax) { continue; }
+                                    if bnd.count > 0 {
+                                        let mut bj = bnd.start as usize;
+                                        let be = bj + bnd.count as usize;
+                                        while bj < be {
+                                            let pi = tbvh.order[bj];
+                                            let ht = hit_tri(&tmesh.tris[pi], l_ro, l_rd, max_t * rd_len);
+                                            if ht.0 > 0.0 {
+                                                let tw = ht.0 * inv_rd_len;
+                                                if tw > 0.0008 && tw < max_t {
+                                                    return true;
+                                                }
+                                            }
+                                            bj += 1;
+                                        }
+                                    } else {
+                                        if bnd.left >= 0 && bsp < 64 { bstack[bsp] = bnd.left; bsp += 1; }
+                                        if bnd.right >= 0 && bsp < 64 { bstack[bsp] = bnd.right; bsp += 1; }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        let inst = scene.prefab_instances[idx_i];
+                        let pref = &scene.prefabs[inst.prefab_id];
+                        if pref.bvh.root >= 0 {
+                            let rel = inst.xf.rot.transpose_mul_vec(ro.sub(inst.xf.pos));
+                            let l_ro = Vec3::new(rel.x * inst.inv_scale.x, rel.y * inst.inv_scale.y, rel.z * inst.inv_scale.z);
+                            let rd_rot = inst.xf.rot.transpose_mul_vec(rd);
+                            let l_rd_raw = Vec3::new(rd_rot.x * inst.inv_scale.x, rd_rot.y * inst.inv_scale.y, rd_rot.z * inst.inv_scale.z);
+                            let rd_len = l_rd_raw.length();
+                            if rd_len > 1.0e-12 {
+                                let inv_rd_len = 1.0 / rd_len;
+                                let l_rd = l_rd_raw.scale(inv_rd_len);
+                                let l_idx = 1.0 / l_rd.x;
+                                let l_idy = 1.0 / l_rd.y;
+                                let l_idz = 1.0 / l_rd.z;
+                                let mut bstack = [0i32; 64];
+                                let mut bsp = 1usize;
+                                bstack[0] = pref.bvh.root;
+                                while bsp > 0 {
+                                    bsp -= 1;
+                                    let bni = bstack[bsp];
+                                    let bnd = pref.bvh.nodes[bni as usize];
+                                    let b_entry = slab_bounds(
+                                        l_ro.x, l_ro.y, l_ro.z, l_idx, l_idy, l_idz,
+                                        bnd.mnx, bnd.mny, bnd.mnz, bnd.mxx, bnd.mxy, bnd.mxz,
+                                    );
+                                    if b_entry < 0.0 || b_entry > max_t * rd_len {
+                                        continue;
+                                    }
+                                    if bnd.count > 0 {
+                                        let mut bj = bnd.start as usize;
+                                        let be = bj + bnd.count as usize;
+                                        while bj < be {
+                                            let mi = pref.bvh.idx[bj];
+                                            let tl = hit_mesh(&pref.meshes[mi], l_ro.x, l_ro.y, l_ro.z, l_rd.x, l_rd.y, l_rd.z);
+                                            if tl > 0.0 {
+                                                let tw = tl * inv_rd_len;
+                                                if tw > 0.0008 && tw < max_t {
+                                                    return true;
+                                                }
+                                            }
+                                            bj += 1;
+                                        }
+                                    } else {
+                                        if bnd.left >= 0 && bsp < 64 { bstack[bsp] = bnd.left; bsp += 1; }
+                                        if bnd.right >= 0 && bsp < 64 { bstack[bsp] = bnd.right; bsp += 1; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    j += 1;
+                }
+            } else {
+                if nd.left >= 0 && isp < 64 { istack[isp] = nd.left; isp += 1; }
+                if nd.right >= 0 && isp < 64 { istack[isp] = nd.right; isp += 1; }
+            }
+        }
     }
     false
 }
@@ -4202,6 +5848,9 @@ fn trace_volumetrics(
     base_col: Color,
     stack: &mut Vec<i32>,
 ) -> Color {
+    if !bvh.has_volumetrics {
+        return base_col;
+    }
     let idxr = 1.0 / dx;
     let idyr = 1.0 / dy;
     let idzr = 1.0 / dz;
@@ -4293,38 +5942,49 @@ fn pattern_bump_normal(mat: &PBRMaterial, q: Vec3, n: Vec3, rot: Mat3) -> Vec3 {
 }
 
 fn sky_clouds(rd: Vec3, time: f64, sun_dir: Vec3, tint_lit: Color, tint_shadow: Color) -> (Color, f64) {
-    if rd.y <= 0.03 {
+    if rd.y <= 0.02 {
         return (Color::zero(), 0.0);
     }
-    let inv = 1.0 / (rd.y + 0.20);
-    let cx = rd.x * inv * 0.85 + time * 0.045;
-    let cz = rd.z * inv * 0.85 - time * 0.020;
-    let n1 = (cx * 1.4 + 0.7 * (cz * 1.1).sin()).sin();
-    let n2 = (cz * 2.5 - 0.6 * (cx * 1.9).sin() + 1.3).sin();
-    let n3 = ((cx + cz) * 3.8 + 0.4 * (cx * 4.2).cos()).sin();
-    let n4 = ((cx * 6.3 - cz * 5.7)).sin();
-    let dens = 0.46 + 0.24 * n1 + 0.15 * n2 + 0.09 * n3 + 0.05 * n4;
-    let cov = sstep(0.62, 0.96, dens) * sstep(0.03, 0.22, rd.y);
+    let inv = 1.0 / (rd.y + 0.14);
+    let px = rd.x * inv * 1.45 + time * 0.035 + 2.1;
+    let pz = rd.z * inv * 1.45 - time * 0.018 + 1.3;
+    // Domain-warped 5-octave sunlit wispy cumulus clouds (visible across horizon-to-mid sky!)
+    let wx = px + 0.65 * (pz * 0.85 + 0.5).sin() + 0.28 * (px * 1.7 - pz * 1.3).cos();
+    let wz = pz + 0.65 * (px * 0.80 - 0.3).cos() + 0.28 * (pz * 1.6 + px * 1.2).sin();
+    let n1 = (wx * 1.15 + 0.60 * (wz * 0.95).sin()).sin();
+    let n2 = (wz * 2.05 - 0.55 * (wx * 1.65).sin() + 1.2).sin();
+    let n3 = ((wx + wz) * 3.4 + 0.45 * (wx * 3.6).cos()).sin();
+    let n4 = ((wx * 5.8 - wz * 5.2 + 0.4 * n2)).sin();
+    let n5 = ((wx * 10.4 + wz * 9.1)).sin();
+    let dens = 0.38 + 0.34 * n1 + 0.20 * n2 + 0.11 * n3 + 0.06 * n4 + 0.03 * n5;
+    let cov = sstep(0.56, 0.88, dens) * sstep(0.02, 0.14, rd.y);
     if cov <= 0.001 {
         return (Color::zero(), 0.0);
     }
     let sd = fmax(rd.dot(sun_dir), 0.0);
     let silver = sd * sd * sd * sd;
-    let col = tint_shadow.mix(tint_lit, clamp01(0.45 + 0.45 * dens + 0.35 * silver));
-    (col, clamp01(cov * 0.58))
+    let col = tint_shadow.mix(tint_lit, clamp01(0.48 + 0.44 * dens + 0.35 * silver));
+    (col, clamp01(cov * 0.72))
 }
 
 fn sky_color_scene(scene: &Scene, rd: Vec3, sun_dir: Vec3) -> Color {
+    if scene.sky_tex >= 0 && (scene.sky_tex as usize) < scene.textures.len() {
+        let az = rd.x.atan2(-rd.z);
+        let u = clamp01(0.5 + az / 1.55);
+        let v = clamp01(1.0 - (rd.y + 0.04) / 0.62);
+        let (c, _a) = scene.textures[scene.sky_tex as usize].sample_rgba(u, v);
+        return c.scale(scene.sky_tex_exposure);
+    }
     let up = clamp01(rd.y);
     if scene.sky_preset == SKY_ALPINE_NOON {
-        let hor = Color::new(0.68, 0.84, 0.98);
-        let zen = Color::new(0.10, 0.36, 0.82);
-        let mut c = hor.mix(zen, clamp01(up.powf(0.65)));
+        let hor = Color::new(0.50, 0.74, 0.98);
+        let zen = Color::new(0.07, 0.30, 0.86);
+        let mut c = hor.mix(zen, clamp01(up.powf(0.52)));
         let sd = fmax(rd.dot(sun_dir), 0.0);
         let s16 = sd.powf(16.0);
         let s256 = sd.powf(256.0);
-        c = c.add(Color::new(1.0, 0.96, 0.86).scale(0.08 * s16 + 0.75 * s256));
-        let cl = sky_clouds(rd, scene.time, sun_dir, Color::new(1.0, 0.99, 0.97), Color::new(0.62, 0.72, 0.86));
+        c = c.add(Color::new(1.0, 0.96, 0.88).scale(0.08 * s16 + 0.75 * s256));
+        let cl = sky_clouds(rd, scene.time, sun_dir, Color::new(1.22, 1.24, 1.28), Color::new(0.66, 0.78, 0.94));
         if cl.1 > 0.0 { c = c.mix(cl.0, cl.1); }
         if rd.y < 0.0 { c = c.mix(Color::new(0.45, 0.54, 0.62), fmin(-rd.y * 2.5, 0.8)); }
         return c;
@@ -4425,6 +6085,94 @@ fn atmosphere_fog_color(rd: Vec3, sky_sun: Vec3, mid_y: f64) -> Color {
     let base = cool.mix(warm, k);
     let glow = sd * sd * sd * sd;
     base.add(Color::new(1.0, 0.60, 0.32).scale(glow * 0.06))
+}
+
+fn apply_fog_scene(scene: &Scene, col: Color, ro: Vec3, rd: Vec3, t: f64) -> Color {
+    if t > 1e7 || scene.fog_density <= 1e-6 {
+        return col;
+    }
+    let kh = fmax(scene.fog_height_falloff, 0.0);
+    let y_rel = fmax(ro.y - scene.fog_base_height, -20.0);
+    let base_rho = scene.fog_density * (-fmax(y_rel, 0.0) * kh).exp();
+    let u = kh * t * rd.y;
+    let line_int = if u.abs() < 1.0e-4 {
+        1.0 - 0.5 * u + (u * u) * (1.0 / 6.0)
+    } else {
+        let uc = fmax(fmin(u, 40.0), -8.0);
+        (1.0 - (-uc).exp()) / uc
+    };
+    let tau = fmax(base_rho * t * line_int, 0.0);
+    let amount = clamp01(1.0 - (-tau).exp());
+    let mid_y = ro.y + rd.y * t * 0.5;
+    let base_fog = if scene.fog_use_custom_color {
+        scene.fog_color
+    } else if scene.sky_preset == SKY_ALPINE_NOON {
+        Color::new(0.64, 0.78, 0.95)
+    } else if scene.sky_preset == SKY_NIGHT_AURORA {
+        Color::new(0.03, 0.07, 0.14)
+    } else if scene.sky_preset == SKY_NEON_CYBER {
+        Color::new(0.14, 0.05, 0.22)
+    } else {
+        atmosphere_fog_color(rd, scene.sky_sun, mid_y)
+    };
+    let hor_dir = Vec3::new(rd.x, fmax(rd.y, 0.02), rd.z).normalize();
+    let sky_hor = sky_color_scene(scene, hor_dir, scene.sky_sun.normalize());
+    let aerial_k = clamp01(scene.aerial_perspective * (0.35 + 0.65 * amount));
+    let mut fog = base_fog.mix(sky_hor, aerial_k * 0.55);
+    // Sun forward-scatter lobe (Henyey-Greenstein approximation)
+    let cos_t = fmax(rd.dot(scene.sun.direction.normalize()), 0.0);
+    let scatter = cos_t * cos_t * cos_t * cos_t;
+    fog = fog.add(scene.sun.color.scale(scatter * 0.22 * scene.aerial_perspective));
+    col.mix(fog, amount)
+}
+
+fn trace_god_rays(
+    scene: &Scene,
+    bvh: &BvhData,
+    cam_pos: Vec3,
+    ro: Vec3,
+    rd: Vec3,
+    world_t: f64,
+    sun_dir: Vec3,
+    sun_rgb: Color,
+    jitter: f64,
+    stack: &mut Vec<i32>,
+) -> Color {
+    if scene.god_rays_strength <= 1e-6 {
+        return Color::zero();
+    }
+    let t_max = fmin(world_t, scene.god_rays_max_dist);
+    if t_max <= 0.2 {
+        return Color::zero();
+    }
+    let steps = scene.god_rays_steps;
+    let dt = (t_max - 0.15) / (steps as f64);
+    let g = fmax(fmin(scene.god_rays_anisotropy, 0.92), -0.5);
+    let cos_th = rd.dot(sun_dir);
+    let denom = 1.0 + g * g - 2.0 * g * cos_th;
+    let phase = (1.0 - g * g) / (4.0 * PI * denom * denom.sqrt());
+    let kh = fmax(scene.fog_height_falloff, 0.04);
+    let mut acc = 0.0f64;
+    let mut k = 0usize;
+    while k < steps {
+        let tk = 0.15 + ((k as f64) + jitter) * dt;
+        let pk = ro.add(rd.scale(tk));
+        let h_dens = (-fmax(pk.y - scene.fog_base_height, 0.0) * kh).exp();
+        if h_dens > 0.02 {
+            let lit = !occluded(
+                scene, bvh, cam_pos,
+                pk.x, pk.y, pk.z,
+                sun_dir.x, sun_dir.y, sun_dir.z,
+                60.0, -1, stack,
+            );
+            if lit {
+                let trans = (-tk * fmax(scene.fog_density, 0.01) * 0.65).exp();
+                acc += h_dens * trans * dt;
+            }
+        }
+        k += 1;
+    }
+    sun_rgb.scale(acc * phase * scene.god_rays_strength * 0.35)
 }
 
 fn apply_fog(col: Color, ro: Vec3, rd: Vec3, t: f64, sky_sun: Vec3, density: f64) -> Color {
@@ -4594,6 +6342,22 @@ fn shade_depth(
     depth: usize,
 ) -> Color {
     let p = ro.add(rd.scale(hit.t));
+    if hit.is_sprite {
+        let sp = scene.sprites[hit.sprite_index];
+        let (sc, _sa) = scene.textures[sp.tex_id].sample_rgba(hit.sprite_u, 1.0 - hit.sprite_v);
+        if sp.unlit {
+            return sc;
+        }
+        let n_s = hit.normal.normalize();
+        let ndotl = fmax(n_s.dot(sun_dir), 0.0);
+        let k = 0.86 + 0.14 * ndotl;
+        let tint = Color::new(
+            0.96 + 0.04 * sun_rgb.r,
+            0.96 + 0.04 * sun_rgb.g,
+            0.96 + 0.04 * sun_rgb.b,
+        );
+        return sc.mul(tint).scale(k);
+    }
     if hit.is_sign {
         let s = scene.signs[hit.sign_index];
         let u = clamp01(hit.sign_u);
@@ -4636,9 +6400,30 @@ fn shade_depth(
     let mut base_mat = PBRMaterial::new(Color::zero());
     let mut tex_p = p;
     let mut obj_rot = Mat3::identity();
+    let mut tex_u = hit.hit_u;
+    let mut tex_v = hit.hit_v;
     if hit.is_fluid {
         base_mat = scene.fluid_mat;
         ng = hit.normal.normalize();
+    } else if hit.is_mesh_inst {
+        let inst = scene.mesh_instances[hit.inst_index];
+        base_mat = if inst.has_mat_override {
+            inst.mat_override
+        } else {
+            scene.proto_meshes[inst.proto_id].tris[hit.tri_prim].mat
+        };
+        ng = hit.normal.normalize();
+        tex_p = inst.xf.rot.transpose_mul_vec(p.sub(inst.xf.pos));
+        obj_rot = inst.xf.rot;
+    } else if hit.is_prefab_inst {
+        let inst = scene.prefab_instances[hit.inst_index];
+        let pm = scene.prefabs[inst.prefab_id].meshes[hit.prefab_mesh_idx];
+        base_mat = if inst.has_mat_override { inst.mat_override } else { pm.mat };
+        ng = hit.normal.normalize();
+        let rel = inst.xf.rot.transpose_mul_vec(p.sub(inst.xf.pos));
+        let lp = Vec3::new(rel.x * inst.inv_scale.x, rel.y * inst.inv_scale.y, rel.z * inst.inv_scale.z);
+        tex_p = pm.rot.transpose_mul_vec(lp.sub(pm.center));
+        obj_rot = inst.xf.rot.mul(pm.rot);
     } else if hit.is_tri {
         base_mat = scene.trimeshes[hit.tri_index].tris[hit.tri_prim].mat;
         ng = hit.normal.normalize();
@@ -4648,17 +6433,170 @@ fn shade_depth(
         ng = mesh_normal(&m0, p);
         tex_p = m0.rot.transpose_mul_vec(p.sub(m0.center));
         obj_rot = m0.rot;
+        if base_mat.tex_id >= 0 || base_mat.normal_tex_id >= 0 {
+            let ln = m0.rot.transpose_mul_vec(ng);
+            let ax = ln.x.abs();
+            let ay = ln.y.abs();
+            let az = ln.z.abs();
+            let ex = fmax(m0.ext.x, 1e-4);
+            let ey = fmax(m0.ext.y, 1e-4);
+            let ez = fmax(m0.ext.z, 1e-4);
+            if ax >= ay && ax >= az {
+                tex_u = tex_p.z / (2.0 * ez) + 0.5;
+                tex_v = 0.5 - tex_p.y / (2.0 * ey);
+            } else if ay >= az {
+                tex_u = tex_p.x / (2.0 * ex) + 0.5;
+                tex_v = tex_p.z / (2.0 * ez) + 0.5;
+            } else {
+                tex_u = tex_p.x / (2.0 * ex) + 0.5;
+                tex_v = 0.5 - tex_p.y / (2.0 * ey);
+            }
+        }
     }
     let front_face = ng.dot(rd) < 0.0;
     let mut n = if front_face { ng } else { ng.scale(-1.0) };
     if base_mat.water_wave > 0.0 {
         n = water_normal(n, p, scene.time, base_mat.water_wave);
+    } else if base_mat.normal_tex_id >= 0 && (base_mat.normal_tex_id as usize) < scene.textures.len() {
+        let nt = &scene.textures[base_mat.normal_tex_id as usize];
+        let nm = nt.sample_linear_rgb(tex_u * base_mat.uv_scale, tex_v * base_mat.uv_scale);
+        let bstr = if base_mat.bump_strength > 0.0 { base_mat.bump_strength } else { 1.0 };
+        let tx = (nm.x * 2.0 - 1.0) * bstr;
+        let ty = (nm.y * 2.0 - 1.0) * bstr;
+        let tz = fmax(nm.z * 2.0 - 1.0, 0.12);
+        let up_ref = if n.y.abs() < 0.95 { Vec3::new(0.0, 1.0, 0.0) } else { Vec3::new(1.0, 0.0, 0.0) };
+        let tang = up_ref.cross(n).normalize();
+        let bitang = n.cross(tang).normalize();
+        n = tang.scale(tx).add(bitang.scale(ty)).add(n.scale(tz)).normalize();
+    } else if base_mat.tex_id >= 0 && (base_mat.tex_id as usize) < scene.textures.len() && base_mat.bump_strength > 0.0 {
+        let tx_img = &scene.textures[base_mat.tex_id as usize];
+        let du = 1.0 / fmax(tx_img.width as f64, 16.0);
+        let dv = 1.0 / fmax(tx_img.height as f64, 16.0);
+        let su = tex_u * base_mat.uv_scale;
+        let sv = tex_v * base_mat.uv_scale;
+        let c_xp = tx_img.sample_linear_rgb(su + du, sv);
+        let c_xm = tx_img.sample_linear_rgb(su - du, sv);
+        let c_yp = tx_img.sample_linear_rgb(su, sv + dv);
+        let c_ym = tx_img.sample_linear_rgb(su, sv - dv);
+        let gx = (0.299 * (c_xp.x - c_xm.x) + 0.587 * (c_xp.y - c_xm.y) + 0.114 * (c_xp.z - c_xm.z)) * base_mat.bump_strength * 2.5;
+        let gy = (0.299 * (c_yp.x - c_ym.x) + 0.587 * (c_yp.y - c_ym.y) + 0.114 * (c_yp.z - c_ym.z)) * base_mat.bump_strength * 2.5;
+        let up_ref = if n.y.abs() < 0.95 { Vec3::new(0.0, 1.0, 0.0) } else { Vec3::new(1.0, 0.0, 0.0) };
+        let tang = up_ref.cross(n).normalize();
+        let bitang = n.cross(tang).normalize();
+        n = n.sub(tang.scale(gx)).sub(bitang.scale(gy)).normalize();
     } else if base_mat.bump_strength > 0.0 || (base_mat.pattern >= 1 && base_mat.pattern <= 15) {
         n = pattern_bump_normal(&base_mat, tex_p, n, obj_rot);
     }
     let v = rd.scale(-1.0);
     let mut mat = base_mat;
     mat.albedo = pattern_albedo(&base_mat, tex_p);
+    // Live 24-fps 2D vector face projected onto the front hemisphere of a 3D head sphere!
+    // mood: 1=tense/determined, 2=weeping/grief, 3=serene/omniscient smile, 4=shocked
+    if base_mat.face_mood > 0 {
+        let qn = tex_p.normalize();
+        if qn.z > 0.12 {
+            let fx = qn.x;
+            let fy = qn.y;
+            let ink_c = Color::new(0.015, 0.015, 0.022);
+            let wht_c = Color::new(0.95, 0.96, 0.98);
+            // Eyebrows
+            let ax = fx.abs();
+            let brow_tilt = if base_mat.face_mood == 1 { -0.22 * (ax - 0.28) }
+                else if base_mat.face_mood == 2 { 0.24 * (ax - 0.28) }
+                else if base_mat.face_mood == 4 { 0.08 }
+                else { -0.06 * (ax - 0.28) };
+            let brow_y = 0.29 + brow_tilt;
+            if ax > 0.11 && ax < 0.48 && (fy - brow_y).abs() < 0.042 {
+                mat.albedo = ink_c;
+            }
+            // Eyes (symmetric left/right at x = +-0.27, y = 0.11)
+            let ex = ax - 0.27;
+            let ey = fy - 0.11;
+            if base_mat.face_blink > 0.5 {
+                if ex.abs() < 0.14 && ey.abs() < 0.026 {
+                    mat.albedo = ink_c;
+                }
+            } else {
+                let er = (ex * ex) / (0.145 * 0.145) + (ey * ey) / (0.095 * 0.095);
+                if er < 1.28 && er >= 0.88 {
+                    mat.albedo = ink_c;
+                } else if er < 0.88 {
+                    mat.albedo = wht_c;
+                    let ir = ex * ex + ey * ey;
+                    if ir < 0.068 * 0.068 {
+                        mat.albedo = base_mat.face_eye_col;
+                        if base_mat.face_glow_eyes > 0.0 {
+                            mat.emissive = base_mat.face_eye_col;
+                            mat.emissive_strength = base_mat.face_glow_eyes;
+                        }
+                        if ir < 0.028 * 0.028 {
+                            mat.albedo = ink_c;
+                            mat.emissive_strength = 0.0;
+                        }
+                        let hx = ex - 0.024;
+                        let hy = ey - 0.024;
+                        if hx * hx + hy * hy < 0.018 * 0.018 {
+                            mat.albedo = wht_c;
+                            mat.emissive = wht_c;
+                            mat.emissive_strength = 0.45;
+                        }
+                    }
+                }
+            }
+            // Subtle nose bridge line
+            if fx.abs() < 0.022 && fy > -0.14 && fy < 0.02 {
+                mat.albedo = mat.albedo.scale(0.45);
+            }
+            // Live audio-driven lip-sync mouth (viseme 0.0 = closed/smile -> 1.0 = open speaking!)
+            let my = fy + 0.28;
+            let open_h = 0.024 + 0.095 * clamp01(base_mat.face_viseme);
+            let smile_k = if base_mat.face_mood == 3 { 0.22 * fx * fx }
+                else if base_mat.face_mood == 2 { -0.24 * fx * fx }
+                else { 0.04 * fx * fx };
+            let mcy = my - smile_k;
+            let mr = (fx * fx) / (0.21 * 0.21) + (mcy * mcy) / (open_h * open_h);
+            if mr < 1.28 && mr >= 0.85 {
+                mat.albedo = ink_c;
+            } else if mr < 0.85 {
+                if base_mat.face_viseme > 0.18 {
+                    if mcy > open_h * 0.15 {
+                        mat.albedo = wht_c; // upper teeth
+                    } else {
+                        mat.albedo = Color::new(0.28, 0.06, 0.08); // mouth interior
+                    }
+                } else {
+                    mat.albedo = ink_c;
+                }
+            }
+        }
+    }
+    if base_mat.tex_id >= 0 && (base_mat.tex_id as usize) < scene.textures.len() {
+        let tex_obj = &scene.textures[base_mat.tex_id as usize];
+        let tc = if base_mat.tex_mapping == TEX_MAP_TRIPLANAR {
+            let sc = base_mat.uv_scale;
+            let nx2 = n.x * n.x;
+            let ny2 = n.y * n.y;
+            let nz2 = n.z * n.z;
+            let wx = nx2 * nx2;
+            let wy = ny2 * ny2;
+            let wz = nz2 * nz2;
+            let wsum = fmax(wx + wy + wz, 1.0e-5);
+            let (cx, _) = tex_obj.sample_rgba(p.z * sc, p.y * sc);
+            let (cy, _) = tex_obj.sample_rgba(p.x * sc, p.z * sc);
+            let (cz, _) = tex_obj.sample_rgba(p.x * sc, p.y * sc);
+            cx.scale(wx / wsum).add(cy.scale(wy / wsum)).add(cz.scale(wz / wsum))
+        } else {
+            let (c_uv, _ta) = tex_obj.sample_rgba(
+                tex_u * base_mat.uv_scale,
+                tex_v * base_mat.uv_scale,
+            );
+            c_uv
+        };
+        mat.albedo = mat.albedo.mul(tc);
+        if base_mat.emissive_strength > 0.0 {
+            mat.emissive = mat.emissive.mul(tc);
+        }
+    }
     let mut col = mat.emissive.scale(mat.emissive_strength);
 
     let ao = contact_ao(scene, p, n);
@@ -4681,7 +6619,11 @@ fn shade_depth(
     }
 
     let sp = p.add(n.scale(0.004));
-    let ignore_mesh: i32 = if hit.is_tri || hit.is_fluid { -1 } else { hit.index as i32 };
+    let ignore_mesh: i32 = if hit.is_tri || hit.is_fluid || hit.is_mesh_inst || hit.is_prefab_inst {
+        -1
+    } else {
+        hit.index as i32
+    };
     let sun_lit = !occluded(
         scene, bvh, cam_pos,
         sp.x, sp.y, sp.z, sun_dir.x, sun_dir.y, sun_dir.z,
@@ -4734,6 +6676,12 @@ fn shade_depth(
     let rim_col = sky_rim.mix(warm_rim, rim_k);
     let rim_strength = (fres6 * 0.14 + fres3 * 0.010) * (0.45 + 0.55 * ao) * surf_k;
     col = col.add(rim_col.scale(rim_strength));
+
+    // Crisp grazing-angle comic ink silhouette outline for 2.5D-in-3D Actor25D!
+    if mat.ink_outline > 0.0 && ndv < mat.ink_outline {
+        let ink_t = clamp01((mat.ink_outline - ndv) / fmax(mat.ink_outline * 0.35, 0.01));
+        col = col.mix(Color::new(0.012, 0.012, 0.018), ink_t);
+    }
 
     // Dielectric glass: exact Fresnel + Snell refraction, TIR, Beer-Lambert tint
     if mat.transmission > 0.05 && depth < 3 {
@@ -4812,7 +6760,7 @@ fn shade_depth(
         ));
     }
 
-    col = apply_fog(col, ro, rd, hit.t, scene.sky_sun, scene.fog_density);
+    col = apply_fog_scene(scene, col, ro, rd, hit.t);
     col
 }
 
@@ -5008,27 +6956,158 @@ fn blur_v(src: &Vec<f64>, dst: &mut Vec<f64>, w: usize, h: usize, r: usize) {
     }
 }
 
+fn gauss_blur_h(src: &Vec<f64>, dst: &mut Vec<f64>, w: usize, h: usize) {
+    let weights = [0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216];
+    let mut y = 0usize;
+    while y < h {
+        let mut x = 0usize;
+        while x < w {
+            let ci = (y * w + x) * 3;
+            let mut sr = src[ci] * weights[0];
+            let mut sg = src[ci + 1] * weights[0];
+            let mut sb = src[ci + 2] * weights[0];
+            let mut k = 1usize;
+            while k < 5 {
+                let xm = if x >= k { x - k } else { 0 };
+                let xp = if x + k < w { x + k } else { w - 1 };
+                let im = (y * w + xm) * 3;
+                let ip = (y * w + xp) * 3;
+                let wk = weights[k];
+                sr += (src[im] + src[ip]) * wk;
+                sg += (src[im + 1] + src[ip + 1]) * wk;
+                sb += (src[im + 2] + src[ip + 2]) * wk;
+                k += 1;
+            }
+            dst[ci] = sr;
+            dst[ci + 1] = sg;
+            dst[ci + 2] = sb;
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn gauss_blur_v(src: &Vec<f64>, dst: &mut Vec<f64>, w: usize, h: usize) {
+    let weights = [0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216];
+    let mut y = 0usize;
+    while y < h {
+        let mut x = 0usize;
+        while x < w {
+            let ci = (y * w + x) * 3;
+            let mut sr = src[ci] * weights[0];
+            let mut sg = src[ci + 1] * weights[0];
+            let mut sb = src[ci + 2] * weights[0];
+            let mut k = 1usize;
+            while k < 5 {
+                let ym = if y >= k { y - k } else { 0 };
+                let yp = if y + k < h { y + k } else { h - 1 };
+                let im = (ym * w + x) * 3;
+                let ip = (yp * w + x) * 3;
+                let wk = weights[k];
+                sr += (src[im] + src[ip]) * wk;
+                sg += (src[im + 1] + src[ip + 1]) * wk;
+                sb += (src[im + 2] + src[ip + 2]) * wk;
+                k += 1;
+            }
+            dst[ci] = sr;
+            dst[ci + 1] = sg;
+            dst[ci + 2] = sb;
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn downsample_rgb2(src: &Vec<f64>, sw: usize, sh: usize) -> (Vec<f64>, usize, usize) {
+    let dw = if sw > 1 { (sw + 1) / 2 } else { 1 };
+    let dh = if sh > 1 { (sh + 1) / 2 } else { 1 };
+    let mut dst: Vec<f64> = Vec::with_capacity(dw * dh * 3);
+    let mut y = 0usize;
+    while y < dh {
+        let mut x = 0usize;
+        while x < dw {
+            let mut sr = 0.0;
+            let mut sg = 0.0;
+            let mut sb = 0.0;
+            let mut cnt = 0.0;
+            let mut dy = 0usize;
+            while dy < 2 {
+                let sy = y * 2 + dy;
+                if sy < sh {
+                    let mut dx = 0usize;
+                    while dx < 2 {
+                        let sx = x * 2 + dx;
+                        if sx < sw {
+                            let si = (sy * sw + sx) * 3;
+                            sr += src[si];
+                            sg += src[si + 1];
+                            sb += src[si + 2];
+                            cnt += 1.0;
+                        }
+                        dx += 1;
+                    }
+                }
+                dy += 1;
+            }
+            let inv = if cnt > 0.5 { 1.0 / cnt } else { 1.0 };
+            dst.push(sr * inv);
+            dst.push(sg * inv);
+            dst.push(sb * inv);
+            x += 1;
+        }
+        y += 1;
+    }
+    (dst, dw, dh)
+}
+
+fn sample_rgb_bilinear(buf: &Vec<f64>, bw: usize, bh: usize, fx: f64, fy: f64) -> (f64, f64, f64) {
+    let mut x0 = fx.floor() as usize;
+    let mut y0 = fy.floor() as usize;
+    if x0 >= bw { x0 = bw - 1; }
+    if y0 >= bh { y0 = bh - 1; }
+    let x1 = if x0 + 1 < bw { x0 + 1 } else { bw - 1 };
+    let y1 = if y0 + 1 < bh { y0 + 1 } else { bh - 1 };
+    let tx = clamp01(fx - (x0 as f64));
+    let ty = clamp01(fy - (y0 as f64));
+    let i00 = (y0 * bw + x0) * 3;
+    let i10 = (y0 * bw + x1) * 3;
+    let i01 = (y1 * bw + x0) * 3;
+    let i11 = (y1 * bw + x1) * 3;
+    let w00 = (1.0 - tx) * (1.0 - ty);
+    let w10 = tx * (1.0 - ty);
+    let w01 = (1.0 - tx) * ty;
+    let w11 = tx * ty;
+    (
+        buf[i00] * w00 + buf[i10] * w10 + buf[i01] * w01 + buf[i11] * w11,
+        buf[i00 + 1] * w00 + buf[i10 + 1] * w10 + buf[i01 + 1] * w01 + buf[i11 + 1] * w11,
+        buf[i00 + 2] * w00 + buf[i10 + 2] * w10 + buf[i01 + 2] * w01 + buf[i11 + 2] * w11,
+    )
+}
+
 fn post_process(
     hdr: &Vec<f64>,
     w: usize,
     h: usize,
     exposure: f64,
     bloom_strength: f64,
+    bloom_threshold: f64,
+    bloom_knee: f64,
     vignette_amt: f64,
 ) -> Vec<u8> {
     let hw = (w + 1) / 2;
     let hh = (h + 1) / 2;
     let n_b = hw * hh * 3;
-    let mut bright: Vec<f64> = Vec::new();
-    let mut tmp: Vec<f64> = Vec::new();
+    let mut mip1: Vec<f64> = Vec::new();
+    let mut tmp1: Vec<f64> = Vec::new();
     let mut i = 0usize;
     while i < n_b {
-        bright.push(0.0);
-        tmp.push(0.0);
+        mip1.push(0.0);
+        tmp1.push(0.0);
         i += 1;
     }
 
-    // Half-res bright pass with soft threshold and highlight clamp
+    // Half-res soft-knee bright pass
+    let knee = fmax(bloom_knee, 0.01);
     let mut hy = 0usize;
     while hy < hh {
         let mut hx = 0usize;
@@ -5064,24 +7143,38 @@ fn post_process(
                 sb /= cnt;
             }
             let luma = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
-            let over = fmin(fmax(luma - 0.86, 0.0), 6.0);
+            let soft = clamp01((luma - bloom_threshold + knee) / (2.0 * knee));
+            let contrib = fmax(luma - bloom_threshold, 0.0) + soft * soft * knee * 0.5;
+            let over = fmin(contrib, 6.0);
             let bi = (hy * hw + hx) * 3;
             if luma > 1e-5 && over > 0.0 {
                 let s = over / luma;
-                bright[bi] = sr * s;
-                bright[bi + 1] = sg * s;
-                bright[bi + 2] = sb * s;
+                mip1[bi] = sr * s;
+                mip1[bi + 1] = sg * s;
+                mip1[bi + 2] = sb * s;
             }
             hx += 1;
         }
         hy += 1;
     }
 
-    // Two separable box-blur iterations -> smooth fast emissive bloom
-    blur_h(&bright, &mut tmp, hw, hh, 4);
-    blur_v(&tmp, &mut bright, hw, hh, 4);
-    blur_h(&bright, &mut tmp, hw, hh, 4);
-    blur_v(&tmp, &mut bright, hw, hh, 4);
+    // 3-mip separable Gaussian bloom (1/2, 1/4, 1/8 resolution)
+    gauss_blur_h(&mip1, &mut tmp1, hw, hh);
+    gauss_blur_v(&tmp1, &mut mip1, hw, hh);
+
+    let (mut mip2, w2, h2) = downsample_rgb2(&mip1, hw, hh);
+    let mut tmp2: Vec<f64> = Vec::with_capacity(w2 * h2 * 3);
+    let mut k2 = 0usize;
+    while k2 < w2 * h2 * 3 { tmp2.push(0.0); k2 += 1; }
+    gauss_blur_h(&mip2, &mut tmp2, w2, h2);
+    gauss_blur_v(&tmp2, &mut mip2, w2, h2);
+
+    let (mut mip3, w3, h3) = downsample_rgb2(&mip2, w2, h2);
+    let mut tmp3: Vec<f64> = Vec::with_capacity(w3 * h3 * 3);
+    let mut k3 = 0usize;
+    while k3 < w3 * h3 * 3 { tmp3.push(0.0); k3 += 1; }
+    gauss_blur_h(&mip3, &mut tmp3, w3, h3);
+    gauss_blur_v(&tmp3, &mut mip3, w3, h3);
 
     let mut out: Vec<u8> = Vec::with_capacity(w * h * 3);
     let mut py = 0usize;
@@ -5095,28 +7188,13 @@ fn post_process(
             let mut g = hdr[vi + 1];
             let mut b = hdr[vi + 2];
 
-            // Bilinear bloom composite
-            let bx = (px as f64) * 0.5;
-            let by = (py as f64) * 0.5;
-            let mut x0 = bx.floor() as usize;
-            let mut y0 = by.floor() as usize;
-            if x0 >= hw { x0 = hw - 1; }
-            if y0 >= hh { y0 = hh - 1; }
-            let x1 = if x0 + 1 < hw { x0 + 1 } else { hw - 1 };
-            let y1 = if y0 + 1 < hh { y0 + 1 } else { hh - 1 };
-            let tx = bx - (x0 as f64);
-            let ty = by - (y0 as f64);
-            let i00 = (y0 * hw + x0) * 3;
-            let i10 = (y0 * hw + x1) * 3;
-            let i01 = (y1 * hw + x0) * 3;
-            let i11 = (y1 * hw + x1) * 3;
-            let w00 = (1.0 - tx) * (1.0 - ty);
-            let w10 = tx * (1.0 - ty);
-            let w01 = (1.0 - tx) * ty;
-            let w11 = tx * ty;
-            let br = bright[i00] * w00 + bright[i10] * w10 + bright[i01] * w01 + bright[i11] * w11;
-            let bg = bright[i00 + 1] * w00 + bright[i10 + 1] * w10 + bright[i01 + 1] * w01 + bright[i11 + 1] * w11;
-            let bb = bright[i00 + 2] * w00 + bright[i10 + 2] * w10 + bright[i01 + 2] * w01 + bright[i11 + 2] * w11;
+            // Multi-mip bilinear bloom composite (core + mid + wide halation)
+            let b1 = sample_rgb_bilinear(&mip1, hw, hh, (px as f64) * 0.5, (py as f64) * 0.5);
+            let b2 = sample_rgb_bilinear(&mip2, w2, h2, (px as f64) * 0.25, (py as f64) * 0.25);
+            let b3 = sample_rgb_bilinear(&mip3, w3, h3, (px as f64) * 0.125, (py as f64) * 0.125);
+            let br = b1.0 * 0.50 + b2.0 * 0.32 + b3.0 * 0.18;
+            let bg = b1.1 * 0.50 + b2.1 * 0.32 + b3.1 * 0.18;
+            let bb = b1.2 * 0.50 + b2.2 * 0.32 + b3.2 * 0.18;
             r += br * bloom_strength;
             g += bg * bloom_strength;
             b += bb * bloom_strength;
@@ -5170,7 +7248,7 @@ impl Renderer {
         let mut hdr: Vec<f64> = Vec::with_capacity(self.width * self.height * 3);
         let mut aov_norm: Vec<f64> = Vec::with_capacity(self.width * self.height * 3);
         let mut aov_depth: Vec<f64> = Vec::with_capacity(self.width * self.height);
-        let bvh = build_bvh(&scene.meshes);
+        let bvh = build_scene_bvh(scene);
         let cam_pos = camera.position;
         let fwd = camera.target.sub(cam_pos).normalize();
         let mut world_up = Vec3::new(0.0, 1.0, 0.0);
@@ -5264,7 +7342,7 @@ impl Renderer {
                             ad = cs.t;
                         } else if hit.hit {
                             ad = hit.t;
-                            if hit.is_tri || hit.is_fluid || hit.is_sign {
+                            if hit.is_tri || hit.is_fluid || hit.is_sign || hit.is_mesh_inst || hit.is_prefab_inst {
                                 an = hit.normal.normalize();
                             } else {
                                 an = mesh_normal(&scene.meshes[hit.index], ro.add(rd.scale(hit.t)));
@@ -5304,12 +7382,21 @@ impl Renderer {
                             }
                         }
                         col = trace_volumetrics(scene, &bvh, ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, world_t, col, &mut stack);
+                        if scene.god_rays_strength > 1e-6 {
+                            let gr_j = rand_unit(px, py, 3000 + s * 5 + 1);
+                            let gr = trace_god_rays(scene, &bvh, cam_pos, ro, rd, world_t, sun_base, sun_rgb, gr_j, &mut stack);
+                            col = col.add(gr);
+                        }
                         if cs.hit && cs.alpha >= 0.05 {
                             let inv_a = 1.0 - cs.alpha;
+                            let un_r = cs.r / cs.alpha;
+                            let un_g = cs.g / cs.alpha;
+                            let un_b = cs.b / cs.alpha;
+                            let cfog = apply_fog_scene(scene, Color::new(un_r, un_g, un_b), ro, rd, cs.t);
                             col = Color::new(
-                                cs.r + col.r * inv_a,
-                                cs.g + col.g * inv_a,
-                                cs.b + col.b * inv_a,
+                                cfog.r * cs.alpha + col.r * inv_a,
+                                cfog.g * cs.alpha + col.g * inv_a,
+                                cfog.b * cs.alpha + col.b * inv_a,
                             );
                         }
                     }
@@ -5334,7 +7421,7 @@ impl Renderer {
         }
         post_process(
             &hdr, self.width, self.height,
-            self.exposure, scene.bloom_strength, scene.vignette,
+            self.exposure, scene.bloom_strength, scene.bloom_threshold, scene.bloom_knee, scene.vignette,
         )
     }
 }
