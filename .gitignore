@@ -1,51 +1,74 @@
-# Compiled Rattle binary (>100MB, exceeds GitHub limit) & build cache
-bin/rattle
+# ============================================================================
+# AnimeRattle .gitignore — Track ONLY clean source code, stdlib, docs & tests
+# ============================================================================
+
+# Compiled binaries & build caches
+bin/
 .rattle_cache/
+native/animerattle
+tests/test_native_core
+tests/test_pathtracer
+tests/test_render_utils
+*.o
+*.so
+*.a
+*.dylib
+*.exe
+*.out
 
-# Scratch, worker logs & temporary reference media
-work/
-factory/
-ganga/
-ganga_native/
-tools/qwen4_*.py
-tools/bench_1904_*.py
-tools/ricks10_ingest.py
-tools/kurukshetra_*.py
-tools/superhero_audio.py
-tools/build_hero_shot01_assets.py
-rattle_ai/examples/kurukshetra_*.rt
-rattle_ai/examples/superhero_30s.rt
-rattle_ai/examples/hero_shot01_parity.rt
-benchmarks/ricksclips10/*/*.mp4
-benchmarks/ricksclips10/*/*.png
-benchmarks/ricksclips10/*/*.webm
-benchmarks/ricksclips10/raw_list.jsonl
-*.log
-/tmp/
-
-# Generated binary/media assets — ONLY code is tracked on GitHub!
+# Generated media, renders & binary assets (keep only README showcase images)
+renders/*
+!renders/v41_fluid_physics_sheet.jpg
+!renders/v41_world_entities_sheet.jpg
 assets/obj/
 assets/tex/
 assets/raw_gen/
 *.arx
+*.ppm
 *.obj
 *.mtl
 *.png
 *.jpg
 *.jpeg
+*.webp
+*.gif
 *.mp4
+*.mov
+*.mkv
 *.webm
 *.wav
 *.mp3
-renders/
-benchmarks/ricksclips10/
+*.m4a
+*.vtt
 
-# Python & C build artifacts
+# Scratch workspaces, benchmarks & one-off experiment scripts
+work/
+factory/
+benchmarks/
+ganga/
+ganga_native/
+tools/qwen4_*.py
+tools/bench_1904_*.py
+tools/ricks10_*.py
+tools/kurukshetra_*.py
+tools/superhero_*.py
+tools/build_hero_shot01_assets.py
+rattle_ai/examples/kurukshetra_*.rt
+rattle_ai/examples/superhero_*.rt
+rattle_ai/examples/hero_shot01_parity.rt
+
+# Agent, IDE, Python & OS artifacts
+.codex/
+.claude/
+.gemini/
+.vscode/
+.idea/
 __pycache__/
-*.pyc
-*.pyo
-*.o
-*.so
-*.a
+*.py[cod]
+.venv/
+venv/
 .pytest_cache/
+*.log
+*.tmp
 .DS_Store
+Thumbs.db

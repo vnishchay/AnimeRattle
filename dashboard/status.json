@@ -1,6 +1,6 @@
 {
   "overall_status": "PASS",
-  "updated_at": "2026-12-21 08:58:29 UTC",
+  "updated_at": "2026-12-21 09:02:51 UTC",
   "summary": {
     "rattle_files": 16,
     "native_files": 10,
@@ -98,7 +98,7 @@
       "status": "pass",
       "passed": 83,
       "total": 83,
-      "duration": "0.01s",
+      "duration": "0.04s",
       "notes": "C11 textures, 5-pass A-Trous denoiser, ACES, JSON"
     },
     {
@@ -107,7 +107,7 @@
       "status": "pass",
       "passed": 33,
       "total": 33,
-      "duration": "0.08s",
+      "duration": "0.20s",
       "notes": "C11 Cycles-grade PBR path tracer"
     },
     {
@@ -116,7 +116,7 @@
       "status": "pass",
       "passed": 58,
       "total": 58,
-      "duration": "0.35s",
+      "duration": "0.59s",
       "notes": "Three.js Python SDK & CLI unittest suite"
     },
     {
@@ -125,7 +125,7 @@
       "status": "pass",
       "passed": 13,
       "total": 13,
-      "duration": "0.21s",
+      "duration": "0.31s",
       "notes": "Scene IR v1 JSON & Rattle crate syntax verifier"
     },
     {
@@ -134,7 +134,7 @@
       "status": "pass",
       "passed": 7,
       "total": 7,
-      "duration": "4.05s",
+      "duration": "10.00s",
       "notes": "Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer"
     }
   ],
@@ -693,6 +693,7 @@
     "[test-runner 2026-12-21 04:51:36 UTC] PASS: 205/205 checks across 6 suites in 3.15s; 69 renders indexed.",
     "[test-runner 2026-12-21 05:44:58 UTC] FAIL: 204/205 checks across 6 suites in 4.44s; 72 renders indexed.",
     "[test-runner 2026-12-21 05:46:14 UTC] PASS: 205/205 checks across 6 suites in 3.95s; 72 renders indexed.",
-    "[test-runner 2026-12-21 08:58:29 UTC] PASS: 205/205 checks across 6 suites in 4.71s; 73 renders indexed."
+    "[test-runner 2026-12-21 08:58:29 UTC] PASS: 205/205 checks across 6 suites in 4.71s; 73 renders indexed.",
+    "[test-runner 2026-12-21 09:02:51 UTC] PASS: 205/205 checks across 6 suites in 11.15s; 73 renders indexed."
   ]
 }
