@@ -6,9 +6,6 @@
 
 **AnimeRattle** is a fast, self-contained, CPU ray-traced **3D animation, rendering, and fluid physics library** written in pure **Rattle** (`#![dialect(Rust)]`), designed for developers and AI coding agents to compile code or declarative scene manifests directly into deterministic 3D animated videos—with **zero Blender, zero GPU/CUDA, and zero external 3D engine dependencies**.
 
-![Fluid Physics Showcase](renders/v41_fluid_physics_sheet.jpg)
-![Multi-World Reusable Entities Showcase](renders/v41_world_entities_sheet.jpg)
-
 ---
 
 ## Key Capabilities
