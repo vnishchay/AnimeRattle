@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: bio17_sailboat_hull (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_sailboat(scene: &mut Scene, pos: Vec3, t: f64) {
+    let wave_y = (t * 1.8 + pos.dot(Vec3::new(1.0, 0.0, 0.0)) * 0.3) * PI * 2.0;
+    let bob = (wave_y.sin()) * 0.18;
+    let roll = (t * 1.1 + pos.dot(Vec3::new(1.0, 0.0, 0.0)) * 0.2) * PI * 2.0;
+    let rz = roll.sin() * 0.12;
+    let rx = (t * 0.9 + pos.dot(Vec3::new(0.0, 0.0, 1.0)) * 0.15) * PI * 2.0;
+    let rx_a = rx.sin() * 0.07;
+
+    let hull_mat = pbr(Color::new(0.92, 0.92, 0.95), 0.35, 0.0, 0);
+    let deck_mat = pbr(Color::new(0.65, 0.45, 0.25), 0.6, 0.0, 1);
+    let sail_mat = pbr(Color::new(0.97, 0.97, 0.98), 0.7, 0.0, 2);
+    let mast_mat = pbr(Color::new(0.75, 0.75, 0.78), 0.3, 0.4, 0);
+    let trim_mat = pbr(Color::new(0.15, 0.25, 0.55), 0.4, 0.0, 0);
+
+    let hull_xf = xf_at(pos.add(Vec3::new(0.0, bob, 0.0)), rx_a, 0.0, rz);
+
+    add_ellipsoid(scene, hull_xf, 0.22, 0.12, 0.7, hull_mat);
+
+    let keel_xf = xf_child(hull_xf, Vec3::new(0.0, -0.08, -0.05), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, keel_xf, 0.06, 0.06, 0.55, trim_mat);
+
+    let deck_xf = xf_child(hull_xf, Vec3::new(0.0, 0.09, -0.05), 0.0, 0.0, 0.0);
+    add_box(scene, deck_xf, 0.32, 0.03, 1.0, deck_mat);
+
+    let cabin_xf = xf_child(hull_xf, Vec3::new(0.0, 0.16, -0.2), 0.0, 0.0, 0.0);
+    add_box(scene, cabin_xf, 0.2, 0.12, 0.3, hull_mat);
+
+    let mast_xf = xf_child(hull_xf, Vec3::new(0.0, 0.7, 0.05), 0.0, 0.0, 0.0);
+    add_box(scene, mast_xf, 0.025, 1.1, 0.025, mast_mat);
+
+    let billow = (t * 2.3) * PI * 2.0;
+    let sail_bulge = billow.sin() * 0.08 + 0.05;
+    let sail_segs = 6;
+    let mut i = 0;
+    while i < sail_segs {
+        let frac = (i as f64 + 0.5) / (sail_segs as f64);
+        let seg_h = 0.16;
+        let seg_y = 0.22 + frac * 0.9;
+        let width = (1.0 - frac) * 0.55;
+        let bulge = sail_bulge * (1.0 - frac * 0.5) * (1.0 + frac * 0.3);
+        let sail_xf = xf_child(hull_xf, Vec3::new(bulge, seg_y, 0.05), 0.0, 0.0, 0.0);
+        add_box(scene, sail_xf, 0.015, seg_h, width, sail_mat);
+        i += 1;
+    }
+
+    let jib_segs = 5;
+    let mut j = 0;
+    while j < jib_segs {
+        let frac = (j as f64 + 0.5) / (jib_segs as f64);
+        let seg_h = 0.14;
+        let seg_y = 0.2 + frac * 0.7;
+        let width = (1.0 - frac) * 0.4;
+        let bulge = sail_bulge * 0.7 * (1.0 - frac * 0.4);
+        let jib_xf = xf_child(hull_xf, Vec3::new(bulge, seg_y, 0.35), 0.0, 0.3, 0.0);
+        add_box(scene, jib_xf, 0.012, seg_h, width, sail_mat);
+        j += 1;
+    }
+
+    let boom_xf = xf_child(hull_xf, Vec3::new(0.0, 0.22, 0.05), 0.0, 0.0, 0.0);
+    add_box(scene, boom_xf, 0.02, 0.02, 0.5, mast_mat);
+
+    let bow_xf = xf_child(hull_xf, Vec3::new(0.0, 0.05, 0.6), 0.3, 0.0, 0.0);
+    add_box(scene, bow_xf, 0.04, 0.15, 0.04, hull_mat);
+
+    let wl_xf = xf_child(hull_xf, Vec3::new(0.0, -0.02, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, wl_xf, 0.23, 0.02, 0.72, trim_mat);
+}

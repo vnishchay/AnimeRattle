@@ -1,0 +1,74 @@
+// AnimeRattle AI-Native Module: sdf10_arrow (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_arrow(px: f64, py: f64, len: f64, head_w: f64) -> f64 {
+    let shaft_w = head_w * 0.3;
+    let head_len = head_w * 1.2;
+    let shaft_len = len - head_len;
+
+    // Shaft: rectangle from x=0 to x=shaft_len, centered on y=0
+    let sx = px - shaft_len * 0.5;
+    let sy = py;
+    let d_shaft = {
+        let dx = sx.abs() - shaft_len * 0.5;
+        let dy = sy.abs() - shaft_w * 0.5;
+        let outside = fmax(dx, 0.0);
+        let inside = fmin(fmax(dx, dy), 0.0);
+        outside + inside
+    };
+
+    // Head: triangle (isoceles) pointing right, tip at x=len
+    // Base at x = shaft_len, half-width = head_w * 0.5
+    // Using SDF for isoceles triangle pointing right
+    let hx = px - len * 0.5;
+    let hy = py;
+    let d_head = {
+        // Triangle vertices: tip=(len,0), base_top=(shaft_len, head_w*0.5), base_bot=(shaft_len, -head_w*0.5)
+        // Shift so tip is at origin for easier computation
+        let tx = px - len;
+        let ty = py;
+        // Edge 1: from tip to base_top (left-up edge)
+        // Direction: (shaft_len - len, head_w*0.5) = (-head_len, head_w*0.5)
+        let e1x = -head_len;
+        let e1y = head_w * 0.5;
+        let e1len_sq = e1x * e1x + e1y * e1y;
+        let t1 = clamp01((tx * e1x + ty * e1y) / e1len_sq);
+        let proj1x = e1x * t1;
+        let proj1y = e1y * t1;
+        let d1x = tx - proj1x;
+        let d1y = ty - proj1y;
+        let d1 = (d1x * d1x + d1y * d1y).sqrt();
+
+        // Edge 2: from tip to base_bot (left-down edge)
+        let e2x = -head_len;
+        let e2y = -head_w * 0.5;
+        let e2len_sq = e2x * e2x + e2y * e2y;
+        let t2 = clamp01((tx * e2x + ty * e2y) / e2len_sq);
+        let proj2x = e2x * t2;
+        let proj2y = e2y * t2;
+        let d2x = tx - proj2x;
+        let d2y = ty - proj2y;
+        let d2 = (d2x * d2x + d2y * d2y).sqrt();
+
+        // Edge 3: base line from base_top to base_bot (vertical line at x=shaft_len)
+        let bx = px - shaft_len;
+        let by = py;
+        let d3x = bx.abs();
+        let d3y = by.abs() - head_w * 0.5;
+        let d3_out = fmax(d3x, 0.0);
+        let d3_in = fmin(fmax(d3x, d3y), 0.0);
+        let d3 = d3_out + d3_in;
+
+        // For triangle SDF: take min of segment distances, then determine inside/outside
+        let d_edge = fmin(d1, fmin(d2, d3));
+
+        // Determine sign using cross product winding
+        // Simple approach: use the signed distance based on which side of edges we are
+        let cross1 = tx * e1y - ty * e1x;
+        let cross2 = tx * e2y - ty * e2x;
+        let inside = if cross1 > 0.0 && cross2 < 0.0 { -1.0 } else { 1.0 };
+        d_edge * inside
+    };
+
+    fmin(d_shaft, d_head)
+}

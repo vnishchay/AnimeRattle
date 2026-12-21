@@ -1,0 +1,49 @@
+// AnimeRattle AI-Native Module: bio12_medieval_tower (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_castle_tower(scene: &mut Scene, pos: Vec3, t: f64) {
+    let stone = pbr(Color::new(0.46, 0.45, 0.43), 0.88, 0.02, 2);
+    let dark_stone = pbr(Color::new(0.30, 0.29, 0.28), 0.92, 0.02, 2);
+    let wood = pbr(Color::new(0.30, 0.18, 0.09), 0.80, 0.0, 1);
+    let iron = pbr(Color::new(0.18, 0.18, 0.20), 0.45, 0.82, 0);
+    let flicker = 1.0 + 0.22 * (t * 11.5).sin() + 0.12 * (t * 19.3).cos();
+    let flame = PBRMaterial::new(Color::new(1.0, 0.62, 0.14))
+        .with_roughness(0.25)
+        .with_emissive(Color::new(1.0, 0.52, 0.08), 3.0 * flicker);
+
+    let root = xf_at(pos, 0.0, 0.0, 0.0);
+
+    // Base plinth & main tower shaft
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.45, 0.0), 0.0, 0.0, 0.0), 3.1, 0.9, 3.1, dark_stone);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 3.2, 0.0), 0.0, 0.0, 0.0), 2.55, 5.2, 2.55, stone);
+
+    // Recessed door & arrow-slit windows
+    add_box(scene, xf_child(root, Vec3::new(0.0, 1.1, 1.28), 0.0, 0.0, 0.0), 0.88, 1.45, 0.12, wood);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 3.5, 1.28), 0.0, 0.0, 0.0), 0.18, 0.85, 0.10, dark_stone);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 4.9, 1.28), 0.0, 0.0, 0.0), 0.18, 0.65, 0.10, dark_stone);
+
+    // Parapet platform
+    add_box(scene, xf_child(root, Vec3::new(0.0, 6.0, 0.0), 0.0, 0.0, 0.0), 3.1, 0.45, 3.1, dark_stone);
+
+    // Battlements (merlons along perimeter)
+    let mut i: usize = 0;
+    while i < 3 {
+        let off = -1.1 + (i as f64) * 1.1;
+        add_box(scene, xf_child(root, Vec3::new(off, 6.52, 1.32), 0.0, 0.0, 0.0), 0.62, 0.62, 0.42, stone);
+        add_box(scene, xf_child(root, Vec3::new(off, 6.52, -1.32), 0.0, 0.0, 0.0), 0.62, 0.62, 0.42, stone);
+        add_box(scene, xf_child(root, Vec3::new(1.32, 6.52, off), 0.0, 0.0, 0.0), 0.42, 0.62, 0.62, stone);
+        add_box(scene, xf_child(root, Vec3::new(-1.32, 6.52, off), 0.0, 0.0, 0.0), 0.42, 0.62, 0.62, stone);
+        i = i + 1;
+    }
+
+    // Wall torch bracket & flickering flame
+    let torch_pos = Vec3::new(pos.x + 0.78, pos.y + 1.85, pos.z + 1.38);
+    add_box(scene, xf_at(torch_pos, 0.22, 0.0, 0.0), 0.08, 0.48, 0.08, iron);
+    add_sphere(scene, xf_at(Vec3::new(torch_pos.x, torch_pos.y + 0.30, torch_pos.z + 0.06), 0.0, 0.0, 0.0), 0.14 * flicker, Vec3::new(0.85, 1.45, 0.85), flame);
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(torch_pos.x, torch_pos.y + 0.42, torch_pos.z + 0.22),
+        color: Color::new(1.0, 0.58, 0.18),
+        intensity: 4.5 * flicker,
+    });
+}

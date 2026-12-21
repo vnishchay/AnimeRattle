@@ -1,0 +1,43 @@
+// AnimeRattle AI-Native Module: st20_loop_seam (story)
+// Verified compiling with real bin/rattle
+
+fn loop_sin(t: f64, cycles: f64) -> f64 {
+    let angle = t * cycles * 2.0 * PI;
+    let s = angle.sin();
+    s
+}
+
+fn loop_cos(t: f64, cycles: f64) -> f64 {
+    let angle = t * cycles * 2.0 * PI;
+    let c = angle.cos();
+    c
+}
+
+fn loop_phase(t: f64, cycles: f64) -> f64 {
+    fract(t * cycles)
+}
+
+fn loop_sin01(t: f64, cycles: f64) -> f64 {
+    let s = loop_sin(t, cycles);
+    clamp01(s * 0.5 + 0.5)
+}
+
+fn loop_cos01(t: f64, cycles: f64) -> f64 {
+    let c = loop_cos(t, cycles);
+    clamp01(c * 0.5 + 0.5)
+}
+
+fn loop_triangle(t: f64, cycles: f64) -> f64 {
+    let p = loop_phase(t, cycles);
+    if p < 0.5 {
+        p * 2.0
+    } else {
+        2.0 - p * 2.0
+    }
+}
+
+fn loop_smoothstep(t: f64, cycles: f64) -> f64 {
+    let p = loop_phase(t, cycles);
+    let tri = if p < 0.5 { p * 2.0 } else { 2.0 - p * 2.0 };
+    tri * tri * (3.0 - 2.0 * tri)
+}

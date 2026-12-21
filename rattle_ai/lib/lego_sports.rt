@@ -1,0 +1,581 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_basketball_hoop(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let steel = PBRMaterial::new(Color::new(0.55, 0.57, 0.60)).with_roughness(0.35).with_metalness(0.85).with_bump(0.01);
+    let red_paint = PBRMaterial::new(Color::new(0.80, 0.12, 0.10)).with_roughness(0.40).with_metalness(0.10);
+    let orange_steel = PBRMaterial::new(Color::new(0.95, 0.42, 0.05)).with_roughness(0.30).with_metalness(0.70);
+    let white_mat = PBRMaterial::new(Color::new(0.92, 0.92, 0.92)).with_roughness(0.55).with_metalness(0.0);
+    let glass_mat = PBRMaterial::glass(Color::new(0.82, 0.88, 0.95), 1.50);
+
+    // Base plate on ground
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 1.4 * scale, 0.12 * scale, 1.4 * scale, 0.03 * scale, steel);
+
+    // Vertical stanchion pole
+    let pole_h = 3.60 * scale;
+    let pole_xf = xf_child(root, Vec3::new(0.0, 0.06 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_xf, 0.10 * scale, pole_h, steel);
+
+    // Horizontal arm extending forward
+    let arm_len = 1.20 * scale;
+    let arm_xf = xf_child(root, Vec3::new(0.0, 3.30 * scale, arm_len * 0.5), PI / 2.0, 0.0, 0.0);
+    add_cylinder(scene, arm_xf, 0.06 * scale, arm_len, steel);
+
+    // Diagonal brace
+    let brace_xf = xf_child(root, Vec3::new(0.0, 2.60 * scale, 0.45 * scale), PI / 4.0, 0.0, 0.0);
+    add_cylinder(scene, brace_xf, 0.04 * scale, 1.10 * scale, steel);
+
+    // Glass backboard
+    let bb_z = 1.10 * scale;
+    let bb_y = 3.50 * scale;
+    let bb_xf = xf_child(root, Vec3::new(0.0, bb_y, bb_z), 0.0, 0.0, 0.0);
+    add_box(scene, bb_xf, 1.80 * scale, 1.05 * scale, 0.04 * scale, glass_mat);
+
+    // Red square target trim (4 thin bars)
+    let sq = 0.30 * scale;
+    let tb = 0.04 * scale;
+    let td = 0.06 * scale;
+    let tcy = bb_y - 0.05 * scale;
+    let tcz = bb_y + 0.10 * scale;
+    let top_bar = xf_child(root, Vec3::new(0.0, tcz + sq, bb_z), 0.0, 0.0, 0.0);
+    add_box(scene, top_bar, sq * 2.0 + tb, tb, td, red_paint);
+    let bot_bar = xf_child(root, Vec3::new(0.0, tcz - sq, bb_z), 0.0, 0.0, 0.0);
+    add_box(scene, bot_bar, sq * 2.0 + tb, tb, td, red_paint);
+    let l_bar = xf_child(root, Vec3::new(-sq, tcz, bb_z), 0.0, 0.0, 0.0);
+    add_box(scene, l_bar, tb, sq * 2.0, td, red_paint);
+    let r_bar = xf_child(root, Vec3::new(sq, tcz, bb_z), 0.0, 0.0, 0.0);
+    add_box(scene, r_bar, tb, sq * 2.0, td, red_paint);
+
+    // Orange rim (torus approximated by 12 small cylinders)
+    let rim_r = 0.23 * scale;
+    let rim_tube = 0.018 * scale;
+    let rim_y = 3.10 * scale;
+    let rim_z = bb_z + 0.04 * scale + rim_r;
+    let mut i = 0.0f64;
+    while i < 12.0 {
+        let a = i * 2.0 * PI / 12.0;
+        let na = (i + 1.0) * 2.0 * PI / 12.0;
+        let mx = (a + na) * 0.5;
+        let seg = (na - a) * rim_r * 1.15;
+        let sx = rim_r * ((a + na) * 0.5).cos();
+        let sz = rim_r * ((a + na) * 0.5).sin();
+        let seg_xf = xf_child(root, Vec3::new(sx, rim_y, rim_z + sz), 0.0, -mx, PI / 2.0);
+        add_cylinder(scene, seg_xf, rim_tube, seg, orange_steel);
+        i += 1.0;
+    }
+
+    // White net bars (8 vertical strands tapering inward)
+    let net_h = 0.45 * scale;
+    let mut j = 0.0f64;
+    while j < 8.0 {
+        let a = j * 2.0 * PI / 8.0;
+        let nx = rim_r * 0.90 * a.cos();
+        let nz = rim_r * 0.90 * a.sin();
+        let net_xf = xf_child(root, Vec3::new(nx, rim_y - net_h * 0.5, rim_z + nz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, net_xf, 0.008 * scale, net_h, white_mat);
+        j += 1.0;
+    }
+}
+
+pub fn lego_bowling_lane(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Lane surface — polished maple wood planks
+    let lane_mat = PBRMaterial::new(Color::new(0.82, 0.62, 0.35))
+        .with_roughness(0.18)
+        .with_metalness(0.0)
+        .with_bump(0.35);
+    let lane_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lane_xf, 1.2 * s, 0.12 * s, 6.0 * s, 0.02 * s, lane_mat);
+
+    // Gutter rails
+    let gutter_mat = PBRMaterial::new(Color::new(0.25, 0.25, 0.28))
+        .with_roughness(0.45)
+        .with_metalness(0.3);
+    let gut_l = xf_child(root, Vec3::new(-0.7 * s, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, gut_l, 0.15 * s, 0.10 * s, 6.0 * s, gutter_mat);
+    let gut_r = xf_child(root, Vec3::new(0.7 * s, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, gut_r, 0.15 * s, 0.10 * s, 6.0 * s, gutter_mat);
+
+    // 6 bowling pins in triangle formation (rows of 1-2-3)
+    let pin_body_mat = PBRMaterial::new(Color::new(0.95, 0.93, 0.90))
+        .with_roughness(0.25)
+        .with_metalness(0.0);
+    let pin_stripe_mat = PBRMaterial::new(Color::new(0.85, 0.12, 0.12))
+        .with_roughness(0.30)
+        .with_metalness(0.0);
+
+    let pin_positions: [(f64, f64); 6] = [
+        (0.0, 2.2),
+        (-0.18, 2.5), (0.18, 2.5),
+        (-0.36, 2.8), (0.0, 2.8), (0.36, 2.8),
+    ];
+    let mut i = 0;
+    while i < 6 {
+        let (px, pz) = pin_positions[i];
+        let pin_base = xf_child(root, Vec3::new(px * s, 0.12 * s, pz * s), 0.0, 0.0, 0.0);
+        // Pin body capsule
+        add_capsule(scene, pin_base, 0.055 * s, 0.30 * s, pin_body_mat);
+        // Red neck stripe (thin ellipsoid band)
+        let stripe_xf = xf_child(pin_base, Vec3::new(0.0, 0.22 * s, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, stripe_xf, 0.048 * s, 0.018 * s, 0.048 * s, pin_stripe_mat);
+        i += 1;
+    }
+
+    // Glossy cobalt bowling ball
+    let ball_mat = PBRMaterial::new(Color::new(0.08, 0.15, 0.65))
+        .with_roughness(0.05)
+        .with_metalness(0.15);
+    let ball_xf = xf_child(root, Vec3::new(0.1 * s, 0.22 * s, -1.0 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ball_xf, 0.12 * s, 0.12 * s, 0.12 * s, ball_mat);
+
+    // Foul line marker
+    let foul_mat = PBRMaterial::new(Color::new(0.6, 0.1, 0.1))
+        .with_roughness(0.4)
+        .with_metalness(0.0);
+    let foul_xf = xf_child(root, Vec3::new(0.0, 0.13 * s, -0.5 * s), 0.0, 0.0, 0.0);
+    add_box(scene, foul_xf, 1.1 * s, 0.01 * s, 0.04 * s, foul_mat);
+}
+
+pub fn lego_boxing_ring(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Canvas mat on raised platform
+    let canvas_mat = PBRMaterial::new(Color::new(0.92, 0.92, 0.95)).with_roughness(0.85).with_metalness(0.0);
+    let platform_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.18)).with_roughness(0.7).with_metalness(0.1);
+    let post_mat = PBRMaterial::new(Color::new(0.85, 0.1, 0.1)).with_roughness(0.3).with_metalness(0.6);
+    let rope_mat = PBRMaterial::new(Color::new(0.95, 0.95, 0.95)).with_roughness(0.5).with_metalness(0.0);
+
+    // Platform base
+    let plat_h = 0.4 * s;
+    let ring_w = 4.0 * s;
+    let xf_plat = xf_child(root, Vec3::new(0.0, plat_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf_plat, ring_w, plat_h, ring_w, 0.02 * s, platform_mat);
+
+    // Canvas surface
+    let xf_canvas = xf_child(root, Vec3::new(0.0, plat_h + 0.01 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf_canvas, ring_w - 0.1 * s, 0.02 * s, ring_w - 0.1 * s, 0.01 * s, canvas_mat);
+
+    // 4 corner turnbuckle posts (alternating red/blue)
+    let post_h = 1.6 * s;
+    let post_r = 0.06 * s;
+    let corner_off = ring_w * 0.5 - 0.15 * s;
+    let corners = [
+        Vec3::new(corner_off, 0.0, corner_off),
+        Vec3::new(-corner_off, 0.0, corner_off),
+        Vec3::new(-corner_off, 0.0, -corner_off),
+        Vec3::new(corner_off, 0.0, -corner_off),
+    ];
+    let blue_mat = PBRMaterial::new(Color::new(0.1, 0.15, 0.85)).with_roughness(0.3).with_metalness(0.6);
+
+    let mut i = 0usize;
+    while i < 4 {
+        let mat = if i % 2 == 0 { post_mat } else { blue_mat };
+        let c = corners[i];
+        let xf_post = xf_child(root, Vec3::new(c.x, plat_h + post_h * 0.5, c.z), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf_post, post_r, post_h, mat);
+        i += 1;
+    }
+
+    // 3 tiers of perimeter ropes (capsules along each side)
+    let rope_r = 0.025 * s;
+    let rope_len = 2.0 * corner_off;
+    let base_rope_y = plat_h + 0.4 * s;
+    let rope_spacing = 0.5 * s;
+    let mut tier = 0usize;
+    while tier < 3 {
+        let ry = base_rope_y + tier as f64 * rope_spacing;
+        // Front and back ropes (along X)
+        let xf_front = xf_child(root, Vec3::new(0.0, ry, corner_off), 0.0, 0.0, 0.0);
+        add_capsule(scene, xf_front, rope_r, rope_len, rope_mat);
+        let xf_back = xf_child(root, Vec3::new(0.0, ry, -corner_off), 0.0, 0.0, 0.0);
+        add_capsule(scene, xf_back, rope_r, rope_len, rope_mat);
+        // Left and right ropes (along Z)
+        let xf_left = xf_child(root, Vec3::new(-corner_off, ry, 0.0), 0.0, 0.0, 0.0);
+        add_capsule(scene, xf_left, rope_r, rope_len, rope_mat);
+        let xf_right = xf_child(root, Vec3::new(corner_off, ry, 0.0), 0.0, 0.0, 0.0);
+        add_capsule(scene, xf_right, rope_r, rope_len, rope_mat);
+        tier += 1;
+    }
+
+    // Overhead light — compute world position manually since Xform has no .position field
+    let light_local = Vec3::new(0.0, plat_h + post_h + 0.3 * s, 0.0);
+    let cos_y = yaw.cos();
+    let sin_y = yaw.sin();
+    let light_world = pos.add(Vec3::new(
+        light_local.x * cos_y - light_local.z * sin_y,
+        light_local.y,
+        light_local.x * sin_y + light_local.z * cos_y,
+    ));
+    scene.add_point_light(PointLight { position: light_world, color: Color::new(1.0, 0.97, 0.9), intensity: 80.0 });
+}
+
+pub fn lego_dumbbell_rack(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let rack_mat = PBRMaterial::new(Color::new(0.04, 0.04, 0.05)).with_roughness(0.75).with_metalness(0.1);
+    let chrome_mat = PBRMaterial::new(Color::new(0.82, 0.82, 0.85)).with_roughness(0.15).with_metalness(0.95);
+    let iron_mat = PBRMaterial::new(Color::new(0.22, 0.22, 0.24)).with_roughness(0.55).with_metalness(0.7);
+
+    // Rack frame: two side panels and three shelf levels
+    let side_w = 0.06 * s;
+    let side_h = 1.10 * s;
+    let side_d = 0.40 * s;
+    let rack_w = 0.90 * s;
+
+    let left_xf = xf_child(root, Vec3::new(-rack_w * 0.5, side_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, left_xf, side_w, side_h, side_d, 0.01 * s, rack_mat);
+
+    let right_xf = xf_child(root, Vec3::new(rack_w * 0.5, side_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, right_xf, side_w, side_h, side_d, 0.01 * s, rack_mat);
+
+    // Three shelf bars
+    let shelf_heights = [0.25 * s, 0.55 * s, 0.85 * s];
+    let mut si = 0;
+    while si < 3 {
+        let shelf_xf = xf_child(root, Vec3::new(0.0, shelf_heights[si], 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, shelf_xf, rack_w + side_w, 0.04 * s, side_d, 0.008 * s, rack_mat);
+        si += 1;
+    }
+
+    // Dumbbell builder: 3 pairs, one per shelf
+    let db_radius = 0.07 * s;
+    let handle_len = 0.30 * s;
+    let plate_radius = 0.10 * s;
+    let plate_thick = 0.04 * s;
+    let handle_r = 0.018 * s;
+
+    let mut row = 0;
+    while row < 3 {
+        let shelf_y = shelf_heights[row] + 0.02 * s + plate_radius;
+        let pair_offset = 0.18 * s;
+        let mut col = 0;
+        while col < 2 {
+            let cx = if col == 0 { -pair_offset } else { pair_offset };
+            let db_xf = xf_child(root, Vec3::new(cx, shelf_y, 0.0), 0.0, 0.0, 0.0);
+
+            // Handle (chrome cylinder, lying horizontal along X)
+            add_cylinder(scene, xf_child(db_xf, Vec3::zero(), 0.0, 0.0, PI * 0.5), handle_r, handle_len, chrome_mat);
+
+            // End plates (iron hex discs — approximated as short wide cylinders)
+            let half = handle_len * 0.5;
+            let plate_l_xf = xf_child(db_xf, Vec3::new(-half - plate_thick * 0.5, 0.0, 0.0), 0.0, 0.0, PI * 0.5);
+            add_cylinder(scene, plate_l_xf, plate_radius, plate_thick, iron_mat);
+
+            let plate_r_xf = xf_child(db_xf, Vec3::new(half + plate_thick * 0.5, 0.0, 0.0), 0.0, 0.0, PI * 0.5);
+            add_cylinder(scene, plate_r_xf, plate_radius, plate_thick, iron_mat);
+
+            // Smaller secondary plates for visual weight
+            let sp_r = plate_radius * 0.7;
+            let sp_t = plate_thick * 0.6;
+            let sp_off = half + plate_thick + sp_t * 0.5;
+            let spl_xf = xf_child(db_xf, Vec3::new(-sp_off, 0.0, 0.0), 0.0, 0.0, PI * 0.5);
+            add_cylinder(scene, spl_xf, sp_r, sp_t, iron_mat);
+
+            let spr_xf = xf_child(db_xf, Vec3::new(sp_off, 0.0, 0.0), 0.0, 0.0, PI * 0.5);
+            add_cylinder(scene, spr_xf, sp_r, sp_t, iron_mat);
+
+            col += 1;
+        }
+        row += 1;
+    }
+}
+
+pub fn lego_race_barrier(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let curb_red = PBRMaterial::new(Color::new(0.85, 0.08, 0.05)).with_roughness(0.55).with_metalness(0.0);
+    let curb_white = PBRMaterial::new(Color::new(0.92, 0.92, 0.90)).with_roughness(0.50).with_metalness(0.0);
+    let rubber = PBRMaterial::new(Color::new(0.06, 0.06, 0.06)).with_roughness(0.92).with_metalness(0.0);
+    let pole_mat = PBRMaterial::new(Color::new(0.75, 0.75, 0.78)).with_roughness(0.30).with_metalness(0.85);
+    let flag_black = PBRMaterial::new(Color::new(0.04, 0.04, 0.04)).with_roughness(0.60).with_metalness(0.0);
+    let flag_white = PBRMaterial::new(Color::new(0.95, 0.95, 0.95)).with_roughness(0.60).with_metalness(0.0);
+
+    let seg_count = 5;
+    let seg_w = 1.0 * scale;
+    let seg_h = 0.18 * scale;
+    let seg_d = 0.55 * scale;
+    let gap = 0.04 * scale;
+    let total_w = seg_count as f64 * (seg_w + gap) - gap;
+    let mut i = 0;
+    while i < seg_count {
+        let mat = if i % 2 == 0 { curb_red } else { curb_white };
+        let x_off = -total_w * 0.5 + seg_w * 0.5 + i as f64 * (seg_w + gap);
+        let xf = xf_child(root, Vec3::new(x_off, seg_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, xf, seg_w, seg_h, seg_d, 0.03 * scale, mat);
+        i += 1;
+    }
+
+    let tire_r = 0.22 * scale;
+    let tire_h = 0.14 * scale;
+    let stack_base = seg_h;
+    let mut t = 0;
+    while t < 3 {
+        let xf = xf_child(root, Vec3::new(-total_w * 0.5 + 0.5 * seg_w, stack_base + tire_h * 0.5 + t as f64 * tire_h, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf, tire_r, tire_h, rubber);
+        t += 1;
+    }
+
+    let mut t2 = 0;
+    while t2 < 3 {
+        let xf = xf_child(root, Vec3::new(total_w * 0.5 - 0.5 * seg_w, stack_base + tire_h * 0.5 + t2 as f64 * tire_h, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf, tire_r, tire_h, rubber);
+        t2 += 1;
+    }
+
+    let pole_h = 1.8 * scale;
+    let pole_x = total_w * 0.5 + 0.15 * scale;
+    let pole_y = seg_h + pole_h * 0.5;
+    let pole_xf = xf_child(root, Vec3::new(pole_x, pole_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_xf, 0.03 * scale, pole_h, pole_mat);
+
+    let flag_w = 0.50 * scale;
+    let flag_h = 0.35 * scale;
+    let flag_y = seg_h + pole_h - flag_h * 0.5;
+    let checker_cols = 4;
+    let checker_rows = 3;
+    let cell_w = flag_w / checker_cols as f64;
+    let cell_h = flag_h / checker_rows as f64;
+    let mut r = 0;
+    while r < checker_rows {
+        let mut c = 0;
+        while c < checker_cols {
+            let mat = if (r + c) % 2 == 0 { flag_white } else { flag_black };
+            let cx = pole_x + 0.03 * scale + cell_w * 0.5 + c as f64 * cell_w;
+            let cy = flag_y - flag_h * 0.5 + cell_h * 0.5 + r as f64 * cell_h;
+            let xf = xf_child(root, Vec3::new(cx, cy, 0.0), 0.0, 0.0, 0.0);
+            add_box(scene, xf, cell_w, cell_h, 0.01 * scale, mat);
+            c += 1;
+        }
+        r += 1;
+    }
+}
+
+pub fn lego_scoreboard(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Materials
+    let steel = PBRMaterial::new(Color::new(0.18, 0.18, 0.20)).with_roughness(0.55).with_metalness(0.85);
+    let frame_mat = PBRMaterial::new(Color::new(0.10, 0.10, 0.12)).with_roughness(0.40).with_metalness(0.70);
+    let panel_bg = PBRMaterial::new(Color::new(0.02, 0.02, 0.02)).with_roughness(0.90).with_metalness(0.00);
+    let pulse = 0.7 + 0.3 * (time * 2.5).sin();
+    let amber_glow = PBRMaterial::new(Color::new(1.0, 0.65, 0.05))
+        .with_roughness(0.30).with_metalness(0.00)
+        .with_emissive(Color::new(1.0, 0.55, 0.02).scale(pulse), 3.5);
+    let red_glow = PBRMaterial::new(Color::new(0.95, 0.08, 0.02))
+        .with_roughness(0.30).with_metalness(0.00)
+        .with_emissive(Color::new(0.90, 0.05, 0.01).scale(pulse), 3.0);
+    let white_glow = PBRMaterial::new(Color::new(0.95, 0.95, 0.90))
+        .with_roughness(0.25).with_metalness(0.00)
+        .with_emissive(Color::new(0.90, 0.90, 0.85).scale(pulse * 0.8), 2.0);
+
+    // Twin steel legs
+    let leg_h = 6.0 * s;
+    let leg_spacing = 3.2 * s;
+    let leg_w = 0.35 * s;
+    let leg_d = 0.35 * s;
+    let leg_base = pos.add(Vec3::new(0.0, 0.0, 0.0));
+    let root_l = xf_at(leg_base, 0.0, yaw, 0.0);
+
+    let l1 = xf_child(root_l, Vec3::new(-leg_spacing, leg_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, l1, leg_w, leg_h, leg_d, 0.04 * s, steel);
+    let l2 = xf_child(root_l, Vec3::new(leg_spacing, leg_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, l2, leg_w, leg_h, leg_d, 0.04 * s, steel);
+
+    // Cross braces on legs
+    let brace_y1 = 1.5 * s;
+    let b1 = xf_child(root_l, Vec3::new(0.0, brace_y1, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, b1, leg_spacing * 2.0, 0.12 * s, 0.12 * s, steel);
+    let brace_y2 = 3.5 * s;
+    let b2 = xf_child(root_l, Vec3::new(0.0, brace_y2, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, b2, leg_spacing * 2.0, 0.12 * s, 0.12 * s, steel);
+
+    // Main scoreboard housing (dark frame)
+    let board_w = 8.0 * s;
+    let board_h = 3.5 * s;
+    let board_d = 0.6 * s;
+    let board_cy = leg_h + board_h * 0.5 - 0.3 * s;
+    let board_xf = xf_child(root_l, Vec3::new(0.0, board_cy, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, board_xf, board_w, board_h, board_d, 0.08 * s, frame_mat);
+
+    // Top canopy / visor
+    let canopy_xf = xf_child(root_l, Vec3::new(0.0, board_cy + board_h * 0.5 + 0.15 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, canopy_xf, board_w + 0.4 * s, 0.15 * s, board_d + 0.5 * s, frame_mat);
+
+    // LED score panels — left (amber), right (red)
+    let panel_inset = 0.35 * s;
+    let panel_w = (board_w - panel_inset * 3.0) * 0.5;
+    let panel_h = board_h - panel_inset * 2.0;
+    let panel_z = board_d * 0.5 + 0.01 * s;
+
+    let lp_xf = xf_child(board_xf, Vec3::new(-(panel_w * 0.5 + panel_inset * 0.5), 0.0, panel_z), 0.0, 0.0, 0.0);
+    add_box(scene, lp_xf, panel_w, panel_h, 0.04 * s, panel_bg);
+    let la_xf = xf_child(lp_xf, Vec3::new(0.0, 0.0, 0.03 * s), 0.0, 0.0, 0.0);
+    add_box(scene, la_xf, panel_w * 0.85, panel_h * 0.70, 0.02 * s, amber_glow);
+
+    let rp_xf = xf_child(board_xf, Vec3::new(panel_w * 0.5 + panel_inset * 0.5, 0.0, panel_z), 0.0, 0.0, 0.0);
+    add_box(scene, rp_xf, panel_w, panel_h, 0.04 * s, panel_bg);
+    let lr_xf = xf_child(rp_xf, Vec3::new(0.0, 0.0, 0.03 * s), 0.0, 0.0, 0.0);
+    add_box(scene, lr_xf, panel_w * 0.85, panel_h * 0.70, 0.02 * s, red_glow);
+
+    // Center divider strip
+    let div_xf = xf_child(board_xf, Vec3::new(0.0, 0.0, panel_z), 0.0, 0.0, 0.0);
+    add_box(scene, div_xf, panel_inset * 0.6, panel_h, 0.03 * s, frame_mat);
+
+    // Bottom info ticker strip (white glow)
+    let ticker_xf = xf_child(board_xf, Vec3::new(0.0, -(board_h * 0.5) - 0.25 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, ticker_xf, board_w * 0.90, 0.35 * s, board_d * 0.5, panel_bg);
+    let tick_glow = xf_child(ticker_xf, Vec3::new(0.0, 0.0, board_d * 0.26), 0.0, 0.0, 0.0);
+    add_box(scene, tick_glow, board_w * 0.85, 0.20 * s, 0.02 * s, white_glow);
+
+    // Point light for ambient glow cast
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, board_cy, 1.0 * s)),
+        color: Color::new(1.0, 0.45, 0.05),
+        intensity: 8.0 * pulse,
+    });
+}
+
+pub fn lego_soccer_goal(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let white = PBRMaterial::new(Color::new(0.95, 0.95, 0.97)).with_roughness(0.25).with_metalness(0.0);
+    let net_mat = PBRMaterial::new(Color::new(0.85, 0.85, 0.88)).with_roughness(0.6).with_metalness(0.0);
+    let ball_white = PBRMaterial::new(Color::new(0.95, 0.95, 0.95)).with_roughness(0.35).with_metalness(0.0);
+    let ball_black = PBRMaterial::new(Color::new(0.05, 0.05, 0.05)).with_roughness(0.35).with_metalness(0.0);
+
+    // Goal dimensions (in local space, before scale)
+    let post_r = 0.04 * scale;
+    let goal_w = 2.0 * scale;
+    let goal_h = 0.8 * scale;
+    let net_depth = 0.5 * scale;
+
+    // Left post
+    let lpost_xf = xf_child(root, Vec3::new(-goal_w * 0.5, goal_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lpost_xf, post_r, goal_h, white);
+
+    // Right post
+    let rpost_xf = xf_child(root, Vec3::new(goal_w * 0.5, goal_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rpost_xf, post_r, goal_h, white);
+
+    // Crossbar (horizontal, rotated 90° around Z to lay flat)
+    let cross_xf = xf_child(root, Vec3::new(0.0, goal_h, 0.0), 0.0, 0.0, PI * 0.5);
+    add_cylinder(scene, cross_xf, post_r, goal_w, white);
+
+    // Rear net support – left (angled capsule going back and down)
+    let rear_angle = 0.6;
+    let lsup_xf = xf_child(root, Vec3::new(-goal_w * 0.5, goal_h * 0.5, net_depth * 0.5), rear_angle, 0.0, 0.0);
+    add_capsule(scene, lsup_xf, post_r * 0.6, goal_h * 0.9, net_mat);
+
+    // Rear net support – right
+    let rsup_xf = xf_child(root, Vec3::new(goal_w * 0.5, goal_h * 0.5, net_depth * 0.5), rear_angle, 0.0, 0.0);
+    add_capsule(scene, rsup_xf, post_r * 0.6, goal_h * 0.9, net_mat);
+
+    // Top rear bar connecting the two rear supports
+    let top_rear_xf = xf_child(root, Vec3::new(0.0, goal_h * 0.85, net_depth * 0.85), 0.0, 0.0, PI * 0.5);
+    add_cylinder(scene, top_rear_xf, post_r * 0.5, goal_w, net_mat);
+
+    // Net back panel (thin box representing the net)
+    let net_panel_xf = xf_child(root, Vec3::new(0.0, goal_h * 0.45, net_depth * 0.9), 0.0, 0.0, 0.0);
+    add_box(scene, net_panel_xf, goal_w * 0.95, goal_h * 0.85, 0.01 * scale, net_mat);
+
+    // Soccer ball – main white ellipsoid
+    let ball_r = 0.11 * scale;
+    let ball_pos = Vec3::new(0.3 * scale, ball_r, -0.3 * scale);
+    let ball_xf = xf_child(root, ball_pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ball_xf, ball_r, ball_r, ball_r, ball_white);
+
+    // Black pentagon patches on the ball (small dark ellipsoids)
+    let patch_r = ball_r * 0.35;
+    let mut i = 0.0f64;
+    while i < 5.0 {
+        let ang = i * 2.0 * PI / 5.0;
+        let px = ball_pos.x + ball_r * 0.7 * ang.cos();
+        let py = ball_pos.y + ball_r * 0.3 * (i * 0.4).sin().abs();
+        let pz = ball_pos.z + ball_r * 0.7 * ang.sin();
+        let patch_xf = xf_child(root, Vec3::new(px, py, pz), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, patch_xf, patch_r, patch_r, patch_r * 0.3, ball_black);
+        i += 1.0;
+    }
+
+    // Top center black patch
+    let top_patch_xf = xf_child(root, Vec3::new(ball_pos.x, ball_pos.y + ball_r * 0.85, ball_pos.z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, top_patch_xf, patch_r, patch_r * 0.3, patch_r, ball_black);
+}
+
+pub fn lego_trophy_pedestal(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // ── marble pedestal (3-tier plinth) ──
+    let marble = PBRMaterial::new(Color::new(0.92, 0.90, 0.87))
+        .with_roughness(0.18).with_metalness(0.02).with_bump(0.04);
+    let marble_dark = PBRMaterial::new(Color::new(0.78, 0.76, 0.73))
+        .with_roughness(0.22).with_metalness(0.02).with_bump(0.03);
+
+    let base_h = 0.18 * s;
+    let mid_h  = 0.50 * s;
+    let top_h  = 0.12 * s;
+
+    let xf_base = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf_base, 0.70 * s, base_h, 0.70 * s, 0.02 * s, marble_dark);
+
+    let xf_mid = xf_child(root, Vec3::new(0.0, base_h, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf_mid, 0.55 * s, mid_h, 0.55 * s, 0.025 * s, marble);
+
+    let xf_top = xf_child(root, Vec3::new(0.0, base_h + mid_h, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf_top, 0.65 * s, top_h, 0.65 * s, 0.02 * s, marble_dark);
+
+    // ── gold material with emissive glow ──
+    let gold = PBRMaterial::new(Color::new(1.0, 0.84, 0.0))
+        .with_roughness(0.12).with_metalness(0.95).with_bump(0.01)
+        .with_emissive(Color::new(1.0, 0.75, 0.1), 0.35);
+    let gold_bright = PBRMaterial::new(Color::new(1.0, 0.92, 0.35))
+        .with_roughness(0.08).with_metalness(0.97).with_bump(0.0)
+        .with_emissive(Color::new(1.0, 0.80, 0.15), 0.55);
+
+    let cup_y = base_h + mid_h + top_h;
+
+    // ── cup body (cylinder bowl) ──
+    let xf_cup_base = xf_child(root, Vec3::new(0.0, cup_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_cup_base, 0.06 * s, 0.04 * s, gold);
+
+    let xf_stem = xf_child(root, Vec3::new(0.0, cup_y + 0.04 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_stem, 0.03 * s, 0.18 * s, gold);
+
+    let xf_bowl = xf_child(root, Vec3::new(0.0, cup_y + 0.22 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_bowl, 0.14 * s, 0.22 * s, gold);
+
+    // ── cup rim (wider ring at top) ──
+    let xf_rim = xf_child(root, Vec3::new(0.0, cup_y + 0.44 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_rim, 0.17 * s, 0.03 * s, gold_bright);
+
+    // ── cup finial (cone on top) ──
+    let xf_finial = xf_child(root, Vec3::new(0.0, cup_y + 0.47 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, xf_finial, 0.06 * s, 0.12 * s, gold_bright);
+
+    // ── twin handles (capsules arcing outward) ──
+    let handle_y = cup_y + 0.33 * s;
+    let xf_handle_l = xf_child(root, Vec3::new(-0.18 * s, handle_y, 0.0), 0.0, 0.0, 0.35);
+    add_capsule(scene, xf_handle_l, 0.025 * s, 0.16 * s, gold);
+
+    let xf_handle_r = xf_child(root, Vec3::new(0.18 * s, handle_y, 0.0), 0.0, 0.0, -0.35);
+    add_capsule(scene, xf_handle_r, 0.025 * s, 0.16 * s, gold);
+
+    // ── subtle golden point light above the cup ──
+    let glow_pulse = 0.8 + 0.2 * (time * 1.5).sin();
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, (cup_y + 0.55 * s) * 1.0, 0.0)),
+        color: Color::new(1.0, 0.85, 0.3),
+        intensity: 2.5 * glow_pulse,
+    });
+}

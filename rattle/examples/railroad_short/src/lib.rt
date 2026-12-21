@@ -1,0 +1,953 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Hero opening shot for "Why Perfect Railroads Don't Work" (3.0s, 540x960).
+//!
+//! Canonical Rattle mirror of `scenes/build_railroad_short.py`: stratified
+//! sandstone canyon, gravel/ties/steel rails with a foreground expansion gap,
+//! a hierarchical steam locomotive (`train_root`), a leaning inventor worker
+//! (`worker_root`) with a crowbar aimed at the gap, a warm sun + rim rig, a
+//! pushing-in PerspectiveCamera and a complete KeyframeTrack/AnimationClip set.
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use three::{
+    AnimationClip, BoxGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry,
+    DirectionalLight, Easing, Euler, Group, KeyframeTrack, Light, Mesh, MeshStandardMaterial,
+    PathTracerConfig, PerspectiveCamera, ProceduralTexture, Quat, RectAreaLight, RenderScene,
+    Renderer, Scene, SphereGeometry, TorusGeometry, Vec3,
+};
+
+// ---------------------------------------------------------------------------
+// Transform helpers (flatten parent hierarchy for RenderScene's mesh list)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Xform {
+    position: Vec3,
+    quat: Quat,
+}
+
+fn xform(position: Vec3, rotation: Vec3) -> Xform {
+    Xform {
+        position,
+        quat: Quat::from_euler(Euler::new(rotation.x, rotation.y, rotation.z)),
+    }
+}
+
+fn child_xform(parent: Xform, position: Vec3, rotation: Vec3) -> Xform {
+    Xform {
+        position: parent.position.add(parent.quat.rotate_vec3(position)),
+        quat: parent.quat.mul(Quat::from_euler(Euler::new(rotation.x, rotation.y, rotation.z))),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Material + mesh helpers
+// ---------------------------------------------------------------------------
+
+fn standard_material(
+    color: Color,
+    roughness: f64,
+    metalness: f64,
+    texture: &str,
+    bump: f64,
+) -> MeshStandardMaterial {
+    let mut material = MeshStandardMaterial::new(color)
+        .with_roughness(roughness)
+        .with_metalness(metalness)
+        .with_bump_scale(bump);
+    if texture == "marble" {
+        let map = ProceduralTexture::marble(
+            1.2,
+            4.0,
+            color.scale(0.55),
+            color.scale(1.15),
+        );
+        material = material.with_map(map.clone()).with_bump_map(map).with_bump_scale(bump);
+    } else if texture == "noise" {
+        let map = ProceduralTexture::noise_fbm(
+            3.0,
+            3,
+            2.0,
+            0.5,
+            color.scale(0.88),
+            color.scale(1.0),
+        );
+        material = material.with_map(map.clone()).with_bump_map(map).with_bump_scale(bump);
+    } else if texture == "wood" {
+        let dark = Color::linear(color.r * 0.42, color.g * 0.34, color.b * 0.26);
+        let map = ProceduralTexture::wood(1.6, 4.0, 6.0, dark, color.scale(1.1));
+        material = material.with_map(map.clone()).with_bump_map(map).with_bump_scale(bump);
+    }
+    material
+}
+
+fn add_box_x(scene: &mut RenderScene, name: &str, w: f64, h: f64, d: f64,
+             material: &MeshStandardMaterial, xf: Xform) {
+    let mesh = Mesh::standard(BoxGeometry::new(w, h, d), material.clone())
+        .with_position(xf.position)
+        .with_rotation(xf.quat)
+        .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_box(scene: &mut RenderScene, name: &str, w: f64, h: f64, d: f64,
+           material: &MeshStandardMaterial, position: Vec3, rotation: Vec3) {
+    add_box_x(scene, name, w, h, d, material, xform(position, rotation));
+}
+
+fn add_cylinder_x(scene: &mut RenderScene, name: &str, radius_top: f64,
+                  radius_bottom: f64, height: f64, segments: usize,
+                  material: &MeshStandardMaterial, xf: Xform) {
+    let mesh = Mesh::standard(
+        CylinderGeometry::new(radius_top, radius_bottom, height, segments, 1, false),
+        material.clone(),
+    )
+    .with_position(xf.position)
+    .with_rotation(xf.quat)
+    .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_cylinder(scene: &mut RenderScene, name: &str, radius_top: f64,
+                radius_bottom: f64, height: f64, segments: usize,
+                material: &MeshStandardMaterial, position: Vec3, rotation: Vec3) {
+    add_cylinder_x(scene, name, radius_top, radius_bottom, height, segments,
+                   material, xform(position, rotation));
+}
+
+fn add_sphere_x(scene: &mut RenderScene, name: &str, radius: f64,
+                width_segments: usize, height_segments: usize,
+                material: &MeshStandardMaterial, xf: Xform, scale: Vec3) {
+    let mesh = Mesh::standard(
+        SphereGeometry::new(radius, width_segments, height_segments),
+        material.clone(),
+    )
+    .with_position(xf.position)
+    .with_rotation(xf.quat)
+    .with_scale(scale)
+    .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_sphere(scene: &mut RenderScene, name: &str, radius: f64,
+              width_segments: usize, height_segments: usize,
+              material: &MeshStandardMaterial, position: Vec3,
+              rotation: Vec3, scale: Vec3) {
+    add_sphere_x(scene, name, radius, width_segments, height_segments,
+                 material, xform(position, rotation), scale);
+}
+
+fn add_torus_x(scene: &mut RenderScene, name: &str, radius: f64, tube: f64,
+               radial_segments: usize, tubular_segments: usize,
+               material: &MeshStandardMaterial, xf: Xform) {
+    let mesh = Mesh::standard(
+        TorusGeometry::new(radius, tube, radial_segments, tubular_segments),
+        material.clone(),
+    )
+    .with_position(xf.position)
+    .with_rotation(xf.quat)
+    .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_cone_x(scene: &mut RenderScene, name: &str, radius: f64, height: f64,
+              radial_segments: usize, material: &MeshStandardMaterial,
+              xf: Xform, scale: Vec3) {
+    let mesh = Mesh::standard(
+        ConeGeometry::new(radius, height, radial_segments, 1, false),
+        material.clone(),
+    )
+    .with_position(xf.position)
+    .with_rotation(xf.quat)
+    .with_scale(scale)
+    .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_capsule_x(scene: &mut RenderScene, name: &str, radius: f64, length: f64,
+                 cap_segments: usize, radial_segments: usize,
+                 material: &MeshStandardMaterial, xf: Xform) {
+    let mesh = Mesh::standard(
+        CapsuleGeometry::new(radius, length, cap_segments, radial_segments),
+        material.clone(),
+    )
+    .with_position(xf.position)
+    .with_rotation(xf.quat)
+    .with_name(name);
+    scene.add_mesh(mesh);
+}
+
+fn add_group_metadata(scene: &mut RenderScene, name: &str,
+                      position: Vec3, rotation: Vec3) {
+    let mut node = Group::named(name);
+    node.set_position(position);
+    node.set_rotation_xyz(rotation.x, rotation.y, rotation.z);
+    let _handle = scene.scene.add_object(node);
+}
+
+// ---------------------------------------------------------------------------
+// Canyon strata
+// ---------------------------------------------------------------------------
+
+fn canyon_setback(layer: usize) -> f64 {
+    if layer == 0 { 0.0 } else if layer == 1 { 0.22 } else if layer == 2 { 0.54 } else { 0.90 }
+}
+
+fn canyon_depth(layer: usize) -> f64 {
+    if layer == 0 { 1.75 } else if layer == 1 { 2.30 } else if layer == 2 { 2.85 } else { 3.45 }
+}
+
+fn canyon_height(layer: usize) -> f64 {
+    if layer == 0 { 1.70 } else if layer == 1 { 1.60 } else if layer == 2 { 1.95 } else { 2.50 }
+}
+
+fn canyon_base_material(layer: usize) -> i32 {
+    if layer == 1 || layer == 3 { 1 } else { 0 }
+}
+
+fn add_canyon(scene: &mut RenderScene) {
+    let terracotta = standard_material(Color::linear(0.76, 0.28, 0.14), 0.82, 0.0, "marble", 0.20);
+    let ochre = standard_material(Color::linear(0.88, 0.46, 0.16), 0.80, 0.0, "noise", 0.16);
+    let deep = standard_material(Color::linear(0.52, 0.17, 0.12), 0.86, 0.0, "marble", 0.22);
+    let sand = standard_material(Color::linear(0.93, 0.62, 0.32), 0.90, 0.0, "noise", 0.14);
+
+    add_group_metadata(scene, "canyon_left", Vec3::ZERO, Vec3::ZERO);
+    add_group_metadata(scene, "canyon_right", Vec3::ZERO, Vec3::ZERO);
+    add_group_metadata(scene, "canyon_far", Vec3::ZERO, Vec3::ZERO);
+
+    let inner_face = 1.52;
+    let seg_len = 3.60;
+    let seg_gap = 0.06;
+    let z_front = 1.25;
+
+    let mut s = 0usize;
+    while s < 2 {
+        let side = if s == 0 { -1.0 } else { 1.0 };
+        let tag = if s == 0 { "l" } else { "r" };
+        let mut j = 0usize;
+        while j < 9 {
+            let jf = j as f64;
+            let z0 = z_front - jf * seg_len;
+            let zc = z0 - seg_len * 0.5;
+            let wave = (0.9 * jf + if s == 0 { 0.0 } else { 1.7 }).sin();
+            let wave2 = (1.7 * jf + if s == 0 { 2.1 } else { 0.4 }).sin();
+            let mut y_cursor = 0.0;
+            let mut li = 0usize;
+            while li < 4 {
+                let lif = li as f64;
+                let base_h = canyon_height(li);
+                let mut h = base_h + 0.28 * (1.3 * jf + lif * 1.9 + side).sin();
+                if h < 0.95 { h = 0.95; }
+                let depth_wave = if li > 0 { 0.22 * wave } else { 0.22 * wave * 0.35 };
+                let d = canyon_depth(li) + depth_wave;
+                let inset_wave = if li == 0 { 0.10 * wave2 } else { 0.10 * wave2 * 0.3 };
+                let inner = inner_face + canyon_setback(li) + inset_wave;
+                let x_center = side * (inner + d * 0.5);
+                let y_center = y_cursor + h * 0.5;
+
+                let mut mat_code = canyon_base_material(li);
+                if li == 0 {
+                    if (j as i32 + if s == 0 { 0 } else { 1 }) % 4 == 0 { mat_code = 2; }
+                } else if li == 1 {
+                    if j % 4 == 3 { mat_code = 0; }
+                } else if li == 2 {
+                    if (j as i32 + li as i32 + if s == 0 { 0 } else { 2 }) % 3 == 0 {
+                        mat_code = 2;
+                    }
+                } else {
+                    if j % 5 == 1 { mat_code = 0; }
+                    else if j % 5 == 3 { mat_code = 2; }
+                }
+                let block_material = if mat_code == 0 {
+                    terracotta.clone()
+                } else if mat_code == 1 {
+                    ochre.clone()
+                } else {
+                    deep.clone()
+                };
+                let block_name = format!("canyon_{}_{}_{}", tag, j, li);
+                add_box(scene, block_name.as_str(), d, h, seg_len - seg_gap,
+                        &block_material, Vec3::new(x_center, y_center, zc), Vec3::ZERO);
+                y_cursor = y_cursor + h - 0.12;
+                li = li + 1;
+            }
+
+            let foot_h = 0.42 + 0.22 * (0.5 + 0.5 * wave2);
+            let foot_d = 0.48 + 0.16 * (0.5 + 0.5 * wave);
+            let foot_x = side * (inner_face - foot_d * 0.5 + 0.05);
+            let foot_material = if j % 2 == 0 { sand.clone() } else { deep.clone() };
+            let foot_name = format!("canyon_{}_foot_{}", tag, j);
+            add_box(scene, foot_name.as_str(), foot_d, foot_h, seg_len * 0.62,
+                    &foot_material,
+                    Vec3::new(foot_x, foot_h * 0.5, zc + 0.35 * wave),
+                    Vec3::ZERO);
+            j = j + 1;
+        }
+
+        let mut c = 0usize;
+        while c < 5 {
+            let cf = c as f64;
+            let zc = -2.0 - cf * 6.2;
+            let cap_h = 1.25 + 0.35 * (1.1 * cf + side).sin();
+            let cap_material = if (c as i32 + if s == 0 { 0 } else { 1 }) % 2 == 0 {
+                ochre.clone()
+            } else {
+                terracotta.clone()
+            };
+            let cap_name = format!("canyon_{}_cap_{}", tag, c);
+            add_box(scene, cap_name.as_str(), 2.6, cap_h, 3.3, &cap_material,
+                    Vec3::new(side * (inner_face + 2.55), 7.35 + cap_h * 0.5 - 0.2, zc),
+                    Vec3::ZERO);
+            c = c + 1;
+        }
+
+        let far_a_name = format!("far_mesa_{}_a", tag);
+        add_box(scene, far_a_name.as_str(), 7.5, 5.4, 5.0, &deep,
+                Vec3::new(side * 7.2, 2.7, -35.0), Vec3::ZERO);
+        let far_b_name = format!("far_mesa_{}_b", tag);
+        add_box(scene, far_b_name.as_str(), 5.5, 3.8, 4.0, &terracotta,
+                Vec3::new(side * 5.0, 1.9, -39.0), Vec3::ZERO);
+        s = s + 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ballast, 22 ties, twin rails and the foreground expansion gap
+// ---------------------------------------------------------------------------
+
+fn add_track(scene: &mut RenderScene) {
+    let ballast = standard_material(Color::linear(0.40, 0.325, 0.265), 0.95, 0.0, "noise", 0.50);
+    let pebble_dark = standard_material(Color::linear(0.22, 0.17, 0.14), 0.92, 0.0, "noise", 0.28);
+    let pebble_warm = standard_material(Color::linear(0.58, 0.37, 0.23), 0.90, 0.0, "noise", 0.24);
+    let pebble_pale = standard_material(Color::linear(0.70, 0.62, 0.52), 0.88, 0.0, "noise", 0.20);
+    let tie_wood = standard_material(Color::linear(0.23, 0.12, 0.06), 0.86, 0.0, "wood", 0.24);
+    let rail_steel = standard_material(Color::linear(0.73, 0.77, 0.83), 0.22, 0.92, "noise", 0.035);
+    let rail_brass = standard_material(Color::linear(0.94, 0.62, 0.20), 0.25, 0.86, "noise", 0.05);
+    let gap_void = standard_material(Color::linear(0.016, 0.012, 0.010), 1.0, 0.0, "none", 0.0);
+
+    add_group_metadata(scene, "track_root", Vec3::ZERO, Vec3::ZERO);
+
+    add_box(scene, "ballast_bed", 3.55, 0.36, 32.0, &ballast,
+            Vec3::new(0.0, -0.18, -10.5), Vec3::ZERO);
+
+    let tie_count = 22usize;
+    let tie_step = 28.0 / 21.0;
+    let mut i = 0usize;
+    while i < tie_count {
+        let z = 4.0 - (i as f64) * tie_step;
+        let tie_name = format!("tie_{}", i);
+        add_box(scene, tie_name.as_str(), 1.92, 0.105, 0.23, &tie_wood,
+                Vec3::new(0.0, 0.0525, z), Vec3::ZERO);
+        let mut side_idx = 0usize;
+        while side_idx < 2 {
+            let side = if side_idx == 0 { -1.0 } else { 1.0 };
+            let tag = if side_idx == 0 { "l" } else { "r" };
+            let plate_name = format!("tie_plate_{}_{}", i, tag);
+            add_box(scene, plate_name.as_str(), 0.17, 0.025, 0.17, &rail_brass,
+                    Vec3::new(side * 0.55, 0.117, z), Vec3::ZERO);
+            side_idx = side_idx + 1;
+        }
+        i = i + 1;
+    }
+
+    add_box(scene, "rail_left", 0.088, 0.18, 28.0, &rail_steel,
+            Vec3::new(-0.55, 0.19, -10.0), Vec3::ZERO);
+
+    let gap_z0 = 1.10;
+    let gap_z1 = 1.35;
+    let front_len = 4.0 - gap_z1;
+    add_box(scene, "rail_right_front", 0.088, 0.18, front_len, &rail_steel,
+            Vec3::new(0.55, 0.19, gap_z1 + front_len * 0.5), Vec3::ZERO);
+    let back_len = gap_z0 - (-24.0);
+    add_box(scene, "rail_right_back", 0.088, 0.18, back_len, &rail_steel,
+            Vec3::new(0.55, 0.19, -24.0 + back_len * 0.5), Vec3::ZERO);
+
+    add_box(scene, "expansion_gap_void", 0.18, 0.055, 0.26, &gap_void,
+            Vec3::new(0.55, 0.095, 0.5 * (gap_z0 + gap_z1)), Vec3::ZERO);
+    add_box(scene, "expansion_gap_cap_front", 0.115, 0.195, 0.055, &rail_brass,
+            Vec3::new(0.55, 0.19, gap_z1 + 0.045), Vec3::ZERO);
+    add_box(scene, "expansion_gap_cap_back", 0.115, 0.195, 0.055, &rail_brass,
+            Vec3::new(0.55, 0.19, gap_z0 - 0.045), Vec3::ZERO);
+    add_box(scene, "expansion_gap_cap_back_lip", 0.12, 0.03, 0.16, &rail_brass,
+            Vec3::new(0.55, 0.285, gap_z0 + 0.02), Vec3::ZERO);
+    add_box(scene, "expansion_gap_cap_front_lip", 0.12, 0.03, 0.16, &rail_brass,
+            Vec3::new(0.55, 0.285, gap_z1 - 0.02), Vec3::ZERO);
+
+    let mut seed: i64 = 12345;
+    let mut p = 0usize;
+    while p < 42 {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        let u = ((seed % 1000) as f64) / 1000.0;
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        let v = ((seed % 1000) as f64) / 1000.0;
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        let w = ((seed % 1000) as f64) / 1000.0;
+        let x = -1.45 + 2.9 * u;
+        let z = 3.65 - 6.4 * v;
+        let r = 0.028 + 0.055 * w;
+        let pebble_material = match (p * 7 + 1) % 3 {
+            0 => pebble_dark.clone(),
+            1 => pebble_warm.clone(),
+            _ => pebble_pale.clone(),
+        };
+        let pebble_name = format!("pebble_{}", p);
+        add_sphere(scene, pebble_name.as_str(), 1.0, 12, 8, &pebble_material,
+                   Vec3::new(x, r * 0.42, z),
+                   Vec3::new(0.0, (p % 5) as f64 * 0.7, 0.0),
+                   Vec3::new(r, r * 0.62, r * (0.8 + 0.35 * u)));
+        p = p + 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hierarchical steam locomotive (train_root)
+// ---------------------------------------------------------------------------
+
+fn add_locomotive(scene: &mut RenderScene) {
+    let train_root = xform(Vec3::new(0.0, 0.0, -16.0), Vec3::ZERO);
+    add_group_metadata(scene, "train_root", Vec3::new(0.0, 0.0, -16.0), Vec3::ZERO);
+
+    let boiler = standard_material(Color::linear(0.045, 0.125, 0.095), 0.32, 0.55, "noise", 0.035);
+    let iron = standard_material(Color::linear(0.060, 0.066, 0.072), 0.42, 0.72, "noise", 0.04);
+    let brass = standard_material(Color::linear(0.93, 0.68, 0.26), 0.22, 0.92, "noise", 0.045);
+    let red = standard_material(Color::linear(0.74, 0.075, 0.055), 0.32, 0.25, "noise", 0.04);
+    let window = standard_material(Color::linear(1.0, 0.74, 0.32), 0.25, 0.0, "none", 0.0)
+        .with_emissive(Color::linear(1.0, 0.62, 0.20), 1.8);
+    let headlamp = standard_material(Color::linear(1.0, 0.78, 0.38), 0.12, 0.10, "none", 0.0)
+        .with_emissive(Color::linear(1.0, 0.72, 0.24), 5.0);
+    let smoke = standard_material(Color::linear(0.050, 0.042, 0.042), 0.95, 0.0, "noise", 0.12);
+    let steel = standard_material(Color::linear(0.73, 0.77, 0.83), 0.22, 0.92, "noise", 0.035);
+
+    // Frame, buffer beam and cowcatcher
+    add_box_x(scene, "train_chassis", 1.16, 0.25, 4.15, &iron,
+              child_xform(train_root, Vec3::new(0.0, 0.78, -0.06), Vec3::ZERO));
+    add_box_x(scene, "train_buffer_beam", 1.42, 0.22, 0.20, &red,
+              child_xform(train_root, Vec3::new(0.0, 0.78, 2.08), Vec3::ZERO));
+    add_box_x(scene, "train_coupler", 0.15, 0.15, 0.24, &iron,
+              child_xform(train_root, Vec3::new(0.0, 0.74, 2.26), Vec3::ZERO));
+    add_cone_x(scene, "train_cowcatcher", 0.50, 0.90, 8, &iron,
+               child_xform(train_root, Vec3::new(0.0, 0.48, 2.08),
+                           Vec3::new(PI * 0.5, 0.0, 0.0)),
+               Vec3::new(1.30, 1.0, 0.76));
+
+    let mut s = 0usize;
+    while s < 2 {
+        let side = if s == 0 { -1.0 } else { 1.0 };
+        let tag = if s == 0 { "l" } else { "r" };
+        let buffer_name = format!("train_buffer_{}", tag);
+        add_cylinder_x(scene, buffer_name.as_str(), 0.085, 0.085, 0.22, 14, &brass,
+                       child_xform(train_root, Vec3::new(side * 0.44, 0.78, 2.23),
+                                   Vec3::new(PI * 0.5, 0.0, 0.0)));
+        s = s + 1;
+    }
+
+    // Eight wheels and brass hubs
+    let wheel_z = [-1.55, -0.55, 0.55, 1.42];
+    let mut wi = 0usize;
+    while wi < 4 {
+        let wz = wheel_z[wi];
+        let mut si = 0usize;
+        while si < 2 {
+            let side = if si == 0 { -1.0 } else { 1.0 };
+            let tag = if si == 0 { "l" } else { "r" };
+            let wheel_name = format!("train_wheel_{}_{}", wi, tag);
+            add_cylinder_x(scene, wheel_name.as_str(), 0.25, 0.25, 0.115, 22, &iron,
+                           child_xform(train_root, Vec3::new(side * 0.55, 0.53, wz),
+                                       Vec3::new(0.0, 0.0, PI * 0.5)));
+            let hub_name = format!("train_hub_{}_{}", wi, tag);
+            add_cylinder_x(scene, hub_name.as_str(), 0.085, 0.085, 0.145, 14, &brass,
+                           child_xform(train_root, Vec3::new(side * 0.55, 0.53, wz),
+                                       Vec3::new(0.0, 0.0, PI * 0.5)));
+            if wi < 2 {
+                let rod_name = format!("train_side_rod_{}_{}", wi, tag);
+                add_box_x(scene, rod_name.as_str(), 0.045, 0.065, 2.35, &steel,
+                          child_xform(train_root, Vec3::new(side * 0.635, 0.50, -0.05),
+                                      Vec3::ZERO));
+            }
+            si = si + 1;
+        }
+        wi = wi + 1;
+    }
+
+    // Boiler, smokebox, brass rings, dome and stack
+    add_cylinder_x(scene, "train_boiler", 0.52, 0.52, 2.28, 28, &boiler,
+                   child_xform(train_root, Vec3::new(0.0, 1.32, -0.15),
+                               Vec3::new(PI * 0.5, 0.0, 0.0)));
+    add_cylinder_x(scene, "train_smokebox", 0.565, 0.565, 0.38, 28, &iron,
+                   child_xform(train_root, Vec3::new(0.0, 1.32, 1.18),
+                               Vec3::new(PI * 0.5, 0.0, 0.0)));
+    add_cylinder_x(scene, "train_smokebox_door", 0.48, 0.48, 0.075, 26, &boiler,
+                   child_xform(train_root, Vec3::new(0.0, 1.32, 1.395),
+                               Vec3::new(PI * 0.5, 0.0, 0.0)));
+
+    let ring_z = [0.95, 0.12, -0.72];
+    let mut ri = 0usize;
+    while ri < 3 {
+        let ring_name = format!("train_brass_ring_{}", ri);
+        add_torus_x(scene, ring_name.as_str(), 0.535, 0.042, 12, 40, &brass,
+                    child_xform(train_root, Vec3::new(0.0, 1.32, ring_z[ri]), Vec3::ZERO));
+        ri = ri + 1;
+    }
+    add_torus_x(scene, "train_smokebox_ring", 0.58, 0.045, 12, 40, &brass,
+                child_xform(train_root, Vec3::new(0.0, 1.32, 1.365), Vec3::ZERO));
+    add_sphere_x(scene, "train_steam_dome", 0.20, 24, 16, &brass,
+                 child_xform(train_root, Vec3::new(0.0, 1.88, -0.18), Vec3::ZERO),
+                 Vec3::new(1.0, 0.95, 1.35));
+
+    add_cylinder_x(scene, "train_stack_base", 0.25, 0.27, 0.10, 18, &brass,
+                   child_xform(train_root, Vec3::new(0.0, 1.88, 0.55), Vec3::ZERO));
+    add_cylinder_x(scene, "train_smokestack", 0.145, 0.225, 0.64, 20, &iron,
+                   child_xform(train_root, Vec3::new(0.0, 2.22, 0.55), Vec3::ZERO));
+    add_cylinder_x(scene, "train_smokestack_flare", 0.275, 0.155, 0.26, 20, &iron,
+                   child_xform(train_root, Vec3::new(0.0, 2.63, 0.55), Vec3::ZERO));
+
+    // Engineer cab
+    add_box_x(scene, "train_cab", 1.16, 1.04, 1.12, &boiler,
+              child_xform(train_root, Vec3::new(0.0, 1.32, -1.26), Vec3::ZERO));
+    add_box_x(scene, "train_cab_roof", 1.32, 0.095, 1.34, &iron,
+              child_xform(train_root, Vec3::new(0.0, 1.90, -1.26), Vec3::ZERO));
+    add_box_x(scene, "train_cab_roof_trim", 1.36, 0.035, 1.38, &brass,
+              child_xform(train_root, Vec3::new(0.0, 2.00, -1.26), Vec3::ZERO));
+    let mut cs = 0usize;
+    while cs < 2 {
+        let side = if cs == 0 { -1.0 } else { 1.0 };
+        let tag = if cs == 0 { "l" } else { "r" };
+        let win_name = format!("train_cab_window_{}", tag);
+        add_box_x(scene, win_name.as_str(), 0.15, 0.21, 0.035, &window,
+                  child_xform(train_root, Vec3::new(side * 0.435, 1.66, -0.685), Vec3::ZERO));
+        let step_name = format!("train_cab_step_{}", tag);
+        add_box_x(scene, step_name.as_str(), 0.18, 0.055, 0.52, &iron,
+                  child_xform(train_root, Vec3::new(side * 0.66, 0.42, -1.12), Vec3::ZERO));
+        cs = cs + 1;
+    }
+
+    // Headlamp: brass housing/rim and the glowing golden sphere
+    add_cylinder_x(scene, "train_headlamp_housing", 0.225, 0.225, 0.26, 22, &brass,
+                   child_xform(train_root, Vec3::new(0.0, 1.73, 1.40),
+                               Vec3::new(PI * 0.5, 0.0, 0.0)));
+    add_torus_x(scene, "train_headlamp_rim", 0.225, 0.038, 12, 36, &brass,
+                child_xform(train_root, Vec3::new(0.0, 1.73, 1.53), Vec3::ZERO));
+    add_sphere_x(scene, "train_headlamp", 0.175, 32, 24, &headlamp,
+                 child_xform(train_root, Vec3::new(0.0, 1.73, 1.555), Vec3::ZERO), Vec3::ONE);
+    add_cylinder_x(scene, "train_headlamp_bracket", 0.075, 0.09, 0.34, 12, &iron,
+                   child_xform(train_root, Vec3::new(0.0, 1.55, 1.30),
+                               Vec3::new(PI * 0.5, 0.0, 0.0)));
+
+    // Three rising smoke puffs
+    add_sphere_x(scene, "smoke_puff_1", 0.25, 20, 14, &smoke,
+                 child_xform(train_root, Vec3::new(0.02, 2.98, 0.53), Vec3::ZERO),
+                 Vec3::new(1.0, 0.92, 1.0));
+    add_sphere_x(scene, "smoke_puff_2", 0.31, 20, 14, &smoke,
+                 child_xform(train_root, Vec3::new(0.10, 3.30, 0.45), Vec3::ZERO),
+                 Vec3::new(1.0, 0.92, 1.0));
+    add_sphere_x(scene, "smoke_puff_3", 0.37, 20, 14, &smoke,
+                 child_xform(train_root, Vec3::new(-0.06, 3.65, 0.35), Vec3::ZERO),
+                 Vec3::new(1.0, 0.92, 1.0));
+}
+
+// ---------------------------------------------------------------------------
+// Stylized cartoon railroad worker (worker_root) with crowbar
+// ---------------------------------------------------------------------------
+
+fn add_worker(scene: &mut RenderScene) {
+    let worker_root = xform(
+        Vec3::new(-0.85, 0.0, 1.20),
+        Vec3::new(0.0, 0.0, -0.36),
+    );
+    add_group_metadata(scene, "worker_root", Vec3::new(-0.85, 0.0, 1.20),
+                       Vec3::new(0.0, 0.0, -0.36));
+
+    let skin = standard_material(Color::linear(0.97, 0.93, 0.86), 0.48, 0.0, "none", 0.0);
+    let ink = standard_material(Color::linear(0.022, 0.020, 0.026), 0.55, 0.10, "none", 0.0);
+    let hair = standard_material(Color::linear(0.27, 0.155, 0.070), 0.80, 0.0, "noise", 0.08);
+    let cap_blue = standard_material(Color::linear(0.10, 0.28, 0.62), 0.55, 0.0, "noise", 0.04);
+    let cap_white = standard_material(Color::linear(0.95, 0.96, 0.98), 0.52, 0.0, "none", 0.0);
+    let cap_navy = standard_material(Color::linear(0.045, 0.085, 0.19), 0.42, 0.0, "none", 0.0);
+    let vest = standard_material(Color::linear(0.065, 0.68, 0.56), 0.62, 0.0, "noise", 0.05);
+    let trim = standard_material(Color::linear(0.035, 0.34, 0.30), 0.65, 0.0, "none", 0.0);
+    let bandana = standard_material(Color::linear(0.78, 0.085, 0.065), 0.60, 0.0, "none", 0.0);
+    let boot = standard_material(Color::linear(0.15, 0.080, 0.042), 0.78, 0.0, "noise", 0.06);
+    let brass = standard_material(Color::linear(0.93, 0.68, 0.26), 0.22, 0.92, "noise", 0.045);
+    let crowbar_steel = standard_material(Color::linear(0.46, 0.49, 0.55), 0.28, 0.90, "noise", 0.04);
+    let crowbar_red = standard_material(Color::linear(0.78, 0.16, 0.06), 0.38, 0.35, "none", 0.0);
+
+    // Head
+    add_sphere_x(scene, "worker_head", 0.255, 36, 26, &skin,
+                 child_xform(worker_root, Vec3::new(0.0, 1.46, 0.04), Vec3::ZERO), Vec3::ONE);
+    add_sphere_x(scene, "worker_hair_back", 0.225, 26, 18, &hair,
+                 child_xform(worker_root, Vec3::new(0.0, 1.54, -0.085), Vec3::ZERO),
+                 Vec3::new(1.04, 0.80, 0.72));
+
+    let mut s = 0usize;
+    while s < 2 {
+        let side = if s == 0 { -1.0 } else { 1.0 };
+        let tag = if s == 0 { "l" } else { "r" };
+        let hair_name = format!("worker_hair_{}", tag);
+        add_sphere_x(scene, hair_name.as_str(), 0.088, 18, 12, &hair,
+                     child_xform(worker_root, Vec3::new(side * 0.205, 1.53, 0.02), Vec3::ZERO),
+                     Vec3::new(0.72, 1.05, 0.95));
+        let ear_name = format!("worker_ear_{}", tag);
+        add_sphere_x(scene, ear_name.as_str(), 0.055, 16, 12, &skin,
+                     child_xform(worker_root, Vec3::new(side * 0.250, 1.455, 0.04), Vec3::ZERO),
+                     Vec3::ONE);
+        let eye_name = format!("worker_eye_{}", tag);
+        add_sphere_x(scene, eye_name.as_str(), 0.033, 16, 12, &ink,
+                     child_xform(worker_root, Vec3::new(side * 0.080, 1.485, 0.286), Vec3::ZERO),
+                     Vec3::new(1.0, 1.25, 0.55));
+        let brow_name = format!("worker_brow_{}", tag);
+        let brow_rot = if side < 0.0 { 0.22 } else { -0.22 };
+        add_box_x(scene, brow_name.as_str(), 0.115, 0.030, 0.030, &ink,
+                  child_xform(worker_root, Vec3::new(side * 0.082, 1.552, 0.286),
+                              Vec3::new(0.0, 0.0, brow_rot)));
+        s = s + 1;
+    }
+    add_sphere_x(scene, "worker_nose", 0.038, 14, 10, &skin,
+                 child_xform(worker_root, Vec3::new(0.0, 1.43, 0.308), Vec3::ZERO), Vec3::ONE);
+    add_box_x(scene, "worker_mouth", 0.108, 0.030, 0.028, &ink,
+              child_xform(worker_root, Vec3::new(0.016, 1.350, 0.292),
+                          Vec3::new(0.0, 0.0, -0.14)));
+
+    // Striped engineer cap
+    add_cylinder_x(scene, "worker_cap_band", 0.272, 0.272, 0.050, 24, &cap_navy,
+                   child_xform(worker_root, Vec3::new(0.0, 1.675, 0.04),
+                               Vec3::new(0.10, 0.0, 0.0)));
+    add_cylinder_x(scene, "worker_cap_crown", 0.245, 0.268, 0.150, 24, &cap_blue,
+                   child_xform(worker_root, Vec3::new(0.0, 1.745, 0.04), Vec3::ZERO));
+    let mut si = 0usize;
+    while si < 7 {
+        let angle = -1.18 + (si as f64) * (2.36 / 6.0);
+        let r = 0.263;
+        let stripe_name = format!("worker_cap_stripe_{}", si);
+        add_box_x(scene, stripe_name.as_str(), 0.048, 0.128, 0.022, &cap_white,
+                  child_xform(worker_root,
+                              Vec3::new(r * angle.sin(), 1.735, 0.04 + r * angle.cos()),
+                              Vec3::new(0.0, angle, 0.0)));
+        si = si + 1;
+    }
+    add_sphere_x(scene, "worker_cap_button", 0.045, 16, 12, &cap_white,
+                 child_xform(worker_root, Vec3::new(0.0, 1.832, 0.04), Vec3::ZERO), Vec3::ONE);
+    add_box_x(scene, "worker_cap_visor", 0.44, 0.036, 0.25, &cap_navy,
+              child_xform(worker_root, Vec3::new(0.025, 1.645, 0.315),
+                          Vec3::new(0.16, 0.0, 0.0)));
+
+    // Torso / turquoise vest
+    add_cylinder_x(scene, "worker_torso", 0.195, 0.238, 0.58, 22, &vest,
+                   child_xform(worker_root, Vec3::new(0.0, 1.03, 0.0), Vec3::ZERO));
+    add_box_x(scene, "worker_vest_placket", 0.058, 0.46, 0.03, &trim,
+              child_xform(worker_root, Vec3::new(0.0, 1.03, 0.228), Vec3::ZERO));
+    let button_y = [1.16, 1.03, 0.90];
+    let mut bi = 0usize;
+    while bi < 3 {
+        let button_name = format!("worker_button_{}", bi);
+        add_sphere_x(scene, button_name.as_str(), 0.024, 12, 8, &brass,
+                     child_xform(worker_root, Vec3::new(0.0, button_y[bi], 0.247), Vec3::ZERO),
+                     Vec3::ONE);
+        bi = bi + 1;
+    }
+    add_cone_x(scene, "worker_bandana", 0.072, 0.145, 12, &bandana,
+               child_xform(worker_root, Vec3::new(0.0, 1.130, 0.195),
+                           Vec3::new(0.0, 0.0, PI)),
+               Vec3::ONE);
+    add_sphere_x(scene, "worker_bandana_knot", 0.032, 12, 10, &bandana,
+                 child_xform(worker_root, Vec3::new(0.0, 1.198, 0.215), Vec3::ZERO), Vec3::ONE);
+    add_box_x(scene, "worker_belt", 0.475, 0.075, 0.36, &ink,
+              child_xform(worker_root, Vec3::new(0.0, 0.735, 0.0), Vec3::ZERO));
+    add_box_x(scene, "worker_buckle", 0.115, 0.070, 0.035, &brass,
+              child_xform(worker_root, Vec3::new(0.0, 0.735, 0.205), Vec3::ZERO));
+    add_box_x(scene, "worker_hips", 0.40, 0.17, 0.29, &trim,
+              child_xform(worker_root, Vec3::new(0.0, 0.625, 0.0), Vec3::ZERO));
+
+    // Legs, boots and arms
+    add_capsule_x(scene, "worker_leg_l", 0.055, 0.40, 4, 10, &ink,
+                  child_xform(worker_root, Vec3::new(-0.115, 0.365, 0.02),
+                              Vec3::new(0.0, 0.0, 0.10)));
+    add_capsule_x(scene, "worker_leg_r", 0.055, 0.40, 4, 10, &ink,
+                  child_xform(worker_root, Vec3::new(0.120, 0.365, 0.02),
+                              Vec3::new(0.0, 0.0, -0.12)));
+    let mut bs = 0usize;
+    while bs < 2 {
+        let side = if bs == 0 { -1.0 } else { 1.0 };
+        let tag = if bs == 0 { "l" } else { "r" };
+        let boot_name = format!("worker_boot_{}", tag);
+        add_box_x(scene, boot_name.as_str(), 0.155, 0.11, 0.26, &boot,
+                  child_xform(worker_root, Vec3::new(side * 0.118, 0.060, 0.065), Vec3::ZERO));
+        bs = bs + 1;
+    }
+    add_capsule_x(scene, "worker_arm_l", 0.050, 0.32, 4, 10, &ink,
+                  child_xform(worker_root, Vec3::new(-0.275, 0.970, 0.035),
+                              Vec3::new(0.0, 0.0, 2.86)));
+    add_sphere_x(scene, "worker_hand_l", 0.064, 14, 10, &ink,
+                 child_xform(worker_root, Vec3::new(-0.335, 0.795, 0.045), Vec3::ZERO), Vec3::ONE);
+    add_capsule_x(scene, "worker_upper_arm_r", 0.052, 0.22, 4, 10, &ink,
+                  child_xform(worker_root, Vec3::new(0.285, 1.065, 0.050),
+                              Vec3::new(0.0, 0.0, -2.66)));
+    add_capsule_x(scene, "worker_forearm_r", 0.046, 0.22, 4, 10, &ink,
+                  child_xform(worker_root, Vec3::new(0.235, 0.850, 0.070),
+                              Vec3::new(0.0, 0.0, 2.33)));
+    add_sphere_x(scene, "worker_hand_r", 0.066, 14, 10, &ink,
+                 child_xform(worker_root, Vec3::new(0.130, 0.750, 0.062), Vec3::ZERO), Vec3::ONE);
+
+    // Metallic crowbar, tip aimed at the right-rail expansion gap
+    let crowbar_rot = Vec3::new(0.0, 0.0, -1.50);
+    let crowbar = child_xform(worker_root, Vec3::new(0.700, 0.790, 0.040), crowbar_rot);
+    add_group_metadata(scene, "worker_crowbar", Vec3::new(0.700, 0.790, 0.040), crowbar_rot);
+    add_cylinder_x(scene, "crowbar_shaft", 0.032, 0.032, 1.15, 12, &crowbar_steel,
+                   child_xform(crowbar, Vec3::ZERO, Vec3::ZERO));
+    add_cylinder_x(scene, "crowbar_grip", 0.044, 0.044, 0.24, 12, &cap_navy,
+                   child_xform(crowbar, Vec3::new(0.0, -0.455, 0.0), Vec3::ZERO));
+    add_cylinder_x(scene, "crowbar_tip_hook", 0.036, 0.030, 0.22, 10, &crowbar_red,
+                   child_xform(crowbar, Vec3::new(0.0, 0.635, 0.0),
+                               Vec3::new(0.0, 0.0, 0.85)));
+    add_cylinder_x(scene, "crowbar_tip_claw", 0.026, 0.026, 0.12, 10, &crowbar_steel,
+                   child_xform(crowbar, Vec3::new(0.075, 0.725, 0.0),
+                               Vec3::new(0.0, 0.0, -1.55)));
+}
+
+// ---------------------------------------------------------------------------
+// Cacti, telegraph pole and boulders
+// ---------------------------------------------------------------------------
+
+fn add_set_dressing(scene: &mut RenderScene) {
+    add_group_metadata(scene, "set_dressing", Vec3::ZERO, Vec3::ZERO);
+
+    let cactus = standard_material(Color::linear(0.16, 0.46, 0.30), 0.78, 0.0, "noise", 0.14);
+    let pole_wood = standard_material(Color::linear(0.20, 0.125, 0.075), 0.88, 0.0, "wood", 0.18);
+    let insulator = standard_material(Color::linear(0.20, 0.52, 0.68), 0.20, 0.15, "none", 0.0);
+    let boulder = standard_material(Color::linear(0.52, 0.17, 0.12), 0.86, 0.0, "marble", 0.22);
+
+    let cactus_pos = [
+        Vec3::new(-1.24, 0.0, -3.1),
+        Vec3::new(1.27, 0.0, -7.4),
+        Vec3::new(-1.28, 0.0, -10.2),
+    ];
+    let cactus_h = [1.75, 1.55, 1.85];
+    let mut ci = 0usize;
+    while ci < 3 {
+        let cx = cactus_pos[ci].x;
+        let cz = cactus_pos[ci].z;
+        let ch = cactus_h[ci];
+        let croot = xform(Vec3::new(cx, 0.0, cz), Vec3::ZERO);
+        let cgroup = format!("cactus_{}", ci);
+        add_group_metadata(scene, cgroup.as_str(), Vec3::new(cx, 0.0, cz), Vec3::ZERO);
+        let trunk = format!("cactus_{}_trunk", ci);
+        add_capsule_x(scene, trunk.as_str(), 0.12, ch - 0.24, 4, 10, &cactus,
+                      child_xform(croot, Vec3::new(0.0, ch * 0.5, 0.0), Vec3::ZERO));
+        let arm_y = ch * 0.56;
+        let arm_l = format!("cactus_{}_arm_l", ci);
+        add_capsule_x(scene, arm_l.as_str(), 0.075, 0.38, 4, 8, &cactus,
+                      child_xform(croot, Vec3::new(-0.20, arm_y + 0.08, 0.0),
+                                  Vec3::new(0.0, 0.0, 1.02)));
+        let arm_l_up = format!("cactus_{}_arm_l_up", ci);
+        add_capsule_x(scene, arm_l_up.as_str(), 0.072, 0.40, 4, 8, &cactus,
+                      child_xform(croot, Vec3::new(-0.31, arm_y + 0.37, 0.0), Vec3::ZERO));
+        let arm_r = format!("cactus_{}_arm_r", ci);
+        add_capsule_x(scene, arm_r.as_str(), 0.070, 0.30, 4, 8, &cactus,
+                      child_xform(croot, Vec3::new(0.18, arm_y - 0.08, 0.0),
+                                  Vec3::new(0.0, 0.0, -1.05)));
+        let arm_r_up = format!("cactus_{}_arm_r_up", ci);
+        add_capsule_x(scene, arm_r_up.as_str(), 0.066, 0.30, 4, 8, &cactus,
+                      child_xform(croot, Vec3::new(0.27, arm_y + 0.14, 0.0), Vec3::ZERO));
+        ci = ci + 1;
+    }
+
+    let pole_root = xform(Vec3::new(-1.34, 0.0, -4.35), Vec3::ZERO);
+    add_group_metadata(scene, "telegraph_pole", Vec3::new(-1.34, 0.0, -4.35), Vec3::ZERO);
+    add_cylinder_x(scene, "telegraph_pole_post", 0.055, 0.078, 4.25, 12, &pole_wood,
+                   child_xform(pole_root, Vec3::new(0.0, 2.125, 0.0), Vec3::ZERO));
+    add_box_x(scene, "telegraph_crossarm_top", 1.12, 0.080, 0.085, &pole_wood,
+              child_xform(pole_root, Vec3::new(0.0, 3.92, 0.0),
+                          Vec3::new(0.0, 0.0, 0.04)));
+    add_box_x(scene, "telegraph_crossarm_low", 0.86, 0.070, 0.075, &pole_wood,
+              child_xform(pole_root, Vec3::new(0.0, 3.56, 0.0),
+                          Vec3::new(0.0, 0.0, -0.03)));
+    let ins_x = [-0.44, -0.16, 0.16, 0.44];
+    let mut pi = 0usize;
+    while pi < 4 {
+        let ins_name = format!("telegraph_insulator_{}", pi);
+        add_cylinder_x(scene, ins_name.as_str(), 0.052, 0.052, 0.105, 12, &insulator,
+                       child_xform(pole_root, Vec3::new(ins_x[pi], 4.015, 0.0), Vec3::ZERO));
+        if ins_x[pi].abs() < 0.3 {
+            let low_name = format!("telegraph_insulator_low_{}", pi);
+            add_cylinder_x(scene, low_name.as_str(), 0.046, 0.046, 0.095, 12, &insulator,
+                           child_xform(pole_root, Vec3::new(ins_x[pi] * 0.6, 3.655, 0.0),
+                                       Vec3::ZERO));
+        }
+        pi = pi + 1;
+    }
+
+    let bx = [-1.35, 1.36, -1.33, 1.34];
+    let bz = [0.4, -1.9, -6.6, -11.0];
+    let bs = [0.34, 0.42, 0.48, 0.52];
+    let mut bi = 0usize;
+    while bi < 4 {
+        let boulder_name = format!("boulder_{}", bi);
+        add_sphere(scene, boulder_name.as_str(), 1.0, 10, 7, &boulder,
+                   Vec3::new(bx[bi], bs[bi] * 0.42, bz[bi]),
+                   Vec3::new(0.2, (bi as f64) * 0.8, 0.1),
+                   Vec3::new(bs[bi], bs[bi] * 0.72, bs[bi] * 1.18));
+        bi = bi + 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lights, camera and animation clip
+// ---------------------------------------------------------------------------
+
+fn build_lights(scene: &mut RenderScene) {
+    let sun_position = Vec3::new(-5.5, 9.5, 4.8);
+    let sun = DirectionalLight::new(Color::linear(1.0, 0.8862745098039215, 0.7215686274509804), 2.8)
+        .with_position(sun_position)
+        .with_direction(Vec3::new(0.0, 0.0, -5.0).sub(sun_position));
+    scene.add_light(Light::directional(sun));
+
+    let rim = RectAreaLight::new(Color::linear(1.0, 0.8235294117647058, 0.6274509803921569), 15.0, 3.6, 3.0)
+        .with_position(Vec3::new(3.4, 4.6, -3.6))
+        .with_target(Vec3::new(0.0, 0.8, 0.6));
+    scene.add_light(Light::rect_area(rim));
+}
+
+fn build_camera() -> PerspectiveCamera {
+    PerspectiveCamera::new(46.0, 540.0 / 960.0)
+        .with_position(Vec3::new(0.35, 1.45, 4.4))
+        .with_target(Vec3::new(-0.15, 0.65, -1.5))
+}
+
+fn build_animation_clip() -> AnimationClip {
+    let duration = 3.0;
+    let mut tracks: Vec<KeyframeTrack> = Vec::new();
+
+    tracks.push(KeyframeTrack::vec3(
+        "train_root.position",
+        vec![0.0, duration],
+        vec![Vec3::new(0.0, 0.0, -16.0), Vec3::new(0.0, 0.0, -4.5)],
+    ).with_easing(Easing::EaseInOutCubic));
+
+    let camera_times = vec![0.0, 0.375, 0.75, 1.125, 1.5, 1.875, 2.25, 2.625, 3.0];
+    let mut camera_values: Vec<Vec3> = Vec::new();
+    let mut ci = 0usize;
+    while ci < 9 {
+        let u = camera_times[ci] / duration;
+        let e = u * u * (3.0 - 2.0 * u);
+        camera_values.push(Vec3::new(
+            0.35 + (0.20 - 0.35) * e,
+            1.45 + (1.25 - 1.45) * e,
+            4.4 + (3.2 - 4.4) * e,
+        ));
+        ci = ci + 1;
+    }
+    tracks.push(KeyframeTrack::vec3(
+        "hero_camera.position",
+        camera_times,
+        camera_values,
+    ));
+
+    let worker_times = vec![0.0, 0.75, 1.5, 2.25, 3.0];
+    tracks.push(KeyframeTrack::vec3(
+        "worker_root.rotation",
+        worker_times.clone(),
+        vec![
+            Vec3::new(0.015, 0.025, -0.360),
+            Vec3::new(0.030, -0.020, -0.388),
+            Vec3::new(0.010, -0.035, -0.352),
+            Vec3::new(0.005, 0.010, -0.382),
+            Vec3::new(0.015, 0.025, -0.360),
+        ],
+    ).with_easing(Easing::EaseInOutCubic));
+    tracks.push(KeyframeTrack::vec3(
+        "worker_root.position",
+        worker_times,
+        vec![
+            Vec3::new(-0.85, 0.000, 1.20),
+            Vec3::new(-0.85, 0.026, 1.20),
+            Vec3::new(-0.85, 0.004, 1.20),
+            Vec3::new(-0.85, 0.022, 1.20),
+            Vec3::new(-0.85, 0.000, 1.20),
+        ],
+    ).with_easing(Easing::EaseInOutCubic));
+
+    let mut wi = 0usize;
+    while wi < 4 {
+        let mut si = 0usize;
+        while si < 2 {
+            let tag = if si == 0 { "l" } else { "r" };
+            let track_name = format!("train_wheel_{}_{}.rotation", wi, tag);
+            tracks.push(KeyframeTrack::vec3(
+                track_name.as_str(),
+                vec![0.0, duration],
+                vec![
+                    Vec3::new(0.0, 0.0, PI * 0.5),
+                    Vec3::new(-8.5, 0.0, PI * 0.5),
+                ],
+            ));
+            si = si + 1;
+        }
+        wi = wi + 1;
+    }
+
+    let puff_start = [
+        Vec3::new(0.02, 2.98, 0.53),
+        Vec3::new(0.10, 3.30, 0.45),
+        Vec3::new(-0.06, 3.65, 0.35),
+    ];
+    let puff_rise = [0.16, 0.22, 0.28];
+    let mut pi = 0usize;
+    while pi < 3 {
+        let start = puff_start[pi];
+        let rise = puff_rise[pi];
+        let track_name = format!("smoke_puff_{}.position", pi + 1);
+        tracks.push(KeyframeTrack::vec3(
+            track_name.as_str(),
+            vec![0.0, 1.5, 3.0],
+            vec![
+                start,
+                Vec3::new(start.x + 0.05, start.y + rise * 0.55, start.z - 0.03),
+                Vec3::new(start.x - 0.04, start.y + rise, start.z - 0.07),
+            ],
+        ).with_easing(Easing::EaseInOutCubic));
+        pi = pi + 1;
+    }
+
+    AnimationClip::new("railroad_hero_take", tracks)
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+pub struct RailroadShort {
+    pub scene: RenderScene,
+    pub camera: PerspectiveCamera,
+    pub clip: AnimationClip,
+    pub config: PathTracerConfig,
+}
+
+pub fn build_railroad_short() -> RailroadShort {
+    let mut core_scene = Scene::named("railroad_short");
+    core_scene.set_background(Color::linear(0.65, 0.82, 0.96));
+    let mut scene = RenderScene::with_scene(core_scene);
+
+    add_canyon(&mut scene);
+    add_track(&mut scene);
+    add_locomotive(&mut scene);
+    add_worker(&mut scene);
+    add_set_dressing(&mut scene);
+    build_lights(&mut scene);
+
+    let camera = build_camera();
+    let clip = build_animation_clip();
+    let config = PathTracerConfig::new(540, 960)
+        .with_samples(20)
+        .with_bounces(4)
+        .with_denoise(true)
+        .with_exposure(1.15);
+
+    RailroadShort { scene, camera, clip, config }
+}
+
+pub fn render_initial_frame() -> Vec<u8> {
+    let shot = build_railroad_short();
+    let mut renderer = Renderer::with_config(shot.config.clone());
+    renderer.render_to_rgb8(&shot.scene, &shot.camera)
+}

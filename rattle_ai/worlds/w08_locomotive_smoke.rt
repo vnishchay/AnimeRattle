@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: w08_locomotive_smoke (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_smoke_plume(scene: &mut Scene, stack_pos: Vec3, t: f64) {
+    let num_puffs = 18;
+    let mut i = 0;
+    while i < num_puffs {
+        let fi = i as f64;
+        let phase = fi / (num_puffs as f64);
+
+        let rise = fi * 0.55 + t * 0.3;
+        let wobble_x = (fi * 1.7 + t * 0.9).sin() * 0.18 * phase;
+        let wobble_z = (fi * 2.3 + t * 1.1 + 1.5).cos() * 0.14 * phase;
+        let drift_x = fi * 0.06 + t * 0.04;
+
+        let puff_pos = Vec3::new(
+            stack_pos.x + wobble_x + drift_x,
+            stack_pos.y + rise,
+            stack_pos.z + wobble_z,
+        );
+
+        let base_radius = 0.12 + phase * 0.65;
+        let r_noise = rand_unit(i, 0, 0);
+        let radius = base_radius * (0.85 + r_noise * 0.3);
+
+        let grey = 0.12 + phase * 0.38;
+        let alpha_fade = 1.0 - phase * 0.55;
+        let col = Color::new(grey * alpha_fade, grey * alpha_fade, grey * alpha_fade * 1.05);
+
+        let mat = PBRMaterial::new(col)
+            .with_roughness(0.95)
+            .with_metalness(0.0)
+            .with_pattern(7);
+
+        let puff_xf = xf_at(puff_pos, 0.0, t * 0.2 + fi * 0.4, 0.0);
+        let squash = 0.7 + phase * 0.5;
+        add_ellipsoid(scene, puff_xf, radius, radius * squash, radius, mat);
+
+        i += 1;
+    }
+
+    let wisp_count = 8;
+    let mut j = 0;
+    while j < wisp_count {
+        let fj = j as f64;
+        let wphase = fj / (wisp_count as f64);
+        let wrise = fj * 1.1 + t * 0.5 + 2.0;
+        let wx = (fj * 3.1 + t * 1.3).sin() * 0.35 * wphase + fj * 0.1;
+        let wz = (fj * 2.7 + t * 0.8 + 2.0).cos() * 0.25 * wphase;
+
+        let wisp_pos = Vec3::new(
+            stack_pos.x + wx,
+            stack_pos.y + wrise,
+            stack_pos.z + wz,
+        );
+
+        let wisp_r = 0.06 + wphase * 0.25;
+        let wgrey = 0.35 + wphase * 0.25;
+        let wcol = Color::new(wgrey, wgrey, wgrey * 1.02);
+        let wmat = PBRMaterial::new(wcol)
+            .with_roughness(0.98)
+            .with_metalness(0.0)
+            .with_pattern(7);
+
+        let wxf = xf_at(wisp_pos, 0.0, t * 0.3 + fj, 0.0);
+        add_sphere(scene, wxf, wisp_r, Vec3::new(1.0, 0.6, 1.0), wmat);
+
+        j += 1;
+    }
+}

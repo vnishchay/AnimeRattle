@@ -1,0 +1,627 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! REAL Rattle-compiled Food-Tech 2D Scientist in a 3D Indian Kitchen.
+//!
+//! 9:16 vertical hero (360x640, 72f @ 24fps = 3.0s):
+//!   * warm sunlit cream-marble counter + tiled backsplash + arched morning window
+//!   * left: brushed-steel rice bowl, steam wisps, warm amber hazard glow
+//!   * center-left: inked 2D FoodScientist (Char2D role=3) casting real 3D shadow
+//!   * right: chilled 4C glass bowl with orbiting emerald & gold probiotic orbs
+//!   * cinematic push-in + lateral pan from warm rice bowl to glowing cool bowl
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use std::io::{self, Write};
+use std::thread;
+use studio_engine::{
+    add_box, add_ellipsoid, add_sphere, clamp01, fmax, fmin, fract, pbr, xf_at, xf_child,
+    Camera, Char2D, Color, PBRMaterial, PointLight, Renderer, Scene, Vec3,
+    FPS, HEIGHT, WIDTH,
+};
+
+// ---------------------------------------------------------------------------
+// Kitchen shell: floor, wall, tiled backsplash, marble counter, cabinets
+// ---------------------------------------------------------------------------
+
+fn add_kitchen_shell(scene: &mut Scene) {
+    let floor_mat = pbr(Color::new(0.46, 0.26, 0.16), 0.82, 0.0, 5);
+    let plaster = pbr(Color::new(0.085, 0.225, 0.315), 0.92, 0.0, 3);
+    let grout = pbr(Color::new(0.13, 0.10, 0.08), 0.95, 0.0, 0);
+    let marble = pbr(Color::new(0.42, 0.40, 0.365), 0.28, 0.04, 4);
+    let walnut = pbr(Color::new(0.14, 0.070, 0.036), 0.54, 0.0, 2);
+    let teak = pbr(Color::new(0.165, 0.085, 0.045), 0.58, 0.0, 4);
+    let teak_panel = pbr(Color::new(0.225, 0.120, 0.063), 0.55, 0.0, 4);
+    let brass = pbr(Color::new(0.95, 0.70, 0.26), 0.22, 0.92, 4);
+
+    // Floor
+    add_box(scene, xf_at(Vec3::new(0.0, -0.08, 1.0), 0.0, 0.0, 0.0), 12.0, 0.16, 8.0, floor_mat);
+
+    // Back wall (front face at z = -1.45), generous so no sky leaks in
+    add_box(scene, xf_at(Vec3::new(0.0, 2.20, -1.60), 0.0, 0.0, 0.0), 12.0, 8.0, 0.30, plaster);
+
+    // Tile grout backing
+    add_box(scene, xf_at(Vec3::new(0.0, 1.07, -1.43), 0.0, 0.0, 0.0), 8.5, 1.06, 0.04, grout);
+
+    // Tiled backsplash: 3 rows x 12 columns of glazed tiles (front ~ z = -1.39)
+    let tile_cream = pbr(Color::new(0.465, 0.42, 0.345), 0.27, 0.02, 4);
+    let tile_terra = pbr(Color::new(0.42, 0.25, 0.18), 0.29, 0.02, 4);
+    let tile_sage = pbr(Color::new(0.37, 0.43, 0.38), 0.29, 0.02, 4);
+    let tile_gold = pbr(Color::new(0.445, 0.355, 0.225), 0.27, 0.03, 4);
+
+    let pitch = 0.345;
+    let tile_w = 0.300;
+    let mut row = 0usize;
+    while row < 3 {
+        let yc = 0.735 + (row as f64) * pitch;
+        let mut col = 0usize;
+        while col < 12 {
+            let xc = -1.8975 + (col as f64) * pitch;
+            let code = (row + col) % 6;
+            let tile = if code == 2 || code == 5 {
+                tile_terra
+            } else if code == 3 {
+                tile_sage
+            } else if code == 4 {
+                tile_gold
+            } else {
+                tile_cream
+            };
+            add_box(
+                scene,
+                xf_at(Vec3::new(xc, yc, -1.415), 0.0, 0.0, 0.0),
+                tile_w,
+                tile_w,
+                0.05,
+                tile,
+            );
+            col += 1;
+        }
+        row += 1;
+    }
+
+    // Wooden rail on top of tiles + thin brass inlay
+    add_box(scene, xf_at(Vec3::new(0.0, 1.60, -1.375), 0.0, 0.0, 0.0), 8.5, 0.09, 0.15, walnut);
+    add_box(scene, xf_at(Vec3::new(0.0, 1.60, -1.295), 0.0, 0.0, 0.0), 8.5, 0.018, 0.018, brass);
+
+    // Marble countertop slab: top surface y = 0.58, z from 0.05 to 2.35
+    add_box(scene, xf_at(Vec3::new(0.0, 0.50, 1.20), 0.0, 0.0, 0.0), 8.3, 0.16, 2.30, marble);
+
+    // Wooden trim lip around countertop + brass inlay
+    add_box(scene, xf_at(Vec3::new(0.0, 0.515, 2.37), 0.0, 0.0, 0.0), 8.36, 0.125, 0.11, walnut);
+    add_box(scene, xf_at(Vec3::new(-4.16, 0.515, 1.20), 0.0, 0.0, 0.0), 0.11, 0.125, 2.36, walnut);
+    add_box(scene, xf_at(Vec3::new(4.16, 0.515, 1.20), 0.0, 0.0, 0.0), 0.11, 0.125, 2.36, walnut);
+    add_box(scene, xf_at(Vec3::new(0.0, 0.578, 2.425), 0.0, 0.0, 0.0), 8.36, 0.018, 0.022, brass);
+
+    // Cabinet base under the counter
+    add_box(scene, xf_at(Vec3::new(0.0, 0.21, 1.16), 0.0, 0.0, 0.0), 8.0, 0.43, 2.06, teak);
+
+    // Cabinet doors with inset panels + brass knobs (front face ~ z = 2.20)
+    let mut di = 0usize;
+    while di < 6 {
+        let dx = -3.10 + (di as f64) * 1.24;
+        add_box(scene, xf_at(Vec3::new(dx, 0.215, 2.215), 0.0, 0.0, 0.0), 1.16, 0.33, 0.035, teak_panel);
+        add_box(scene, xf_at(Vec3::new(dx, 0.215, 2.240), 0.0, 0.0, 0.0), 0.92, 0.20, 0.025, teak);
+        add_ellipsoid(scene, xf_at(Vec3::new(dx + 0.42, 0.235, 2.265), 0.0, 0.0, 0.0), 0.034, 0.034, 0.034, brass);
+        di += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Warm arched morning window with glowing golden panes + sunbeam dust motes
+// ---------------------------------------------------------------------------
+
+fn add_window(scene: &mut Scene, t: f64) {
+    let wx = 0.60;
+    let cy = 2.62;
+    let oak = pbr(Color::new(0.30, 0.175, 0.092), 0.54, 0.0, 2);
+    let oak_dark = pbr(Color::new(0.18, 0.100, 0.052), 0.56, 0.0, 2);
+
+    // Glowing morning panes (emissive -> bloom)
+    let pane = pbr(Color::new(1.0, 0.84, 0.52), 0.22, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.70, 0.32), 0.98);
+    let pane_low = pbr(Color::new(1.0, 0.68, 0.34), 0.25, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.52, 0.20), 1.22);
+    let sun_core = pbr(Color::new(1.0, 0.97, 0.84), 0.15, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.93, 0.72), 2.5);
+    let pane_bright = pbr(Color::new(1.0, 0.90, 0.70), 0.3, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.84, 0.58), 1.45);
+
+    // Arched opening: rect lower pane (y 1.70..2.62) + half-ellipse arch top
+    add_box(scene, xf_at(Vec3::new(wx, 2.16, -1.435), 0.0, 0.0, 0.0), 1.16, 0.92, 0.04, pane);
+    add_ellipsoid(scene, xf_at(Vec3::new(wx, cy, -1.435), 0.0, 0.0, 0.0), 0.58, 0.58, 0.03, pane);
+
+    // Warm horizon band low in the window + bright sun disc upper-left
+    add_box(scene, xf_at(Vec3::new(wx, 1.92, -1.40), 0.0, 0.0, 0.0), 1.10, 0.34, 0.015, pane_low);
+    add_ellipsoid(scene, xf_at(Vec3::new(wx - 0.15, 2.47, -1.395), 0.0, 0.0, 0.0), 0.145, 0.145, 0.012, sun_core);
+
+    // Frame: posts, sill, mullions
+    add_box(scene, xf_at(Vec3::new(wx - 0.625, 2.16, -1.36), 0.0, 0.0, 0.0), 0.105, 1.00, 0.11, oak);
+    add_box(scene, xf_at(Vec3::new(wx + 0.625, 2.16, -1.36), 0.0, 0.0, 0.0), 0.105, 1.00, 0.11, oak);
+    add_box(scene, xf_at(Vec3::new(wx, 1.655, -1.33), 0.0, 0.0, 0.0), 1.50, 0.090, 0.17, oak_dark);
+    add_box(scene, xf_at(Vec3::new(wx, 2.20, -1.375), 0.0, 0.0, 0.0), 0.045, 1.02, 0.055, oak);
+    add_box(scene, xf_at(Vec3::new(wx, 2.12, -1.375), 0.0, 0.0, 0.0), 1.16, 0.045, 0.055, oak);
+
+    // Arch trim: 13 short blocks tangent to a semicircle
+    let mut ai = 0usize;
+    while ai < 13 {
+        let a = PI * (ai as f64) / 12.0;
+        let ax = wx + 0.625 * a.cos();
+        let ay = cy + 0.625 * a.sin();
+        add_box(scene, xf_at(Vec3::new(ax, ay, -1.36), 0.0, 0.0, a + PI * 0.5), 0.20, 0.068, 0.11, oak);
+        ai += 1;
+    }
+
+    // Little wooden sill brackets
+    add_box(scene, xf_at(Vec3::new(wx - 0.54, 1.575, -1.34), 0.0, 0.0, 0.0), 0.075, 0.10, 0.18, oak_dark);
+    add_box(scene, xf_at(Vec3::new(wx + 0.54, 1.575, -1.34), 0.0, 0.0, 0.0), 0.075, 0.10, 0.18, oak_dark);
+
+    // Warm light spilling from the window into the kitchen
+    scene.add_point_light(PointLight {
+        position: Vec3::new(wx, 2.02, -0.72),
+        color: Color::new(1.0, 0.76, 0.44),
+        intensity: 0.62,
+    });
+
+    // Golden sunbeam dust motes: 24 tiny emissive specks along a diagonal shaft
+    let dust_gold = pbr(Color::new(1.0, 0.86, 0.58), 0.9, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.68, 0.28), 1.45);
+    let mut mi = 0usize;
+    while mi < 24 {
+        let mf = mi as f64;
+        let s = fract(mf * 0.13721 + 0.045);
+        let wob = (t * 0.9 + mf * 1.7).sin();
+        let wob2 = (t * 0.7 + mf * 2.3).cos();
+        let mx = 0.56 - 0.62 * s + 0.06 * wob;
+        let my = 2.20 - 1.05 * s + 0.05 * wob2;
+        let mz = -1.05 + 1.30 * s + 0.04 * wob;
+        let mr = 0.007 + 0.008 * (0.5 + 0.5 * (mf * 2.1).sin());
+        add_sphere(
+            scene,
+            xf_at(Vec3::new(mx, my, mz), 0.0, 0.0, 0.0),
+            mr,
+            Vec3::new(1.0, 1.0, 1.0),
+            dust_gold,
+        );
+        mi += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Wooden spice shelves with colorful masala jars
+// ---------------------------------------------------------------------------
+
+fn add_spice_jar(scene: &mut Scene, x: f64, y: f64, z: f64, hh: f64, body: PBRMaterial, lid: PBRMaterial) {
+    add_ellipsoid(scene, xf_at(Vec3::new(x, y + hh * 0.5, z), 0.0, 0.0, 0.0), 0.072, hh * 0.5, 0.066, body);
+    add_ellipsoid(scene, xf_at(Vec3::new(x, y + hh + 0.012, z), 0.0, 0.0, 0.0), 0.060, 0.028, 0.056, lid);
+    add_box(scene, xf_at(Vec3::new(x, y + hh * 0.42, z + 0.062), 0.0, 0.0, 0.0), 0.088, 0.062, 0.016,
+        pbr(Color::new(0.93, 0.87, 0.74), 0.7, 0.0, 4));
+}
+
+fn add_shelves(scene: &mut Scene) {
+    let walnut = pbr(Color::new(0.16, 0.082, 0.042), 0.54, 0.0, 2);
+    let brass = pbr(Color::new(0.95, 0.70, 0.26), 0.24, 0.90, 4);
+    let shelf_y = 2.02;
+    let shelf_top = shelf_y + 0.028;
+
+    // Left shelf
+    add_box(scene, xf_at(Vec3::new(-1.25, shelf_y, -1.28), 0.0, 0.0, 0.0), 1.24, 0.056, 0.20, walnut);
+    add_box(scene, xf_at(Vec3::new(-1.74, shelf_y - 0.10, -1.34), 0.0, 0.0, 0.0), 0.07, 0.16, 0.14, walnut);
+    add_box(scene, xf_at(Vec3::new(-0.76, shelf_y - 0.10, -1.34), 0.0, 0.0, 0.0), 0.07, 0.16, 0.14, walnut);
+
+    // Right shelf (small)
+    add_box(scene, xf_at(Vec3::new(1.68, shelf_y, -1.28), 0.0, 0.0, 0.0), 0.58, 0.056, 0.20, walnut);
+    add_box(scene, xf_at(Vec3::new(1.43, shelf_y - 0.10, -1.34), 0.0, 0.0, 0.0), 0.065, 0.16, 0.14, walnut);
+    add_box(scene, xf_at(Vec3::new(1.93, shelf_y - 0.10, -1.34), 0.0, 0.0, 0.0), 0.065, 0.16, 0.14, walnut);
+
+    // Masala jar materials (glossy saturated ceramics with a touch of glow)
+    let saffron = pbr(Color::new(0.95, 0.45, 0.05), 0.18, 0.04, 0).with_emissive(Color::new(0.95, 0.40, 0.04), 0.28);
+    let chili = pbr(Color::new(0.76, 0.08, 0.05), 0.18, 0.04, 0).with_emissive(Color::new(0.76, 0.06, 0.04), 0.30);
+    let turmeric = pbr(Color::new(0.94, 0.72, 0.08), 0.18, 0.04, 0).with_emissive(Color::new(0.94, 0.68, 0.06), 0.28);
+    let cardamom = pbr(Color::new(0.13, 0.50, 0.20), 0.18, 0.04, 0).with_emissive(Color::new(0.10, 0.48, 0.18), 0.28);
+    let cumin = pbr(Color::new(0.42, 0.23, 0.09), 0.20, 0.04, 0).with_emissive(Color::new(0.40, 0.20, 0.07), 0.16);
+    let teal = pbr(Color::new(0.08, 0.46, 0.54), 0.18, 0.04, 0).with_emissive(Color::new(0.06, 0.42, 0.50), 0.26);
+    let rose = pbr(Color::new(0.78, 0.20, 0.34), 0.18, 0.04, 0).with_emissive(Color::new(0.76, 0.16, 0.30), 0.26);
+
+    let jxs = [-1.72, -1.50, -1.28, -1.06, -0.84];
+    let jhs = [0.24, 0.27, 0.22, 0.26, 0.21];
+    let mut ji = 0usize;
+    while ji < 5 {
+        let mat = if ji == 0 {
+            saffron
+        } else if ji == 1 {
+            chili
+        } else if ji == 2 {
+            turmeric
+        } else if ji == 3 {
+            cardamom
+        } else {
+            cumin
+        };
+        add_spice_jar(scene, jxs[ji], shelf_top, -1.25, jhs[ji], mat, brass);
+        ji += 1;
+    }
+    add_spice_jar(scene, 1.55, shelf_top, -1.25, 0.24, teal, brass);
+    add_spice_jar(scene, 1.80, shelf_top, -1.25, 0.20, rose, brass);
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.15, 2.38, -0.80),
+        color: Color::new(1.0, 0.72, 0.38),
+        intensity: 0.62,
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Extra counter dressing: terracotta herb pot + brass mortar & pestle
+// ---------------------------------------------------------------------------
+
+fn add_counter_props(scene: &mut Scene) {
+    let terracotta = pbr(Color::new(0.70, 0.33, 0.18), 0.78, 0.0, 3);
+    let terra_dark = pbr(Color::new(0.52, 0.23, 0.12), 0.82, 0.0, 3);
+    let leaf = pbr(Color::new(0.13, 0.44, 0.15), 0.62, 0.0, 3);
+    let leaf_light = pbr(Color::new(0.24, 0.56, 0.20), 0.58, 0.0, 3);
+    let brass = pbr(Color::new(0.94, 0.69, 0.25), 0.22, 0.92, 4);
+
+    // Curry-leaf plant in a terracotta pot (back-left of counter)
+    let px = -1.62;
+    let pz = 0.50;
+    add_ellipsoid(scene, xf_at(Vec3::new(px, 0.70, pz), 0.0, 0.0, 0.0), 0.115, 0.13, 0.115, terracotta);
+    add_ellipsoid(scene, xf_at(Vec3::new(px, 0.815, pz), 0.0, 0.0, 0.0), 0.128, 0.032, 0.128, terra_dark);
+    add_ellipsoid(scene, xf_at(Vec3::new(px, 0.90, pz), 0.0, 0.4, 0.0), 0.050, 0.14, 0.050, leaf);
+    let mut li = 0usize;
+    while li < 8 {
+        let lf = li as f64;
+        let a = lf * 0.785 + 0.3;
+        let rr = 0.085 + 0.035 * (lf * 1.7).sin();
+        let lx = px + rr * a.cos();
+        let lz = pz + rr * a.sin();
+        let ly = 0.97 + 0.055 * (lf * 1.3).cos();
+        let lm = if li % 2 == 0 { leaf } else { leaf_light };
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(lx, ly, lz), 0.25 * (lf * 1.1).sin(), a, 0.55 * a.cos()),
+            0.080, 0.018, 0.038, lm,
+        );
+        li += 1;
+    }
+    scene.add_ao_blob(Vec3::new(px, 0.58, pz), 0.20, 0.20, 0.45);
+
+    // Brass mortar + wooden pestle (back-right of counter)
+    let mx = 1.62;
+    let mz = 0.52;
+    add_ellipsoid(scene, xf_at(Vec3::new(mx, 0.685, mz), 0.0, 0.0, 0.0), 0.135, 0.115, 0.135, brass);
+    add_ellipsoid(scene, xf_at(Vec3::new(mx, 0.785, mz), 0.0, 0.0, 0.0), 0.142, 0.028, 0.142, brass);
+    let pestle = pbr(Color::new(0.40, 0.23, 0.12), 0.55, 0.0, 2);
+    add_ellipsoid(scene, xf_at(Vec3::new(mx + 0.05, 0.90, mz - 0.02), 0.0, 0.3, -0.45), 0.032, 0.20, 0.032, pestle);
+    scene.add_ao_blob(Vec3::new(mx, 0.58, mz), 0.22, 0.22, 0.45);
+}
+
+// ---------------------------------------------------------------------------
+// Left hero: brushed-steel bowl of leftover rice, steam, amber glow
+// ---------------------------------------------------------------------------
+
+fn add_rice_bowl(scene: &mut Scene, t: f64) {
+    let bx = -0.90;
+    let bz = 1.12;
+    let steel = pbr(Color::new(0.62, 0.64, 0.68), 0.22, 0.92, 4);
+    let steel_rim = pbr(Color::new(0.82, 0.84, 0.88), 0.16, 0.95, 4);
+    let bowl_inner = pbr(Color::new(0.20, 0.16, 0.12), 0.55, 0.0, 0);
+    let rice_mound = pbr(Color::new(0.92, 0.85, 0.68), 0.78, 0.0, 3);
+    let grain = pbr(Color::new(0.98, 0.94, 0.82), 0.60, 0.0, 4);
+    let amber_glow = pbr(Color::new(1.0, 0.58, 0.20), 0.35, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.48, 0.11), 2.3);
+
+    // Brushed steel bowl + rolled rim (sits on counter top y=0.58)
+    add_ellipsoid(scene, xf_at(Vec3::new(bx, 0.72, bz), 0.0, 0.0, 0.0), 0.35, 0.21, 0.35, steel);
+    add_ellipsoid(scene, xf_at(Vec3::new(bx, 0.915, bz), 0.0, 0.0, 0.0), 0.365, 0.032, 0.365, steel_rim);
+
+    // Dark inner shadow ring just inside the rim for bowl depth
+    add_ellipsoid(scene, xf_at(Vec3::new(bx, 0.930, bz), 0.0, 0.0, 0.0), 0.325, 0.016, 0.325, bowl_inner);
+
+    // Warm amber hazard glow ring around bowl foot
+    add_ellipsoid(scene, xf_at(Vec3::new(bx, 0.590, bz), 0.0, 0.0, 0.0), 0.355, 0.018, 0.355, amber_glow);
+
+    // Rice mound + individual grains
+    add_ellipsoid(scene, xf_at(Vec3::new(bx, 0.925, bz), 0.0, 0.0, 0.0), 0.285, 0.155, 0.285, rice_mound);
+    let mut gi = 0usize;
+    while gi < 16 {
+        let gf = gi as f64;
+        let a = gf * 0.74 + 0.35;
+        let rad = 0.075 + 0.150 * fract(gf * 0.381 + 0.17);
+        let nx = rad * a.cos();
+        let nz = rad * a.sin();
+        let q = fmax(1.0 - (rad / 0.285) * (rad / 0.285), 0.0);
+        let gy = 0.925 + 0.155 * q.sqrt() + 0.010;
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(bx + nx, gy, bz + nz), 0.0, a, 0.35 * (gf * 1.3).sin()),
+            0.024, 0.012, 0.013, grain,
+        );
+        gi += 1;
+    }
+
+    // Rising steam wisps (animated soft puffs)
+    let mut wi = 0usize;
+    while wi < 3 {
+        let wf = wi as f64;
+        let mut pi = 0usize;
+        while pi < 4 {
+            let pf = pi as f64;
+            let p = fract(t * 0.44 + wf * 0.23 + pf * 0.25 + 0.10);
+            let env = (p * PI).sin();
+            let sy = 1.00 + p * 0.58;
+            let sx = bx + (wf - 1.0) * 0.10 + 0.045 * (p * 5.2 + wf * 1.9 + t * 1.2).sin() + 0.05 * p * (wf - 1.0);
+            let sz = bz + 0.035 * (p * 4.4 + wf * 2.3).cos();
+            let sr = 0.012 + 0.030 * p;
+            let steam = pbr(Color::new(0.90, 0.85, 0.74), 1.0, 0.0, 0)
+                .with_emissive(Color::new(1.0, 0.82, 0.60), 0.02 + 0.07 * env);
+            add_ellipsoid(
+                scene,
+                xf_at(Vec3::new(sx, sy, sz), 0.0, wf * 0.7, 0.0),
+                sr, sr * 0.92, sr * 0.80, steam,
+            );
+            pi += 1;
+        }
+        wi += 1;
+    }
+
+    // Warm amber key light
+    scene.add_point_light(PointLight {
+        position: Vec3::new(bx + 0.05, 1.04, bz + 0.42),
+        color: Color::new(1.0, 0.60, 0.24),
+        intensity: 2.25,
+    });
+    scene.add_ao_blob(Vec3::new(bx, 0.58, bz), 0.44, 0.40, 0.55);
+}
+
+// ---------------------------------------------------------------------------
+// Right hero: chilled 4C glass/ceramic bowl + orbiting emerald & gold orbs
+// ---------------------------------------------------------------------------
+
+fn add_chilled_bowl(scene: &mut Scene, t: f64) {
+    let cx = 0.93;
+    let cz = 1.12;
+    let ice_glass = pbr(Color::new(0.22, 0.56, 0.84), 0.10, 0.16, 0)
+        .with_emissive(Color::new(0.14, 0.42, 0.80), 0.22);
+    let frost = pbr(Color::new(0.86, 0.95, 1.0), 0.14, 0.05, 0)
+        .with_emissive(Color::new(0.44, 0.74, 1.0), 0.40);
+    let curd = pbr(Color::new(0.86, 0.95, 1.0), 0.20, 0.0, 4)
+        .with_emissive(Color::new(0.36, 0.68, 0.98), 0.22);
+    let bowl_inner = pbr(Color::new(0.12, 0.28, 0.42), 0.45, 0.0, 0);
+    let cyan_glow = pbr(Color::new(0.45, 0.82, 1.0), 0.35, 0.0, 0)
+        .with_emissive(Color::new(0.24, 0.68, 1.0), 2.4);
+    let ice_cube = pbr(Color::new(0.76, 0.93, 1.0), 0.10, 0.08, 0)
+        .with_emissive(Color::new(0.32, 0.72, 1.0), 0.45);
+    let emerald = pbr(Color::new(0.02, 0.68, 0.24), 0.22, 0.10, 0)
+        .with_emissive(Color::new(0.0, 0.90, 0.24), 1.95);
+    let gold = pbr(Color::new(1.0, 0.70, 0.20), 0.22, 0.15, 0)
+        .with_emissive(Color::new(1.0, 0.62, 0.10), 1.9);
+    let mint = pbr(Color::new(0.15, 0.58, 0.28), 0.55, 0.0, 3);
+
+    // Chilled glass/ceramic bowl + frosty rim
+    add_ellipsoid(scene, xf_at(Vec3::new(cx, 0.72, cz), 0.0, 0.0, 0.0), 0.35, 0.21, 0.35, ice_glass);
+    add_ellipsoid(scene, xf_at(Vec3::new(cx, 0.915, cz), 0.0, 0.0, 0.0), 0.365, 0.034, 0.365, frost);
+
+    // Dark inner shadow ring for bowl depth
+    add_ellipsoid(scene, xf_at(Vec3::new(cx, 0.930, cz), 0.0, 0.0, 0.0), 0.325, 0.016, 0.325, bowl_inner);
+
+    // Cool cyan chill ring around bowl foot
+    add_ellipsoid(scene, xf_at(Vec3::new(cx, 0.590, cz), 0.0, 0.0, 0.0), 0.360, 0.018, 0.360, cyan_glow);
+
+    // Chilled curd surface + mint garnish + golden honey droplets
+    add_ellipsoid(scene, xf_at(Vec3::new(cx, 0.930, cz), 0.0, 0.0, 0.0), 0.280, 0.105, 0.280, curd);
+    let mut mi = 0usize;
+    while mi < 5 {
+        let mf = mi as f64;
+        let a = mf * 1.256 + 0.4;
+        let rg = 0.10 + 0.04 * (mf * 1.9).sin();
+        let ly = 0.930 + 0.105 * fmax(1.0 - (rg / 0.280) * (rg / 0.280), 0.0).sqrt() + 0.010;
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(cx + rg * a.cos(), ly, cz + rg * a.sin()), 0.0, a, 0.25 * a.sin()),
+            0.058, 0.014, 0.030, mint,
+        );
+        mi += 1;
+    }
+    let mut hi = 0usize;
+    while hi < 4 {
+        let hf = hi as f64;
+        let a = hf * 1.57 + 0.9;
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(cx + 0.160 * a.cos(), 1.000, cz + 0.160 * a.sin()), 0.0, 0.0, 0.0),
+            0.019, 0.013, 0.019, gold,
+        );
+        hi += 1;
+    }
+
+    // Frosty ice cubes scattered around the bowl base
+    let cubes = [
+        [0.37, 0.16, 0.105, 0.35],
+        [-0.34, 0.27, 0.090, -0.5],
+        [0.23, -0.33, 0.095, 0.8],
+        [-0.25, -0.29, 0.082, 0.2],
+    ];
+    let mut ci = 0usize;
+    while ci < 4 {
+        let c = cubes[ci];
+        add_box(
+            scene,
+            xf_at(Vec3::new(cx + c[0], 0.58 + c[2] * 0.55, cz + c[1]), 0.10 * (ci as f64), c[3], 0.0),
+            c[2], c[2], c[2], ice_cube,
+        );
+        ci += 1;
+    }
+
+    // Orbiting emerald & gold resistant-starch / probiotic orbs
+    let orbit_cy = 1.12;
+    let mut oi = 0usize;
+    while oi < 9 {
+        let of = oi as f64;
+        let ang = t * 1.55 + of * 0.698 + 0.45;
+        let ox = cx + 0.445 * ang.cos();
+        let oz = cz + 0.345 * ang.sin();
+        let oy = orbit_cy + 0.090 * (t * 1.15 + of * 1.3).sin();
+        let orb = if oi % 2 == 0 { emerald } else { gold };
+        let rad = 0.046 + 0.014 * (0.5 + 0.5 * (of * 1.9).sin());
+        add_sphere(scene, xf_at(Vec3::new(ox, oy, oz), 0.0, 0.0, 0.0), rad, Vec3::new(1.0, 1.0, 1.0), orb);
+        oi += 1;
+    }
+
+    // Micro sparkles weaving around the orbit
+    let spark_e = pbr(Color::new(0.15, 0.95, 0.52), 0.2, 0.0, 0).with_emissive(Color::new(0.0, 0.86, 0.30), 2.2);
+    let spark_g = pbr(Color::new(1.0, 0.82, 0.36), 0.2, 0.0, 0).with_emissive(Color::new(1.0, 0.68, 0.14), 2.2);
+    let mut si = 0usize;
+    while si < 10 {
+        let sf = si as f64;
+        let ang = -t * 2.05 + sf * 0.628 + 1.1;
+        let rx = if si % 2 == 0 { 0.50 } else { 0.40 };
+        let rz = if si % 2 == 0 { 0.39 } else { 0.31 };
+        let sx = cx + rx * ang.cos();
+        let sz = cz + rz * ang.sin();
+        let sy = orbit_cy + 0.14 * (t * 1.6 + sf * 1.1).sin();
+        let sm = if si % 2 == 0 { spark_e } else { spark_g };
+        let rr = 0.017 + 0.008 * (0.5 + 0.5 * (sf * 2.3).cos());
+        add_sphere(scene, xf_at(Vec3::new(sx, sy, sz), 0.0, 0.0, 0.0), rr, Vec3::new(1.0, 1.0, 1.0), sm);
+        si += 1;
+    }
+
+    // Cool ice-blue key light + emerald accent
+    scene.add_point_light(PointLight {
+        position: Vec3::new(cx - 0.04, 1.10, cz + 0.42),
+        color: Color::new(0.42, 0.78, 1.0),
+        intensity: 1.9,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(cx + 0.28, 1.12, cz + 0.38),
+        color: Color::new(0.22, 1.0, 0.52),
+        intensity: 1.1,
+    });
+    scene.add_ao_blob(Vec3::new(cx, 0.58, cz), 0.44, 0.40, 0.55);
+}
+
+// ---------------------------------------------------------------------------
+// Cast: crisp 2D inked FoodScientist behind the counter
+// ---------------------------------------------------------------------------
+
+fn add_cast(scene: &mut Scene, t: f64) {
+    let mut mood = 0u32;
+    if t >= 1.05 {
+        mood = 4;
+    }
+    scene.add_char(Char2D {
+        anchor: Vec3::new(-0.30, 0.0, -0.35),
+        height: 1.58,
+        lean: -0.015,
+        facing: 1.0,
+        role: 3,
+        mood: mood,
+        prop: 3,
+        phase: t * 3.6 + 0.5,
+        purple: 0.0,
+    pose: 0,
+    viseme: 0,
+    hat: -1,
+    glasses: true,
+    blink: 0.0,
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Scene + camera
+// ---------------------------------------------------------------------------
+
+fn build_scene(t: f64) -> Scene {
+    let mut scene = Scene::new();
+
+    // Warm morning sun from front-left, low enough to throw the scientist's
+    // silhouette shadow onto the tiled backsplash behind the counter.
+    scene.sun.direction = Vec3::new(-3.0, 1.6, 4.2).normalize();
+    scene.sun.color = Color::new(1.0, 0.76, 0.50);
+    scene.sun.intensity = 2.25;
+
+    // Back-right golden rim (window side)
+    scene.rim.direction = Vec3::new(3.2, 2.4, -3.6).normalize();
+    scene.rim.color = Color::new(1.0, 0.74, 0.44);
+    scene.rim.intensity = 0.80;
+
+    scene.sky_sun = Vec3::new(0.40, 1.50, -4.0).normalize();
+    scene.ambient_sky = Color::new(0.16, 0.21, 0.32);
+    scene.ambient_ground = Color::new(0.21, 0.13, 0.07);
+    scene.fog_density = 0.012;
+    scene.bloom_strength = 0.95;
+    scene.vignette = 0.35;
+
+    add_kitchen_shell(&mut scene);
+    add_window(&mut scene, t);
+    add_shelves(&mut scene);
+    add_counter_props(&mut scene);
+    add_rice_bowl(&mut scene, t);
+    add_chilled_bowl(&mut scene, t);
+    add_cast(&mut scene, t);
+
+    // Soft warm kitchen fill in front of the counter
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.05, 1.75, 2.55),
+        color: Color::new(1.0, 0.84, 0.64),
+        intensity: 1.12,
+    });
+
+    scene
+}
+
+fn build_camera(t: f64) -> Camera {
+    let u = clamp01(t / 2.92);
+    let e = u * u * (3.0 - 2.0 * u);
+    let pos = Vec3::new(
+        -0.78 + 1.22 * e,
+        1.18 - 0.12 * e,
+        5.32 - 0.58 * e,
+    );
+    let target = Vec3::new(
+        -0.58 + 1.00 * e,
+        1.46 - 0.14 * e,
+        0.02 + 0.10 * e,
+    );
+    Camera::perspective(50.0, 360.0 / 640.0)
+        .with_position(pos)
+        .with_target(target)
+}
+
+fn render_frame(frame_idx: usize) -> Vec<u8> {
+    let t = (frame_idx as f64) / FPS;
+    let scene = build_scene(t);
+    let camera = build_camera(t);
+    let renderer = Renderer::new(WIDTH, HEIGHT, 4);
+    renderer.render(&scene, &camera)
+}
+
+fn render_range(start: usize, end: usize, threads: usize) -> Vec<u8> {
+    if threads <= 1 || end - start <= 1 {
+        let mut out: Vec<u8> = Vec::new();
+        let mut f = start;
+        while f < end {
+            let mut frame = render_frame(f);
+            out.append(&mut frame);
+            f += 1;
+        }
+        return out;
+    }
+    let mid = start + (end - start) / 2;
+    let t1 = threads / 2;
+    let t2 = threads - t1;
+    let (a, b) = thread::join(
+        move || render_range(start, mid, t1),
+        move || render_range(mid, end, t2),
+    );
+    let mut out = a;
+    out.extend_from_slice(&b);
+    out
+}
+
+fn main() {
+    let bytes = render_range(0, 72, 8);
+    let mut out = io::stdout();
+    out.write_all(&bytes).unwrap();
+    out.flush().unwrap();
+}

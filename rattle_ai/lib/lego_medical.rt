@@ -1,0 +1,535 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_blood_vessel(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let vessel_len = 5.0 * scale;
+    let vessel_rad = 1.2 * scale;
+    let wall_mat = PBRMaterial::glass(Color::new(0.85, 0.25, 0.25), 1.38)
+        .with_roughness(0.15);
+    let ring_count = 7usize;
+    let mut ri = 0usize;
+    while ri < ring_count {
+        let t = ri as f64 / (ring_count as f64 - 1.0);
+        let z_off = (t - 0.5) * vessel_len;
+        let pulse = 1.0 + 0.06 * (time * 3.5 + t * 6.28).sin();
+        let rxf = xf_child(root, Vec3::new(0.0, vessel_rad, z_off), PI * 0.5, 0.0, 0.0);
+        add_cylinder(scene, rxf, vessel_rad * pulse * 0.98, 0.22 * scale, wall_mat);
+        ri += 1;
+    }
+    let cell_mat = PBRMaterial::new(Color::new(0.72, 0.08, 0.08))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_bump(0.3);
+    let cell_count = 8usize;
+    let mut ci = 0usize;
+    while ci < cell_count {
+        let cf = ci as f64;
+        let phase = fract(time * 0.18 + cf * 0.125);
+        let cz = (phase - 0.5) * vessel_len * 0.88;
+        let angle = cf * 2.39996 + time * 0.4;
+        let drift_r = vessel_rad * 0.45 * (0.3 + 0.7 * fract(cf * 0.618));
+        let cx = drift_r * angle.cos();
+        let cy = vessel_rad + drift_r * angle.sin();
+        let wobble = 0.08 * scale * (time * 2.0 + cf * 1.7).sin();
+        let cxf = xf_child(root, Vec3::new(cx + wobble, cy, cz), 0.0, angle * 0.3, angle);
+        let rx = 0.38 * scale;
+        let ry = 0.12 * scale;
+        let rz = 0.38 * scale;
+        add_ellipsoid(scene, cxf, rx, ry, rz, cell_mat);
+        ci += 1;
+    }
+    let inner_glow = PBRMaterial::glow_volume(
+        Color::new(0.6, 0.05, 0.05),
+        0.35,
+        2.0,
+    );
+    let glow_xf = xf_child(root, Vec3::new(0.0, vessel_rad, 0.0), PI * 0.5, 0.0, 0.0);
+    add_cylinder(scene, glow_xf, vessel_rad * 0.7, vessel_len * 0.9, inner_glow);
+}
+
+pub fn lego_brain_holo(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // --- Lab projector base ---
+    let base_mat = PBRMaterial::new(Color::new(0.18, 0.18, 0.22))
+        .with_roughness(0.25)
+        .with_metalness(0.85)
+        .with_bump(0.02);
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, 0.55 * s, 0.12 * s, base_mat);
+
+    // Emitter ring on top of base
+    let ring_mat = PBRMaterial::new(Color::new(0.4, 0.8, 1.0))
+        .with_roughness(0.15)
+        .with_metalness(0.9)
+        .with_emissive(Color::new(0.2, 0.7, 1.0), 1.5);
+    let ring_xf = xf_child(root, Vec3::new(0.0, 0.12 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, ring_xf, 0.42 * s, 0.04 * s, ring_mat);
+
+    // Inner emitter disc
+    let disc_mat = PBRMaterial::new(Color::new(0.9, 0.3, 0.6))
+        .with_roughness(0.1)
+        .with_metalness(0.7)
+        .with_emissive(Color::new(1.0, 0.4, 0.7), 2.0);
+    let disc_xf = xf_child(root, Vec3::new(0.0, 0.14 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, disc_xf, 0.28 * s, 0.02 * s, disc_mat);
+
+    // --- Holographic brain: twin hemispheres ---
+    let brain_y = 0.72 * s;
+    let hemi_r = 0.32 * s;
+    let pulse = 0.85 + 0.15 * ((time * 2.5).sin() * 0.5 + 0.5);
+
+    // Left hemisphere (pink glow)
+    let pink_glow = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.35, 0.65),
+        0.6 * pulse,
+        1.8,
+    );
+    let left_xf = xf_child(root, Vec3::new(-0.16 * s, brain_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, left_xf, hemi_r * 0.9, hemi_r * 0.75, hemi_r, pink_glow);
+
+    // Right hemisphere (cyan glow)
+    let cyan_glow = PBRMaterial::glow_volume(
+        Color::new(0.25, 0.85, 1.0),
+        0.6 * pulse,
+        1.8,
+    );
+    let right_xf = xf_child(root, Vec3::new(0.16 * s, brain_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, right_xf, hemi_r * 0.9, hemi_r * 0.75, hemi_r, cyan_glow);
+
+    // Central fissure highlight
+    let fissure_mat = PBRMaterial::glow_volume(
+        Color::new(0.9, 0.9, 1.0),
+        0.35 * pulse,
+        2.5,
+    );
+    let fiss_xf = xf_child(root, Vec3::new(0.0, brain_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, fiss_xf, 0.03 * s, hemi_r * 0.6, hemi_r * 0.85, fissure_mat);
+
+    // --- Projection beam cone (subtle) ---
+    let beam_mat = PBRMaterial::glow_volume(
+        Color::new(0.5, 0.7, 1.0),
+        0.12,
+        3.0,
+    );
+    let beam_xf = xf_child(root, Vec3::new(0.0, 0.38 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, beam_xf, 0.35 * s, 0.45 * s, beam_mat);
+
+    // --- Single point light for hologram illumination ---
+    let light_col = Color::new(0.7, 0.5, 0.9).scale(pulse);
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, brain_y, 0.0)),
+        color: light_col,
+        intensity: 4.0 * s,
+    });
+}
+
+pub fn lego_heart_model(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let pulse = 1.0 + 0.04 * (time * 2.5).sin() + 0.02 * (time * 5.0).sin();
+    let brass = PBRMaterial::new(Color::new(0.72, 0.58, 0.18)).with_roughness(0.25).with_metalness(0.9);
+    let crimson = PBRMaterial::new(Color::new(0.65, 0.08, 0.10)).with_roughness(0.45).with_metalness(0.0);
+    let dark_red = PBRMaterial::new(Color::new(0.45, 0.04, 0.06)).with_roughness(0.50).with_metalness(0.0);
+    let artery = PBRMaterial::new(Color::new(0.70, 0.12, 0.12)).with_roughness(0.40).with_metalness(0.0);
+    let vein = PBRMaterial::new(Color::new(0.15, 0.18, 0.55)).with_roughness(0.40).with_metalness(0.0);
+
+    // Brass stand base and post
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0), 0.55 * scale, 0.06 * scale, brass);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.06 * scale, 0.0), 0.0, 0.0, 0.0), 0.08 * scale, 0.55 * scale, brass);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.60 * scale, 0.0), 0.0, 0.0, 0.0), 0.14 * scale, 0.04 * scale, brass);
+
+    // Heart body anchored above stand
+    let hy = 0.64 * scale;
+    let hs = scale * pulse;
+
+    // Left atrium (upper left)
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.12 * hs, hy + 0.38 * hs, 0.0), 0.0, 0.0, 0.0),
+        0.20 * hs, 0.18 * hs, 0.18 * hs, crimson);
+    // Right atrium (upper right)
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.12 * hs, hy + 0.36 * hs, 0.0), 0.0, 0.0, 0.0),
+        0.18 * hs, 0.16 * hs, 0.17 * hs, dark_red);
+
+    // Left ventricle (lower left, larger)
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.10 * hs, hy + 0.14 * hs, 0.0), 0.0, 0.0, 0.0),
+        0.22 * hs, 0.26 * hs, 0.20 * hs, crimson);
+    // Right ventricle (lower right)
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.11 * hs, hy + 0.16 * hs, 0.0), 0.0, 0.0, 0.0),
+        0.19 * hs, 0.22 * hs, 0.18 * hs, dark_red);
+
+    // Apex (bottom point)
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.04 * hs, hy - 0.08 * hs, 0.0), 0.0, 0.0, 0.0),
+        0.10 * hs, 0.14 * hs, 0.10 * hs, crimson);
+
+    // Aorta arch (red capsule curving up-left)
+    add_capsule(scene, xf_child(root, Vec3::new(-0.05 * hs, hy + 0.58 * hs, 0.0), 0.0, 0.0, 0.3),
+        0.06 * hs, 0.22 * hs, artery);
+    add_capsule(scene, xf_child(root, Vec3::new(-0.18 * hs, hy + 0.68 * hs, 0.0), 0.0, 0.0, 0.9),
+        0.05 * hs, 0.16 * hs, artery);
+
+    // Pulmonary artery (blue, up-right)
+    add_capsule(scene, xf_child(root, Vec3::new(0.10 * hs, hy + 0.55 * hs, 0.0), 0.0, 0.0, -0.25),
+        0.05 * hs, 0.20 * hs, vein);
+
+    // Superior vena cava (blue, upper right)
+    add_capsule(scene, xf_child(root, Vec3::new(0.20 * hs, hy + 0.50 * hs, 0.0), 0.0, 0.0, -0.1),
+        0.04 * hs, 0.18 * hs, vein);
+
+    // Coronary vessels on surface
+    add_capsule(scene, xf_child(root, Vec3::new(-0.02 * hs, hy + 0.20 * hs, 0.18 * hs), 0.3, 0.0, 0.0),
+        0.02 * hs, 0.14 * hs, artery);
+    add_capsule(scene, xf_child(root, Vec3::new(0.06 * hs, hy + 0.24 * hs, -0.16 * hs), -0.2, 0.0, 0.0),
+        0.02 * hs, 0.12 * hs, vein);
+
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, (hy + 0.3) * scale, 0.0)),
+        color: Color::new(1.0, 0.3, 0.2),
+        intensity: 0.4 * pulse,
+    });
+}
+
+pub fn lego_hospital_bed(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Bed frame (light gray metal)
+    let frame_mat = PBRMaterial::new(Color::new(0.75, 0.78, 0.80)).with_roughness(0.35).with_metalness(0.6);
+    let frame_xf = xf_child(root, Vec3::new(0.0, 0.30 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, frame_xf, 0.90 * scale, 0.06 * scale, 2.00 * scale, 0.01 * scale, frame_mat);
+
+    // Legs (4 corners)
+    let leg_mat = PBRMaterial::new(Color::new(0.60, 0.62, 0.65)).with_roughness(0.30).with_metalness(0.7);
+    let lx = 0.38 * scale;
+    let lz = 0.85 * scale;
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let sx = if i < 2.0 { -1.0 } else { 1.0 };
+        let sz = if i % 2.0 < 1.0 { -1.0 } else { 1.0 };
+        let leg_xf = xf_child(root, Vec3::new(sx * lx, 0.14 * scale, sz * lz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, leg_xf, 0.025 * scale, 0.28 * scale, leg_mat);
+        i += 1.0;
+    }
+
+    // Mattress (white rounded box)
+    let matt_mat = PBRMaterial::new(Color::new(0.95, 0.95, 0.97)).with_roughness(0.70);
+    let matt_xf = xf_child(root, Vec3::new(0.0, 0.40 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, matt_xf, 0.82 * scale, 0.14 * scale, 1.90 * scale, 0.04 * scale, matt_mat);
+
+    // Teal blanket (lower half of bed)
+    let blank_mat = PBRMaterial::new(Color::new(0.10, 0.55, 0.55)).with_roughness(0.80);
+    let blank_xf = xf_child(root, Vec3::new(0.0, 0.48 * scale, -0.30 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, blank_xf, 0.80 * scale, 0.06 * scale, 1.20 * scale, 0.02 * scale, blank_mat);
+
+    // Pillow
+    let pillow_mat = PBRMaterial::new(Color::new(0.98, 0.98, 1.00)).with_roughness(0.75);
+    let pillow_xf = xf_child(root, Vec3::new(0.0, 0.50 * scale, 0.75 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, pillow_xf, 0.50 * scale, 0.08 * scale, 0.30 * scale, 0.03 * scale, pillow_mat);
+
+    // Chrome guard rails (capsules on both sides)
+    let rail_mat = PBRMaterial::mirror(Color::new(0.90, 0.92, 0.95), 0.15);
+    let mut side = 0.0f64;
+    while side < 2.0 {
+        let sx = if side < 1.0 { -1.0 } else { 1.0 };
+        let rail_xf = xf_child(root, Vec3::new(sx * 0.44 * scale, 0.60 * scale, 0.10 * scale), 0.0, 0.0, 0.0);
+        add_capsule(scene, rail_xf, 0.018 * scale, 1.10 * scale, rail_mat);
+        // Rail vertical supports
+        let mut j = 0.0f64;
+        while j < 3.0 {
+            let zoff = (j - 1.0) * 0.45 * scale;
+            let sup_xf = xf_child(root, Vec3::new(sx * 0.44 * scale, 0.50 * scale, 0.10 * scale + zoff), 0.0, 0.0, 0.0);
+            add_capsule(scene, sup_xf, 0.012 * scale, 0.20 * scale, rail_mat);
+            j += 1.0;
+        }
+        side += 1.0;
+    }
+
+    // IV drip stand (tall pole + hook + glass bottle)
+    let iv_pole_mat = PBRMaterial::new(Color::new(0.80, 0.82, 0.85)).with_roughness(0.25).with_metalness(0.8);
+    let iv_base_xf = xf_child(root, Vec3::new(0.55 * scale, 0.02 * scale, 0.80 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, iv_base_xf, 0.12 * scale, 0.04 * scale, iv_pole_mat);
+
+    let iv_pole_xf = xf_child(root, Vec3::new(0.55 * scale, 0.90 * scale, 0.80 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, iv_pole_xf, 0.015 * scale, 1.76 * scale, iv_pole_mat);
+
+    // IV hook arm (small horizontal capsule at top)
+    let hook_xf = xf_child(root, Vec3::new(0.55 * scale, 1.78 * scale, 0.72 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, hook_xf, 0.010 * scale, 0.12 * scale, iv_pole_mat);
+
+    // Glass IV bottle
+    let bottle_mat = PBRMaterial::glass(Color::new(0.85, 0.95, 0.90), 1.45);
+    let bottle_xf = xf_child(root, Vec3::new(0.55 * scale, 1.65 * scale, 0.72 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, bottle_xf, 0.04 * scale, 0.18 * scale, bottle_mat);
+
+    // Small IV drip fluid inside (slight amber tint)
+    let fluid_mat = PBRMaterial::glass(Color::new(0.95, 0.90, 0.70), 1.33);
+    let fluid_xf = xf_child(root, Vec3::new(0.55 * scale, 1.60 * scale, 0.72 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, fluid_xf, 0.030 * scale, 0.10 * scale, fluid_mat);
+}
+
+pub fn lego_pill_capsule(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let float_y = pos.y + 0.55 * scale;
+    let root = xf_at(Vec3::new(pos.x, float_y, pos.z), 0.0, yaw, 0.0);
+    let capsule_r = 0.38 * scale;
+    let half_len = 0.28 * scale;
+    let red_mat = PBRMaterial::new(Color::new(0.88, 0.10, 0.12))
+        .with_roughness(0.08).with_metalness(0.02).with_bump(0.01);
+    let white_mat = PBRMaterial::new(Color::new(0.95, 0.93, 0.90))
+        .with_roughness(0.06).with_metalness(0.02).with_bump(0.01);
+    let tilt = 0.25;
+    let upper_xf = xf_child(root, Vec3::new(0.0, half_len * 0.5, 0.0), tilt, 0.0, 0.0);
+    add_capsule(scene, upper_xf, capsule_r, half_len, red_mat);
+    let lower_xf = xf_child(root, Vec3::new(0.0, -half_len * 0.5, 0.0), tilt + PI, 0.0, 0.0);
+    add_capsule(scene, lower_xf, capsule_r, half_len, white_mat);
+    let seam_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), tilt, 0.0, 0.0);
+    add_cylinder(scene, seam_xf, capsule_r * 1.02, 0.025 * scale,
+        PBRMaterial::new(Color::new(0.75, 0.72, 0.70)).with_roughness(0.15).with_metalness(0.3));
+    let granule_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.85))
+        .with_roughness(0.3).with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.9, 0.7), 0.4);
+    let n_granules = 14.0_f64;
+    let mut i = 0u32;
+    while i < 14 {
+        let fi = i as f64;
+        let angle = fi / n_granules * 2.0 * PI + time * 1.2;
+        let orbit_r = (capsule_r + 0.18 * scale) * (0.9 + 0.2 * fract(fi * 0.37));
+        let y_off = (fract(fi * 0.618) - 0.5) * half_len * 2.2;
+        let gx = angle.cos() * orbit_r;
+        let gz = angle.sin() * orbit_r;
+        let gxf = xf_child(root, Vec3::new(gx, y_off, gz), 0.0, 0.0, 0.0);
+        let gr = 0.035 * scale * (0.7 + 0.6 * fract(fi * 0.23));
+        add_ellipsoid(scene, gxf, gr, gr, gr, granule_mat);
+        i += 1;
+    }
+    let glow_mat = PBRMaterial::glow_volume(Color::new(1.0, 0.4, 0.3), 0.6, 2.0);
+    add_ellipsoid(scene, root, capsule_r * 1.3, half_len * 1.6, capsule_r * 1.3, glow_mat);
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, float_y, pos.z),
+        color: Color::new(1.0, 0.5, 0.35),
+        intensity: 3.5 * scale,
+    });
+}
+
+pub fn lego_stethoscope(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let chrome = PBRMaterial::new(Color::new(0.82, 0.84, 0.88)).with_roughness(0.12).with_metalness(0.95);
+    let teal = PBRMaterial::new(Color::new(0.0, 0.38, 0.42)).with_roughness(0.55).with_metalness(0.0);
+    let dark_teal = PBRMaterial::new(Color::new(0.0, 0.22, 0.26)).with_roughness(0.6).with_metalness(0.0);
+    let silver = PBRMaterial::new(Color::new(0.75, 0.77, 0.80)).with_roughness(0.2).with_metalness(0.85);
+    let rubber = PBRMaterial::new(Color::new(0.15, 0.15, 0.18)).with_roughness(0.85).with_metalness(0.0);
+
+    // Stand base
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, 0.5 * scale, 0.08 * scale, chrome);
+
+    // Stand pole
+    let pole_xf = xf_child(root, Vec3::new(0.0, 0.04 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_xf, 0.06 * scale, 2.2 * scale, chrome);
+
+    // Stand hook at top
+    let hook_xf = xf_child(root, Vec3::new(0.0, 2.24 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, hook_xf, 0.08 * scale, 0.3 * scale, chrome);
+
+    // Chestpiece (diaphragm) - large disc hanging from hook
+    let cp_xf = xf_child(root, Vec3::new(0.0, 1.6 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, cp_xf, 0.45 * scale, 0.1 * scale, chrome);
+
+    // Chestpiece rim
+    let rim_xf = xf_child(root, Vec3::new(0.0, 1.6 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rim_xf, 0.48 * scale, 0.06 * scale, silver);
+
+    // Tubing - left drape
+    let tl1 = xf_child(root, Vec3::new(-0.25 * scale, 1.4 * scale, 0.0), 0.0, 0.0, 0.3);
+    add_capsule(scene, tl1, 0.06 * scale, 0.7 * scale, teal);
+
+    let tl2 = xf_child(root, Vec3::new(-0.45 * scale, 0.85 * scale, 0.0), 0.0, 0.0, 0.15);
+    add_capsule(scene, tl2, 0.06 * scale, 0.6 * scale, teal);
+
+    // Tubing - right drape
+    let tr1 = xf_child(root, Vec3::new(0.25 * scale, 1.4 * scale, 0.0), 0.0, 0.0, -0.3);
+    add_capsule(scene, tr1, 0.06 * scale, 0.7 * scale, teal);
+
+    let tr2 = xf_child(root, Vec3::new(0.45 * scale, 0.85 * scale, 0.0), 0.0, 0.0, -0.15);
+    add_capsule(scene, tr2, 0.06 * scale, 0.6 * scale, teal);
+
+    // Y-junction connector
+    let yx = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, yx, 0.09 * scale, 0.2 * scale, dark_teal);
+
+    // Left earpiece tube going up
+    let le_tube = xf_child(root, Vec3::new(-0.3 * scale, 0.7 * scale, 0.0), 0.0, 0.0, 0.4);
+    add_capsule(scene, le_tube, 0.05 * scale, 0.5 * scale, dark_teal);
+
+    // Right earpiece tube going up
+    let re_tube = xf_child(root, Vec3::new(0.3 * scale, 0.7 * scale, 0.0), 0.0, 0.0, -0.4);
+    add_capsule(scene, re_tube, 0.05 * scale, 0.5 * scale, dark_teal);
+
+    // Left earpiece tip
+    let le_tip = xf_child(root, Vec3::new(-0.5 * scale, 1.0 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, le_tip, 0.1 * scale, 0.12 * scale, 0.1 * scale, rubber);
+
+    // Right earpiece tip
+    let re_tip = xf_child(root, Vec3::new(0.5 * scale, 1.0 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, re_tip, 0.1 * scale, 0.12 * scale, 0.1 * scale, rubber);
+
+    // Subtle accent light on chestpiece
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.7 * scale, 0.0)),
+        color: Color::new(0.7, 0.9, 1.0),
+        intensity: 2.0,
+    });
+}
+
+pub fn lego_syringe_prop(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, level: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let lvl = clamp01(level);
+
+    let glass_mat = PBRMaterial::glass(Color::new(0.85, 0.92, 0.98), 1.45);
+    let chrome_mat = PBRMaterial::mirror(Color::new(0.92, 0.94, 0.96), 0.08);
+    let serum_mat = PBRMaterial::glow_volume(Color::new(0.15, 0.45, 0.95), 0.7 + 0.3 * lvl, 1.2);
+    let tip_mat = PBRMaterial::new(Color::new(0.75, 0.78, 0.82)).with_roughness(0.25).with_metalness(0.9);
+
+    let barrel_r = 0.35 * scale;
+    let barrel_len = 2.8 * scale;
+    let barrel_cy = 0.55 * scale;
+
+    // Glass barrel (translucent cylinder)
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, barrel_cy, 0.0), 0.0, 0.0, 0.0), barrel_r, barrel_len, glass_mat);
+
+    // Barrel back rim / flange
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, barrel_cy + barrel_len * 0.5 + 0.04 * scale, 0.0), 0.0, 0.0, 0.0), barrel_r * 1.25, 0.08 * scale, glass_mat);
+
+    // Barrel front taper (narrowed cone toward needle)
+    add_cone(scene, xf_child(root, Vec3::new(0.0, barrel_cy - barrel_len * 0.5 - 0.25 * scale, 0.0), PI, 0.0, 0.0), barrel_r, 0.5 * scale, glass_mat);
+
+    // Needle hub (small cylinder at front)
+    let hub_y = barrel_cy - barrel_len * 0.5 - 0.55 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, hub_y, 0.0), 0.0, 0.0, 0.0), barrel_r * 0.45, 0.3 * scale, tip_mat);
+
+    // Needle (thin chrome cylinder)
+    let needle_len = 1.4 * scale;
+    let needle_y = hub_y - 0.15 * scale - needle_len * 0.5;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, needle_y, 0.0), 0.0, 0.0, 0.0), 0.02 * scale, needle_len, chrome_mat);
+
+    // Needle tip point
+    add_cone(scene, xf_child(root, Vec3::new(0.0, needle_y - needle_len * 0.5 - 0.06 * scale, 0.0), PI, 0.0, 0.0), 0.02 * scale, 0.12 * scale, chrome_mat);
+
+    // Glowing blue serum inside barrel (scaled by level)
+    let serum_len = barrel_len * 0.85 * lvl;
+    if serum_len > 0.01 * scale {
+        let serum_cy = barrel_cy - barrel_len * 0.4 + serum_len * 0.5;
+        add_cylinder(scene, xf_child(root, Vec3::new(0.0, serum_cy, 0.0), 0.0, 0.0, 0.0), barrel_r * 0.88, serum_len, serum_mat);
+    }
+
+    // Plunger rubber stopper (inside barrel, position depends on level)
+    let plunger_y = barrel_cy + barrel_len * 0.45 - barrel_len * 0.85 * lvl;
+    let rubber_mat = PBRMaterial::new(Color::new(0.18, 0.18, 0.20)).with_roughness(0.85);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, plunger_y, 0.0), 0.0, 0.0, 0.0), barrel_r * 0.92, 0.18 * scale, rubber_mat);
+
+    // Plunger rod (chrome, extends out the back)
+    let rod_len = 1.8 * scale;
+    let rod_cy = plunger_y + 0.09 * scale + rod_len * 0.5;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, rod_cy, 0.0), 0.0, 0.0, 0.0), barrel_r * 0.22, rod_len, chrome_mat);
+
+    // Plunger thumb pad (flat disc at top of rod)
+    let pad_y = rod_cy + rod_len * 0.5 + 0.05 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, pad_y, 0.0), 0.0, 0.0, 0.0), barrel_r * 1.1, 0.1 * scale, chrome_mat);
+
+    // Plunger flange (finger grip disc)
+    let flange_y = barrel_cy + barrel_len * 0.5 + 0.12 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, flange_y, 0.0), 0.0, 0.0, 0.0), barrel_r * 1.4, 0.1 * scale, chrome_mat);
+
+    // Subtle point light for serum glow
+    if lvl > 0.05 {
+        let glow_pos = pos.add(Vec3::new(0.0, barrel_cy * scale, 0.0));
+        scene.add_point_light(PointLight {
+            position: glow_pos,
+            color: Color::new(0.2, 0.5, 1.0),
+            intensity: 0.6 * lvl * scale,
+        });
+    }
+}
+
+pub fn lego_virus_cell(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let core_r = 1.0 * scale;
+    let bob = (time * 1.2).sin() * 0.15 * scale;
+    let core_y = core_r + bob;
+
+    // Pulsing core material: green-violet mix with emissive glow
+    let pulse = (time * 2.5).sin() * 0.5 + 0.5;
+    let core_albedo = Color::new(0.15, 0.85, 0.25).mix(Color::new(0.6, 0.1, 0.9), pulse * 0.4);
+    let core_mat = PBRMaterial::new(core_albedo)
+        .with_roughness(0.35)
+        .with_metalness(0.1)
+        .with_emissive(Color::new(0.1, 0.9, 0.3), 0.6 + pulse * 0.4);
+
+    // Core ellipsoid sitting on ground + bob
+    let core_xf = xf_child(root, Vec3::new(0.0, core_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, core_r, core_r, core_r, core_mat);
+
+    // Spike protein material: darker violet with emissive tips
+    let spike_albedo = Color::new(0.55, 0.12, 0.75).mix(Color::new(0.2, 0.95, 0.35), 0.25);
+    let spike_mat = PBRMaterial::new(spike_albedo)
+        .with_roughness(0.45)
+        .with_metalness(0.15)
+        .with_emissive(Color::new(0.5, 0.15, 0.8), 0.35);
+
+    // 12 radial spike proteins distributed via spherical-ish angles
+    let spike_len = 0.7 * scale;
+    let spike_rad = 0.12 * scale;
+    let knob_r = 0.18 * scale;
+    let spin = time * 0.8;
+
+    let mut i = 0usize;
+    while i < 12 {
+        let ring = (i / 4) as f64;
+        let idx = (i % 4) as f64;
+        let phi = 0.4 + ring * 0.55;
+        let theta = idx * (PI * 0.5) + ring * 0.4 + spin;
+
+        let sp = phi.sin();
+        let cp = phi.cos();
+        let dx = sp * theta.cos();
+        let dy = cp;
+        let dz = sp * theta.sin();
+
+        let dir = Vec3::new(dx, dy, dz).normalize();
+
+        let offset = core_r + spike_len * 0.5;
+        let spike_pos = dir.scale(offset);
+
+        let ry_rot = theta;
+        let rx_rot = -(phi - PI * 0.5);
+
+        let spike_xf = xf_child(root, spike_pos.add(Vec3::new(0.0, core_y, 0.0)), rx_rot, ry_rot, 0.0);
+        add_capsule(scene, spike_xf, spike_rad, spike_len, spike_mat);
+
+        // Knob at spike tip
+        let tip_off = core_r + spike_len;
+        let tip_pos = dir.scale(tip_off);
+        let knob_xf = xf_child(root, tip_pos.add(Vec3::new(0.0, core_y, 0.0)), 0.0, 0.0, 0.0);
+        let knob_pulse = (time * 3.0 + i as f64 * 0.5).sin() * 0.5 + 0.5;
+        let knob_mat = PBRMaterial::new(
+            Color::new(0.7, 0.2, 0.9).mix(Color::new(0.3, 1.0, 0.4), knob_pulse * 0.5),
+        )
+        .with_roughness(0.3)
+        .with_metalness(0.2)
+        .with_emissive(Color::new(0.4, 0.9, 0.3), 0.5 + knob_pulse * 0.5);
+        add_ellipsoid(scene, knob_xf, knob_r, knob_r, knob_r, knob_mat);
+
+        i += 1;
+    }
+
+    // Single point light for ambient virus glow
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, core_y, 0.0)),
+        color: Color::new(0.2, 0.9, 0.35),
+        intensity: 2.5 * scale,
+    });
+}

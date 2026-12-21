@@ -1,0 +1,51 @@
+// AnimeRattle AI-Native Module: st10_timer_bar_3d (story)
+// Verified compiling with real bin/rattle
+
+fn add_countdown_bar_3d(scene: &mut Scene, pos: Vec3, width: f64, t: f64) {
+    let clamped = fmax(0.0, fmin(1.0, t));
+    let remaining = 1.0 - clamped;
+    let bar_w = width * remaining;
+
+    // Background track (dark)
+    let track_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14))
+        .with_roughness(0.8)
+        .with_metalness(0.0);
+    let track_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, track_xf, width, 0.18, 0.18, track_mat);
+
+    // Filled portion (color shifts green -> yellow -> red)
+    let r = fmax(0.0, 2.0 * remaining - 1.0);
+    let g = fmax(0.0, 2.0 * (1.0 - remaining) - 1.0);
+    let bar_color = Color::new(r, g, 0.05);
+    let bar_mat = PBRMaterial::new(bar_color)
+        .with_roughness(0.35)
+        .with_metalness(0.1)
+        .with_emissive(bar_color.scale(0.4), 0.6);
+
+    if bar_w > 0.001 {
+        let offset = -width * 0.5 + bar_w * 0.5;
+        let bar_xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(offset, 0.0, 0.0),
+            0.0, 0.0, 0.0,
+        );
+        add_box(scene, bar_xf, bar_w, 0.22, 0.22, bar_mat);
+    }
+
+    // Thin border frame (top & bottom rails)
+    let frame_mat = PBRMaterial::new(Color::new(0.55, 0.55, 0.6))
+        .with_roughness(0.5)
+        .with_metalness(0.6);
+    let top_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.14, 0.0),
+        0.0, 0.0, 0.0,
+    );
+    add_box(scene, top_xf, width + 0.06, 0.03, 0.24, frame_mat);
+    let bot_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(0.0, -0.14, 0.0),
+        0.0, 0.0, 0.0,
+    );
+    add_box(scene, bot_xf, width + 0.06, 0.03, 0.24, frame_mat);
+}

@@ -1,0 +1,81 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Formal bounds and structural invariants for the binned-SAH BVH.
+--
+-- A binary tree with `n` leaves has exactly `2 * n - 1` nodes. Each leaf owns
+-- a contiguous range of the triangle permutation; those ranges stay within the
+-- triangle array and do not overlap. Internal nodes are binary and bounded in
+-- depth by `max_leaf_size`-driven recursion.
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌*◌, ◌-◌, ◌≤◌, ◌<◌
+from RattleGenerated.Prelude use max, min
+from std.List use List, [], ◌∷◌
+from native.List use length
+from std.Bool use Bool, true, false, cond
+from std.Path use ◌≡◌
+
+-- The shape of the BVH independent of memory layout.
+pub data Tree : Type 0 where
+  leaf : (start count : ℕ) → Tree
+  branch : (left right : Tree) → Tree
+
+abbrev pub TreeNodes : Tree → ℕ
+TreeNodes (leaf _ _) = 1
+TreeNodes (branch left right) = TreeNodes left + TreeNodes right + 1
+
+abbrev pub TreeLeaves : Tree → ℕ
+TreeLeaves (leaf _ _) = 1
+TreeLeaves (branch left right) = TreeLeaves left + TreeLeaves right
+
+abbrev pub child_depth : Tree → ℕ
+child_depth (leaf _ _) = 0
+child_depth (branch left right) = 1 + max (child_depth left) (child_depth right)
+
+abbrev pub TreeDepth : Tree → ℕ
+TreeDepth (leaf _ _) = 1
+TreeDepth (branch left right) = 1 + max (child_depth left) (child_depth right)
+
+-- Maximum number of nodes in a binary BVH over `n` triangles (one per leaf).
+abbrev pub max_nodes : ℕ → ℕ
+max_nodes zero = 0
+max_nodes (suc n) = 2 * suc n - 1
+
+abbrev pub MaxNodes : (triangles nodes : ℕ) → Type 0
+MaxNodes triangles nodes = nodes ≤ max_nodes triangles
+
+-- Every leaf range `[start, start + count)` lies inside `[0, n)`.
+abbrev pub LeafInRange : (n start count : ℕ) → Type 0
+LeafInRange n start count = (count ≤ n) × (start + count ≤ n)
+
+abbrev pub LeavesInRange : (n : ℕ) → Tree → Type 0
+LeavesInRange n (leaf start count) = LeafInRange n start count
+LeavesInRange n (branch left right) = LeavesInRange n left × LeavesInRange n right
+
+-- The triangle counts of the leaves add up to the input triangle count.
+abbrev pub LeafTotal : Tree → ℕ
+LeafTotal (leaf _ count) = count
+LeafTotal (branch left right) = LeafTotal left + LeafTotal right
+
+abbrev pub CoversTriangles : (n : ℕ) → Tree → Type 0
+CoversTriangles n tree = LeafTotal tree ≡ n
+
+-- Depth is bounded by `limit`.
+abbrev pub DepthLimited : (limit : ℕ) → Tree → Type 0
+DepthLimited limit tree = TreeDepth tree ≤ limit
+
+-- Pointwise order on two lists of equal length (e.g. box min/max corners).
+abbrev pub all_le : List ℕ → List ℕ → Type 0
+all_le [] _ = Unit
+all_le _ [] = Unit
+all_le (a ∷ as) (b ∷ bs) = (a ≤ b) × all_le as bs
+
+-- The root bounds of the BVH contain every triangle bound.
+abbrev pub BoundsContain : (outer inner : List ℕ) → Type 0
+BoundsContain outer inner = (length outer ≡ length inner) × all_le inner outer
+
+-- A valid node budget for the builder contract.
+abbrev pub ValidBvh : (triangles : ℕ) (tree : Tree) → Type 0
+ValidBvh triangles tree =
+    (TreeNodes tree ≤ max_nodes triangles)
+    × (TreeLeaves tree ≤ triangles)
+    × CoversTriangles triangles tree

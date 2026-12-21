@@ -1,0 +1,24 @@
+// AnimeRattle AI-Native Module: dir14_mood_desert_noon (director)
+// Verified compiling with real bin/rattle
+
+fn mood_desert_noon(scene: &mut Scene) {
+    // Blazing overhead sun — slightly off vertical for shadow definition
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.15, 0.95, 0.25).normalize(),
+        color: Color::new(1.0, 0.96, 0.88),
+        intensity: 2.8,
+    };
+
+    // Warm bounce from sun-baked sandstone canyon walls
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.4, 0.3, -0.6).normalize(),
+        color: Color::new(0.95, 0.72, 0.45),
+        intensity: 0.7,
+    };
+
+    // Harsh desert sky — deep blue overhead
+    scene.ambient_sky = Color::new(0.55, 0.65, 0.85);
+
+    // Warm sand reflection from below
+    scene.ambient_ground = Color::new(0.75, 0.58, 0.38);
+}

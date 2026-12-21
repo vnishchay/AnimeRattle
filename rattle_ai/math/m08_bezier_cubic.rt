@@ -1,0 +1,110 @@
+// AnimeRattle AI-Native Module: m08_bezier_cubic (math)
+// Verified compiling with real bin/rattle
+
+fn bezier3_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let uu = u * u;
+    let tt = t * t;
+    let b0 = uu * u;
+    let b1 = 3.0 * uu * t;
+    let b2 = 3.0 * u * tt;
+    let b3 = tt * t;
+    p0.scale(b0).add(p1.scale(b1)).add(p2.scale(b2)).add(p3.scale(b3))
+}
+
+fn bezier3_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let uu = u * u;
+    let tt = t * t;
+    let d0 = 3.0 * uu;
+    let d1 = 6.0 * u * t;
+    let d2 = 3.0 * tt;
+    p1.sub(p0).scale(d0).add(p2.sub(p1).scale(d1)).add(p3.sub(p2).scale(d2))
+}
+
+fn bezier3_second_derivative(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let d0 = 6.0 * (1.0 - t);
+    let d1 = 6.0 * t;
+    p2.add(p0.scale(-2.0)).add(p1.scale(2.0)).scale(d0)
+        .add(p3.add(p1.scale(-2.0)).scale(d1))
+}
+
+fn bezier3_curvature(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> f64 {
+    let v = bezier3_tangent(p0, p1, p2, p3, t);
+    let a = bezier3_second_derivative(p0, p1, p2, p3, t);
+    let cross = v.cross(a);
+    let vlen = v.dot(v);
+    if vlen < 1.0e-12 {
+        return 0.0;
+    }
+    let cross_len = cross.dot(cross);
+    cross_len / (vlen * vlen * vlen)
+}
+
+fn bezier3_arc_length_approx(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, steps: i32) -> f64 {
+    let mut total = 0.0;
+    let mut i = 0;
+    while i < steps {
+        let t0 = i as f64 / steps as f64;
+        let t1 = (i + 1) as f64 / steps as f64;
+        let a = bezier3_vec3(p0, p1, p2, p3, t0);
+        let b = bezier3_vec3(p0, p1, p2, p3, t1);
+        let d = b.sub(a);
+        total = total + d.dot(d);
+        i = i + 1;
+    }
+    total
+}
+
+fn bezier3_split(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> (Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3) {
+    let a = bezier3_vec3(p0, p1, p2, p3, t);
+    let q0 = p0.add(p1.sub(p0).scale(t));
+    let q1 = p1.add(p2.sub(p1).scale(t));
+    let q2 = p2.add(p3.sub(p2).scale(t));
+    let r0 = q0.add(q1.sub(q0).scale(t));
+    let r1 = q1.add(q2.sub(q1).scale(t));
+    let s = r0.add(r1.sub(r0).scale(t));
+    (p0, q0, r0, s, a, r1, q2, p3)
+}
+
+fn bezier3_sample_uniform(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<Vec3> {
+    let mut pts = Vec::new();
+    let mut i = 0;
+    while i <= count {
+        let t = i as f64 / count as f64;
+        pts.push(bezier3_vec3(p0, p1, p2, p3, t));
+        i = i + 1;
+    }
+    pts
+}
+
+fn bezier3_normals(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<(Vec3, Vec3)> {
+    let mut frames = Vec::new();
+    let mut i = 0;
+    while i <= count {
+        let t = i as f64 / count as f64;
+        let pos = bezier3_vec3(p0, p1, p2, p3, t);
+        let tan = bezier3_tangent(p0, p1, p2, p3, t);
+        let tan_len = tan.dot(tan);
+        let tan = if tan_len > 1.0e-12 {
+            let inv = 1.0 / tan_len;
+            tan.scale(inv)
+        } else {
+            tan
+        };
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let mut normal = tan.cross(up);
+        let n_len = normal.dot(normal);
+        if n_len < 1.0e-8 {
+            normal = tan.cross(Vec3::new(1.0, 0.0, 0.0));
+        }
+        let n_len = normal.dot(normal);
+        if n_len > 1.0e-12 {
+            let inv = 1.0 / n_len;
+            normal = normal.scale(inv);
+        }
+        frames.push((pos, normal));
+        i = i + 1;
+    }
+    frames
+}

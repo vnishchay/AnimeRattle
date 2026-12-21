@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: bio01_alpine_peaks (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_alpine_peaks(scene: &mut Scene, z_far: f64) {
+    let snow_mat = pbr(Color::new(0.92, 0.94, 0.97), 0.3, 0.0, 0);
+    let rock_mat = pbr(Color::new(0.38, 0.36, 0.34), 0.85, 0.0, 0);
+    let dark_rock = pbr(Color::new(0.25, 0.24, 0.23), 0.9, 0.0, 0);
+
+    let n_peaks = 18;
+    let mut i = 0;
+    while i < n_peaks {
+        let fi = i as f64;
+        let t = fi / (n_peaks as f64 - 1.0);
+
+        let r1 = rand_unit(i, 0, 0);
+        let r2 = rand_unit(i, 1, 0);
+        let r3 = rand_unit(i, 2, 0);
+        let r4 = rand_unit(i, 3, 0);
+
+        let x = -60.0 + t * 120.0 + (r1 - 0.5) * 8.0;
+        let z = z_far + (r2 - 0.5) * 15.0;
+
+        let height = 8.0 + r3 * 22.0 + fmax(0.0, 15.0 - (x - 5.0) * (x - 5.0) * 0.005);
+        let w = 6.0 + r4 * 10.0;
+        let d = 5.0 + r1 * 8.0;
+
+        let snow_line = height * (0.45 + r2 * 0.2);
+
+        let xf_base = xf_at(Vec3::new(x, 0.0, z), 0.0, r1 * 0.3, 0.0);
+        add_ellipsoid(scene, xf_base, w * 0.5, height * 0.5, d * 0.5, dark_rock);
+
+        let xf_mid = xf_at(Vec3::new(x, height * 0.15, z), 0.0, r2 * 0.5, 0.0);
+        add_ellipsoid(scene, xf_mid, w * 0.4, height * 0.45, d * 0.4, rock_mat);
+
+        let xf_upper = xf_at(Vec3::new(x, height * 0.35, z), 0.0, r3 * 0.4, 0.0);
+        add_ellipsoid(scene, xf_upper, w * 0.28, height * 0.38, d * 0.28, rock_mat);
+
+        let xf_snow = xf_at(Vec3::new(x, height * 0.55, z), 0.0, r4 * 0.3, 0.0);
+        add_ellipsoid(scene, xf_snow, w * 0.18, height * 0.28, d * 0.18, snow_mat);
+
+        let xf_cap = xf_at(Vec3::new(x, height * 0.72, z), 0.0, r1 * 0.2, 0.0);
+        add_ellipsoid(scene, xf_cap, w * 0.1, height * 0.18, d * 0.1, snow_mat);
+
+        if r3 > 0.5 {
+            let xf_ridge = xf_at(Vec3::new(x + w * 0.2, height * 0.25, z + d * 0.1), 0.0, r2 * 0.6, 0.15);
+            add_ellipsoid(scene, xf_ridge, w * 0.15, height * 0.3, d * 0.12, rock_mat);
+        }
+
+        i += 1;
+    }
+
+    let n_foothills = 10;
+    let mut j = 0;
+    while j < n_foothills {
+        let fj = j as f64;
+        let t = fj / (n_foothills as f64 - 1.0);
+        let r1 = rand_unit(j, 10, 0);
+        let r2 = rand_unit(j, 11, 0);
+
+        let x = -55.0 + t * 110.0 + (r1 - 0.5) * 10.0;
+        let z = z_far - 5.0 + (r2 - 0.5) * 8.0;
+        let h = 3.0 + r1 * 6.0;
+        let w = 8.0 + r2 * 6.0;
+
+        let xf = xf_at(Vec3::new(x, 0.0, z), 0.0, r2 * 0.4, 0.0);
+        add_ellipsoid(scene, xf, w * 0.5, h * 0.5, 5.0, dark_rock);
+
+        j += 1;
+    }
+}

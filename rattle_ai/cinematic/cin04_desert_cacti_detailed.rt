@@ -1,0 +1,101 @@
+// AnimeRattle AI-Native Module: cin04_desert_cacti_detailed (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_saguaro(scene: &mut Scene, pos: Vec3, scale: f64) {
+    let trunk_mat = pbr(Color::new(0.22, 0.42, 0.18), 0.75, 0.0, 3);
+    let rib_mat = pbr(Color::new(0.18, 0.38, 0.14), 0.80, 0.0, 3);
+    let blossom_mat = PBRMaterial::new(Color::new(0.95, 0.90, 0.70))
+        .with_roughness(0.40)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.92, 0.55), 0.35)
+        .with_pattern(0);
+    let flower_mat = PBRMaterial::new(Color::new(0.92, 0.35, 0.45))
+        .with_roughness(0.35)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.95, 0.40, 0.50), 0.25)
+        .with_pattern(0);
+
+    let trunk_h = 3.8 * scale;
+    let trunk_r = 0.28 * scale;
+    let trunk_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, trunk_xf, trunk_r, trunk_h * 0.5, trunk_r, trunk_mat);
+
+    let rib_count = 10;
+    let mut ri = 0;
+    while ri < rib_count {
+        let angle = (ri as f64 / rib_count as f64) * 2.0 * PI;
+        let rx = angle.cos() * trunk_r * 0.92;
+        let rz = angle.sin() * trunk_r * 0.92;
+        let rib_xf = xf_at(pos.add(Vec3::new(rx, 0.0, rz)), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, rib_xf, trunk_r * 0.18, trunk_h * 0.48, trunk_r * 0.18, rib_mat);
+        ri += 1;
+    }
+
+    let arm_configs: [(f64, f64, f64, f64, f64, f64); 4] = [
+        (1.0, 0.35, 0.0, 1.6, 0.55, 0.18),
+        (-1.0, 0.55, 0.3, 1.3, 0.50, 0.16),
+        (1.0, 0.70, -0.2, 1.0, 0.45, 0.14),
+        (-1.0, 0.25, -0.15, 1.9, 0.60, 0.19),
+    ];
+    let mut ai = 0;
+    while ai < 4 {
+        let cfg = arm_configs[ai];
+        let side = cfg.0;
+        let h_frac = cfg.1;
+        let z_off = cfg.2;
+        let arm_len = cfg.3 * scale;
+        let arm_r = cfg.5 * scale;
+
+        let attach_offset = Vec3::new(side * trunk_r * 0.85, trunk_h * h_frac, z_off * scale);
+        let attach = pos.add(attach_offset);
+        let attach_x = attach.x;
+        let attach_y = attach.y;
+        let attach_z = attach.z;
+
+        let elbow_xf = xf_at(Vec3::new(attach_x + side * 0.35 * scale, attach_y, attach_z), 0.0, 0.0, side * 1.2);
+        add_ellipsoid(scene, elbow_xf, arm_r * 1.1, arm_r * 0.9, arm_r * 0.9, trunk_mat);
+
+        let arm_xf = xf_at(Vec3::new(attach_x + side * 0.55 * scale, attach_y + arm_len * 0.45, attach_z), 0.0, 0.0, side * 0.15);
+        add_ellipsoid(scene, arm_xf, arm_r, arm_len * 0.5, arm_r, trunk_mat);
+
+        let arm_ribs = 6;
+        let mut ari = 0;
+        while ari < arm_ribs {
+            let a_angle = (ari as f64 / arm_ribs as f64) * 2.0 * PI;
+            let arx = arm_r * 0.88 * a_angle.cos();
+            let arz = arm_r * 0.88 * a_angle.sin();
+            let rib_xf = xf_at(
+                Vec3::new(attach_x + side * 0.55 * scale + arx, attach_y + arm_len * 0.45, attach_z + arz),
+                0.0, 0.0, 0.0
+            );
+            add_ellipsoid(scene, rib_xf, arm_r * 0.16, arm_len * 0.48, arm_r * 0.16, rib_mat);
+            ari += 1;
+        }
+
+        let tip_xf = xf_at(Vec3::new(attach_x + side * 0.55 * scale, attach_y + arm_len * 0.92, attach_z), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, tip_xf, arm_r * 0.85, arm_r * 0.5, arm_r * 0.85, trunk_mat);
+
+        if ai < 3 {
+            let blossom_xf = xf_at(Vec3::new(attach_x + side * 0.55 * scale, attach_y + arm_len * 0.95, attach_z), 0.0, 0.0, 0.0);
+            add_sphere(scene, blossom_xf, 0.06 * scale, Vec3::new(1.0, 0.6, 1.0), blossom_mat);
+        }
+        ai += 1;
+    }
+
+    let crown_xf = xf_at(pos.add(Vec3::new(0.0, trunk_h * 0.95, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, trunk_r * 0.85, trunk_r * 0.55, trunk_r * 0.85, trunk_mat);
+
+    let blossom_count = 5;
+    let mut bi = 0;
+    while bi < blossom_count {
+        let ba = (bi as f64 / blossom_count as f64) * 2.0 * PI + 0.4;
+        let b_off = Vec3::new(ba.cos() * trunk_r * 0.7, trunk_h * (0.88 + 0.08 * ba.sin()), ba.sin() * trunk_r * 0.7);
+        let bxf = xf_at(pos.add(b_off), 0.0, 0.0, 0.0);
+        if bi % 2 == 0 {
+            add_sphere(scene, bxf, 0.055 * scale, Vec3::new(1.0, 0.55, 1.0), blossom_mat);
+        } else {
+            add_sphere(scene, bxf, 0.045 * scale, Vec3::new(1.0, 0.5, 1.0), flower_mat);
+        }
+        bi += 1;
+    }
+}

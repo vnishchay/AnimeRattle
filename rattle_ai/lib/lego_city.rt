@@ -1,0 +1,578 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_bridge_arch(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let span = 8.0 * s;
+    let deck_w = 2.5 * s;
+    let deck_h = 0.18 * s;
+    let deck_y = 1.2 * s;
+    let arch_h = 3.0 * s;
+
+    let steel = PBRMaterial::new(Color::new(0.38, 0.38, 0.42))
+        .with_roughness(0.45).with_metalness(0.85).with_bump(0.6);
+    let dark_steel = PBRMaterial::new(Color::new(0.25, 0.25, 0.28))
+        .with_roughness(0.5).with_metalness(0.9).with_bump(0.7);
+    let stone = PBRMaterial::new(Color::new(0.55, 0.50, 0.44))
+        .with_roughness(0.85).with_metalness(0.0).with_bump(0.9);
+    let rivet_mat = PBRMaterial::new(Color::new(0.30, 0.30, 0.34))
+        .with_roughness(0.35).with_metalness(0.95).with_bump(0.5);
+
+    // Stone abutments
+    let abut_w = 1.2 * s;
+    let abut_h = deck_y + 0.3 * s;
+    let abut_d = deck_w + 0.6 * s;
+    let lx_abut = xf_child(root, Vec3::new(-span * 0.5, abut_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    let rx_abut = xf_child(root, Vec3::new(span * 0.5, abut_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lx_abut, abut_w, abut_h, abut_d, 0.06 * s, stone);
+    add_round_box(scene, rx_abut, abut_w, abut_h, abut_d, 0.06 * s, stone);
+
+    // Deck
+    let deck_xf = xf_child(root, Vec3::new(0.0, deck_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, deck_xf, span, deck_h, deck_w, 0.03 * s, dark_steel);
+
+    // Twin arched top chords (segments along span)
+    let n_seg = 12;
+    let chord_r = 0.08 * s;
+    let z_off = deck_w * 0.45;
+    let mut i = 0;
+    while i < n_seg {
+        let t0 = (i as f64) / (n_seg as f64) - 0.5;
+        let t1 = ((i + 1) as f64) / (n_seg as f64) - 0.5;
+        let x0 = t0 * span;
+        let x1 = t1 * span;
+        let a0 = (t0 * 2.0) * PI;
+        let a1 = (t1 * 2.0) * PI;
+        let y0 = deck_y + arch_h * f64::from(a0.sin()) * 0.5 + arch_h * 0.5;
+        let y1 = deck_y + arch_h * f64::from(a1.sin()) * 0.5 + arch_h * 0.5;
+        let mx = (x0 + x1) * 0.5;
+        let my = (y0 + y1) * 0.5;
+        let seg_len = ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt();
+        let angle = ((y1 - y0) / (x1 - x0 + 0.0001)).atan();
+        for z_sign in [-1.0, 1.0] {
+            let cx = xf_child(root, Vec3::new(mx, my, z_sign * z_off), 0.0, 0.0, angle);
+            add_capsule(scene, cx, chord_r, seg_len, steel);
+        }
+        i += 1;
+    }
+
+    // Vertical struts
+    let n_struts = 7;
+    let mut j = 0;
+    while j < n_struts {
+        let t = (j as f64) / ((n_struts - 1) as f64) - 0.5;
+        let sx = t * span * 0.9;
+        let a = (t * 2.0) * PI;
+        let sy_top = deck_y + arch_h * f64::from(a.sin()) * 0.5 + arch_h * 0.5;
+        let strut_h = sy_top - deck_y;
+        let mid_y = deck_y + strut_h * 0.5;
+        for z_sign in [-1.0, 1.0] {
+            let st_xf = xf_child(root, Vec3::new(sx, mid_y, z_sign * z_off), 0.0, 0.0, 0.0);
+            add_capsule(scene, st_xf, 0.05 * s, strut_h, dark_steel);
+            let riv_b = xf_child(root, Vec3::new(sx, deck_y + 0.05 * s, z_sign * z_off), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, riv_b, 0.07 * s, 0.07 * s, 0.07 * s, rivet_mat);
+            let riv_t = xf_child(root, Vec3::new(sx, sy_top - 0.05 * s, z_sign * z_off), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, riv_t, 0.07 * s, 0.07 * s, 0.07 * s, rivet_mat);
+        }
+        j += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, deck_y + 1.0 * s, 0.0)),
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 2.0 * scale,
+    });
+}
+
+pub fn lego_city_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let stone = pbr(Color::new(0.82, 0.78, 0.70), 0.55, 0.0, 8u32);
+    let iron = pbr(Color::new(0.55, 0.52, 0.48), 0.35, 0.7, 9u32);
+    let glass_mat = PBRMaterial::glass(Color::new(0.35, 0.55, 0.75), 1.52);
+    let beacon_mat = PBRMaterial::new(Color::new(1.0, 0.15, 0.05)).with_emissive(Color::new(1.0, 0.2, 0.05), 8.0);
+
+    // Base tier
+    let base_h = 3.0 * s;
+    let base_w = 2.4 * s;
+    let base_xf = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, base_w, base_h, base_w, 0.06 * s, stone);
+
+    // Second tier
+    let t2_h = 2.5 * s;
+    let t2_w = 1.9 * s;
+    let t2_y = base_h + t2_h * 0.5;
+    let t2_xf = xf_child(root, Vec3::new(0.0, t2_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, t2_xf, t2_w, t2_h, t2_w, 0.05 * s, stone);
+
+    // Third tier
+    let t3_h = 2.0 * s;
+    let t3_w = 1.4 * s;
+    let t3_y = base_h + t2_h + t3_h * 0.5;
+    let t3_xf = xf_child(root, Vec3::new(0.0, t3_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, t3_xf, t3_w, t3_h, t3_w, 0.04 * s, stone);
+
+    // Upper crown
+    let crown_h = 1.2 * s;
+    let crown_w = 0.9 * s;
+    let crown_y = base_h + t2_h + t3_h + crown_h * 0.5;
+    let crown_xf = xf_child(root, Vec3::new(0.0, crown_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, crown_xf, crown_w, crown_h, crown_w, 0.03 * s, iron);
+
+    // Recessed glass strips on each tier (4 sides per tier)
+    let tiers = [(base_h, base_w, 0.0), (t2_h, t2_w, base_h), (t3_h, t3_w, base_h + t2_h)];
+    let mut ti = 0usize;
+    while ti < 3 {
+        let (th, tw, ty_off) = tiers[ti];
+        let strip_h = th * 0.6;
+        let strip_d = 0.04 * s;
+        let inset = tw * 0.5 - strip_d * 0.5;
+        let cy = ty_off + th * 0.5;
+        let dirs = [Vec3::new(0.0, 0.0, inset), Vec3::new(0.0, 0.0, -inset),
+                    Vec3::new(inset, 0.0, 0.0), Vec3::new(-inset, 0.0, 0.0)];
+        let mut di = 0usize;
+        while di < 4 {
+            let d = dirs[di];
+            let g_xf = xf_child(root, Vec3::new(d.x, cy, d.z), 0.0, 0.0, 0.0);
+            let gw = if di < 2 { tw * 0.7 } else { strip_d };
+            let gd = if di < 2 { strip_d } else { tw * 0.7 };
+            add_box(scene, g_xf, gw, strip_h, gd, glass_mat);
+            di += 1;
+        }
+        ti += 1;
+    }
+
+    // Spire
+    let spire_base_y = crown_y + crown_h * 0.5;
+    let spire_h = 2.5 * s;
+    let spire_xf = xf_child(root, Vec3::new(0.0, spire_base_y + spire_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, spire_xf, 0.12 * s, spire_h, iron);
+
+    // Rooftop beacon
+    let beacon_y = spire_base_y + spire_h + 0.1 * s;
+    let beacon_xf = xf_child(root, Vec3::new(0.0, beacon_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, beacon_xf, 0.1 * s, 0.1 * s, 0.1 * s, beacon_mat);
+
+    // Beacon point light
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + beacon_y, pos.z),
+        color: Color::new(1.0, 0.2, 0.05),
+        intensity: 12.0 * scale,
+    });
+}
+
+pub fn lego_fire_hydrant(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let crimson = PBRMaterial::new(Color::new(0.72, 0.08, 0.06)).with_roughness(0.45).with_metalness(0.15).with_bump(0.3);
+    let dark_iron = PBRMaterial::new(Color::new(0.25, 0.06, 0.04)).with_roughness(0.55).with_metalness(0.2);
+    let brass = PBRMaterial::new(Color::new(0.78, 0.65, 0.22)).with_roughness(0.35).with_metalness(0.7);
+
+    // Flanged base
+    let base_h = 0.06 * scale;
+    let base_r = 0.22 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0), base_r, base_h, dark_iron);
+
+    // Base bolt ring
+    let bolt_r = 0.19 * scale;
+    let bolt_h = 0.03 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, base_h + bolt_h * 0.5, 0.0), 0.0, 0.0, 0.0), bolt_r, bolt_h, crimson);
+
+    // Main barrel
+    let barrel_bot = base_h + bolt_h;
+    let barrel_h = 0.55 * scale;
+    let barrel_r = 0.14 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, barrel_bot + barrel_h * 0.5, 0.0), 0.0, 0.0, 0.0), barrel_r, barrel_h, crimson);
+
+    // Ribbed rings on barrel
+    let mut i = 0;
+    while i < 3 {
+        let t = (i as f64 + 1.0) / 4.0;
+        let rib_y = barrel_bot + barrel_h * t;
+        let rib_r = barrel_r * 1.12;
+        let rib_h = 0.025 * scale;
+        add_cylinder(scene, xf_child(root, Vec3::new(0.0, rib_y, 0.0), 0.0, 0.0, 0.0), rib_r, rib_h, dark_iron);
+        i += 1;
+    }
+
+    // Collar below bonnet
+    let collar_y = barrel_bot + barrel_h;
+    let collar_r = 0.16 * scale;
+    let collar_h = 0.04 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, collar_y + collar_h * 0.5, 0.0), 0.0, 0.0, 0.0), collar_r, collar_h, dark_iron);
+
+    // Bonnet (domed cap)
+    let bonnet_y = collar_y + collar_h;
+    let bonnet_r = 0.13 * scale;
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, bonnet_y + bonnet_r * 0.5, 0.0), 0.0, 0.0, 0.0), bonnet_r, bonnet_r, bonnet_r * 0.7, crimson);
+
+    // Operating nut on top
+    let nut_y = bonnet_y + bonnet_r * 0.85;
+    let nut_r = 0.05 * scale;
+    let nut_h = 0.04 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, nut_y + nut_h * 0.5, 0.0), 0.0, 0.0, 0.0), nut_r, nut_h, brass);
+
+    // Side nozzles (two opposing)
+    let nozzle_y = barrel_bot + barrel_h * 0.55;
+    let nozzle_r = 0.06 * scale;
+    let nozzle_len = 0.1 * scale;
+    let angles = [0.0, PI];
+    let mut j = 0;
+    while j < 2 {
+        let a = angles[j];
+        let nx = a.cos() * (barrel_r + nozzle_len * 0.5);
+        let nz = a.sin() * (barrel_r + nozzle_len * 0.5);
+        add_cylinder(scene, xf_child(root, Vec3::new(nx, nozzle_y, nz), 0.0, a, PI * 0.5), nozzle_r, nozzle_len, brass);
+        let cap_x = a.cos() * (barrel_r + nozzle_len);
+        let cap_z = a.sin() * (barrel_r + nozzle_len);
+        add_cylinder(scene, xf_child(root, Vec3::new(cap_x, nozzle_y, cap_z), 0.0, a, PI * 0.5), nozzle_r * 1.2, 0.02 * scale, dark_iron);
+        j += 1;
+    }
+
+    // Front nozzle (pumper outlet)
+    let front_noz_y = barrel_bot + barrel_h * 0.35;
+    let front_r = 0.07 * scale;
+    let front_len = 0.12 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, front_noz_y, barrel_r + front_len * 0.5), PI * 0.5, 0.0, 0.0), front_r, front_len, brass);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, front_noz_y, barrel_r + front_len), PI * 0.5, 0.0, 0.0), front_r * 1.25, 0.025 * scale, dark_iron);
+
+    // Chain detail
+    let chain_y = bonnet_y - 0.02 * scale;
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.1 * scale, chain_y, 0.0), 0.0, 0.0, 0.0), 0.02 * scale, 0.03 * scale, 0.02 * scale, brass);
+}
+
+pub fn lego_newsstand(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let wood = PBRMaterial::new(Color::new(0.12, 0.38, 0.14)).with_roughness(0.75).with_metalness(0.0).with_bump(0.4);
+    let dark_wood = PBRMaterial::new(Color::new(0.08, 0.22, 0.08)).with_roughness(0.8).with_metalness(0.0);
+    let counter_mat = PBRMaterial::new(Color::new(0.55, 0.35, 0.18)).with_roughness(0.6).with_metalness(0.0);
+    let awning_red = PBRMaterial::new(Color::new(0.75, 0.12, 0.1)).with_roughness(0.55).with_metalness(0.0);
+    let awning_white = PBRMaterial::new(Color::new(0.92, 0.90, 0.85)).with_roughness(0.55).with_metalness(0.0);
+    let glass_mat = PBRMaterial::glass(Color::new(0.85, 0.9, 0.95), 1.45);
+
+    // Main kiosk body
+    let body_h = 2.2 * s;
+    let body_w = 1.4 * s;
+    let body_d = 1.0 * s;
+    let body_xf = xf_child(root, Vec3::new(0.0, body_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, body_xf, body_w, body_h, body_d, 0.04 * s, wood);
+
+    // Back panel (thicker)
+    let back_xf = xf_child(root, Vec3::new(0.0, body_h * 0.5, -body_d * 0.42), 0.0, 0.0, 0.0);
+    add_box(scene, back_xf, body_w * 0.95, body_h * 0.92, 0.08 * s, dark_wood);
+
+    // Counter shelf
+    let counter_y = 1.1 * s;
+    let counter_xf = xf_child(root, Vec3::new(0.0, counter_y, body_d * 0.45), 0.0, 0.0, 0.0);
+    add_box(scene, counter_xf, body_w * 1.05, 0.06 * s, 0.35 * s, counter_mat);
+
+    // Upper display window frame
+    let win_y = 1.7 * s;
+    let win_xf = xf_child(root, Vec3::new(0.0, win_y, body_d * 0.48), 0.0, 0.0, 0.0);
+    add_box(scene, win_xf, body_w * 0.85, 0.7 * s, 0.03 * s, glass_mat);
+
+    // Window frame bars
+    let frame_v = xf_child(root, Vec3::new(0.0, win_y, body_d * 0.50), 0.0, 0.0, 0.0);
+    add_box(scene, frame_v, 0.04 * s, 0.72 * s, 0.04 * s, dark_wood);
+
+    // Striped awning (alternating red/white slats)
+    let awning_base_y = 2.15 * s;
+    let stripe_count = 6;
+    let mut i = 0;
+    while i < stripe_count {
+        let t = i as f64 / (stripe_count as f64 - 1.0);
+        let sx = (t - 0.5) * body_w * 1.1;
+        let mat = if i % 2 == 0 { awning_red } else { awning_white };
+        let aw_xf = xf_child(root, Vec3::new(sx, awning_base_y, body_d * 0.55), 0.35, 0.0, 0.0);
+        add_box(scene, aw_xf, body_w * 0.19, 0.04 * s, 0.55 * s, mat);
+        i += 1;
+    }
+
+    // Awning support poles
+    let pole_l = xf_child(root, Vec3::new(-body_w * 0.5, awning_base_y - 0.15 * s, body_d * 0.6), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_l, 0.025 * s, 0.35 * s, dark_wood);
+    let pole_r = xf_child(root, Vec3::new(body_w * 0.5, awning_base_y - 0.15 * s, body_d * 0.6), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_r, 0.025 * s, 0.35 * s, dark_wood);
+
+    // Magazine stacks on counter (colorful small boxes)
+    let mag_colors = [
+        Color::new(0.9, 0.2, 0.15), Color::new(0.15, 0.4, 0.8),
+        Color::new(0.95, 0.8, 0.1), Color::new(0.2, 0.7, 0.3),
+        Color::new(0.8, 0.3, 0.6),
+    ];
+    let mut m = 0;
+    while m < 5 {
+        let mx = (m as f64 - 2.0) * 0.22 * s;
+        let mc = mag_colors[m];
+        let mag_mat = PBRMaterial::new(mc).with_roughness(0.4).with_metalness(0.0);
+        let stack_h = (0.08 + 0.03 * (m as f64 % 3.0)) * s;
+        let mag_xf = xf_child(root, Vec3::new(mx, counter_y + 0.03 * s + stack_h * 0.5, body_d * 0.42), 0.0, 0.0, 0.0);
+        add_box(scene, mag_xf, 0.16 * s, stack_h, 0.22 * s, mag_mat);
+        m += 1;
+    }
+
+    // Warm interior lamp
+    let lamp_pos = Vec3::new(0.0, 1.9 * s, 0.0);
+    let lamp_world = xf_child(root, lamp_pos, 0.0, 0.0, 0.0);
+    let bulb_mat = PBRMaterial::new(Color::new(1.0, 0.9, 0.6)).with_emissive(Color::new(1.0, 0.85, 0.5), 2.5);
+    add_ellipsoid(scene, lamp_world, 0.08 * s, 0.1 * s, 0.08 * s, bulb_mat);
+
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.9 * s, 0.0)),
+        color: Color::new(1.0, 0.88, 0.55),
+        intensity: 3.5 * s,
+    });
+}
+
+pub fn lego_park_bench(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let oak = |r: f64, g: f64, b: f64| -> PBRMaterial {
+        pbr(Color::new(r, g, b), 0.55, 0.0, 7)
+    };
+    let iron = PBRMaterial::new(Color::new(0.06, 0.06, 0.07))
+        .with_roughness(0.35).with_metalness(0.85).with_pattern(9);
+
+    // Seat slats (5 horizontal planks)
+    let mut i = 0.0f64;
+    while i < 5.0 {
+        let z_off = (i - 2.0) * 0.09 * s;
+        let xf = xf_child(root, Vec3::new(0.0, 0.44 * s, z_off), 0.0, 0.0, 0.0);
+        add_round_box(scene, xf, 1.4 * s, 0.025 * s, 0.038 * s, 0.006 * s, oak(0.62, 0.42, 0.18));
+        i += 1.0;
+    }
+
+    // Back slats (4 horizontal planks, angled back)
+    let mut j = 0.0f64;
+    while j < 4.0 {
+        let y_off = 0.56 * s + j * 0.09 * s;
+        let z_off = -0.22 * s - j * 0.02 * s;
+        let xf = xf_child(root, Vec3::new(0.0, y_off, z_off), -0.15, 0.0, 0.0);
+        add_round_box(scene, xf, 1.4 * s, 0.025 * s, 0.042 * s, 0.006 * s, oak(0.58, 0.38, 0.16));
+        j += 1.0;
+    }
+
+    // Iron legs (4 vertical posts)
+    let lx = 0.58 * s;
+    let positions = [
+        Vec3::new(-lx, 0.21 * s, 0.12 * s),
+        Vec3::new(lx, 0.21 * s, 0.12 * s),
+        Vec3::new(-lx, 0.21 * s, -0.18 * s),
+        Vec3::new(lx, 0.21 * s, -0.18 * s),
+    ];
+    let mut k = 0.0f64;
+    while k < 4.0 {
+        let idx = k as usize;
+        let xf = xf_child(root, positions[idx], 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf, 0.022 * s, 0.42 * s, iron.clone());
+        k += 1.0;
+    }
+
+    // Iron cross-brace under seat
+    let xf_brace = xf_child(root, Vec3::new(0.0, 0.18 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_brace, 1.16 * s, 0.02 * s, 0.28 * s, iron.clone());
+
+    // Curved armrests (2 sides, each made of segments)
+    let mut side = 0.0f64;
+    while side < 2.0 {
+        let sx = if side < 1.0 { -1.0f64 } else { 1.0f64 };
+        // Vertical arm post
+        let xf_post = xf_child(root, Vec3::new(sx * 0.62 * s, 0.55 * s, 0.05 * s), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf_post, 0.018 * s, 0.22 * s, iron.clone());
+        // Horizontal armrest top
+        let xf_arm = xf_child(root, Vec3::new(sx * 0.62 * s, 0.67 * s, 0.0 * s), 0.0, 0.0, 0.0);
+        add_round_box(scene, xf_arm, 0.04 * s, 0.025 * s, 0.32 * s, 0.008 * s, iron.clone());
+        // Curved scroll at front (small cylinder segment)
+        let xf_scroll = xf_child(root, Vec3::new(sx * 0.62 * s, 0.60 * s, 0.18 * s), 0.3, 0.0, 0.0);
+        add_cylinder(scene, xf_scroll, 0.015 * s, 0.08 * s, iron.clone());
+        side += 1.0;
+    }
+
+    // Decorative iron feet (small pads)
+    let mut m = 0.0f64;
+    while m < 4.0 {
+        let idx = m as usize;
+        let xf = xf_child(root, Vec3::new(positions[idx].x, 0.005 * s, positions[idx].z), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf, 0.035 * s, 0.01 * s, iron.clone());
+        m += 1.0;
+    }
+}
+
+pub fn lego_traffic_light(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let steel = pbr(Color::new(0.55, 0.57, 0.60), 0.35, 0.85, 9);
+    let dark = PBRMaterial::new(Color::new(0.08, 0.08, 0.09)).with_roughness(0.55).with_metalness(0.2);
+    let pole_h = 5.5 * scale;
+    let pole_r = 0.12 * scale;
+    let base_xf = xf_child(root, Vec3::new(0.0, pole_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, pole_r, pole_h, steel);
+    let baseplate_xf = xf_child(root, Vec3::new(0.0, 0.04 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, baseplate_xf, 0.35 * scale, 0.08 * scale, steel);
+    let arm_len = 2.8 * scale;
+    let arm_xf = xf_child(root, Vec3::new(arm_len * 0.5, pole_h - 0.15 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, arm_xf, 0.07 * scale, arm_len, steel);
+    let housing_w = 0.55 * scale;
+    let housing_h = 1.6 * scale;
+    let housing_d = 0.45 * scale;
+    let housing_xf = xf_child(root, Vec3::new(arm_len, pole_h - 0.15 * scale - housing_h * 0.5 - 0.1 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, housing_xf, housing_w, housing_h, housing_d, 0.06 * scale, dark);
+    let lamp_r = 0.16 * scale;
+    let lamp_spacing = 0.5 * scale;
+    let lamp_z_off = housing_d * 0.5 + 0.01 * scale;
+    let cycle = fract(time * 0.18);
+    let red_on = cycle < 0.45;
+    let amber_on = cycle >= 0.45 && cycle < 0.55;
+    let green_on = cycle >= 0.55;
+    let red_mat = if red_on {
+        PBRMaterial::new(Color::new(1.0, 0.1, 0.05)).with_roughness(0.2).with_emissive(Color::new(1.0, 0.15, 0.05), 3.5)
+    } else {
+        PBRMaterial::new(Color::new(0.25, 0.03, 0.02)).with_roughness(0.4)
+    };
+    let amber_mat = if amber_on {
+        PBRMaterial::new(Color::new(1.0, 0.75, 0.05)).with_roughness(0.2).with_emissive(Color::new(1.0, 0.8, 0.05), 3.5)
+    } else {
+        PBRMaterial::new(Color::new(0.25, 0.18, 0.02)).with_roughness(0.4)
+    };
+    let green_mat = if green_on {
+        PBRMaterial::new(Color::new(0.05, 0.9, 0.2)).with_roughness(0.2).with_emissive(Color::new(0.05, 1.0, 0.2), 3.5)
+    } else {
+        PBRMaterial::new(Color::new(0.02, 0.2, 0.05)).with_roughness(0.4)
+    };
+    let top_y = pole_h - 0.15 * scale - 0.1 * scale - lamp_spacing;
+    let red_xf = xf_child(root, Vec3::new(arm_len, top_y, lamp_z_off), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, red_xf, lamp_r, lamp_r, lamp_r * 0.4, red_mat);
+    let mid_y = top_y - lamp_spacing;
+    let amber_xf = xf_child(root, Vec3::new(arm_len, mid_y, lamp_z_off), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, amber_xf, lamp_r, lamp_r, lamp_r * 0.4, amber_mat);
+    let bot_y = mid_y - lamp_spacing;
+    let green_xf = xf_child(root, Vec3::new(arm_len, bot_y, lamp_z_off), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, green_xf, lamp_r, lamp_r, lamp_r * 0.4, green_mat);
+    let active_color = if red_on { Color::new(1.0, 0.15, 0.05) } else if amber_on { Color::new(1.0, 0.8, 0.05) } else { Color::new(0.05, 1.0, 0.2) };
+    let light_pos = pos.add(Vec3::new(yaw.cos() * arm_len, pole_h - 0.15 * scale - 0.1 * scale - lamp_spacing, yaw.sin() * arm_len));
+    scene.add_point_light(PointLight { position: light_pos, color: active_color, intensity: 2.0 });
+}
+
+pub fn lego_water_tank(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.35, 0.22, 0.12)).with_roughness(0.85).with_bump(0.6);
+    let iron = PBRMaterial::new(Color::new(0.25, 0.25, 0.28)).with_roughness(0.4).with_metalness(0.8);
+    let roof_mat = PBRMaterial::new(Color::new(0.30, 0.28, 0.26)).with_roughness(0.5).with_metalness(0.7);
+
+    let leg_h = 3.0 * scale;
+    let leg_r = 0.12 * scale;
+    let spread = 1.2 * scale;
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let angle = i * (PI * 0.5) + PI * 0.25;
+        let lx = angle.cos() * spread;
+        let lz = angle.sin() * spread;
+        let leg_xf = xf_child(root, Vec3::new(lx, leg_h * 0.5, lz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, leg_xf, leg_r, leg_h * 0.5, iron);
+        i += 1.0;
+    }
+
+    let brace_y = leg_h * 0.45;
+    let brace_r = 0.06 * scale;
+    i = 0.0;
+    while i < 4.0 {
+        let a0 = i * (PI * 0.5) + PI * 0.25;
+        let a1 = (i + 1.0) * (PI * 0.5) + PI * 0.25;
+        let p0 = Vec3::new(a0.cos() * spread, brace_y, a0.sin() * spread);
+        let p1 = Vec3::new(a1.cos() * spread, brace_y, a1.sin() * spread);
+        let mid = p0.add(p1).scale(0.5);
+        let dir = p1.sub(p0);
+        let len = ((dir.x * dir.x + dir.z * dir.z).sqrt()) * 0.5;
+        let ang = dir.z.atan2(dir.x);
+        let bx = xf_child(root, mid, 0.0, -ang, 0.0);
+        add_cylinder(scene, bx, brace_r, len, iron);
+        i += 1.0;
+    }
+
+    let tank_r = 1.5 * scale;
+    let tank_h = 2.5 * scale;
+    let tank_base = leg_h;
+    let tank_xf = xf_child(root, Vec3::new(0.0, tank_base + tank_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, tank_xf, tank_r, tank_h * 0.5, wood);
+
+    let hoop_r = 0.05 * scale;
+    let mut h = 0.0f64;
+    while h < 5.0 {
+        let hy = tank_base + tank_h * (0.1 + h * 0.2);
+        let hx = xf_child(root, Vec3::new(0.0, hy, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, hx, tank_r + 0.03 * scale, hoop_r, iron);
+        h += 1.0;
+    }
+
+    let roof_h = 0.8 * scale;
+    let roof_xf = xf_child(root, Vec3::new(0.0, tank_base + tank_h + roof_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, roof_xf, tank_r + 0.1 * scale, roof_h * 0.5, roof_mat);
+
+    let cap_xf = xf_child(root, Vec3::new(0.0, tank_base + tank_h + roof_h + 0.05 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, cap_xf, 0.15 * scale, 0.05 * scale, iron);
+}
+
+pub fn lego_neon_billboard(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // --- Steel support struts ---
+    let strut_mat = pbr(Color::new(0.38, 0.38, 0.42), 0.45, 0.85, 9u32);
+    let sh = 2.8 * s;
+    let sw = 0.12 * s;
+    let sd = 0.12 * s;
+    let strut_y = 0.5 * sh;
+    let lx = xf_child(root, Vec3::new(-0.7 * s, strut_y, 0.0), 0.0, 0.0, 0.0);
+    let rx = xf_child(root, Vec3::new(0.7 * s, strut_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lx, sw, sh, sd, 0.02 * s, strut_mat);
+    add_round_box(scene, rx, sw, sh, sd, 0.02 * s, strut_mat);
+
+    // Cross brace
+    let brace_y = 1.4 * s;
+    let bx = xf_child(root, Vec3::new(0.0, brace_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, bx, 1.5 * s, 0.08 * s, 0.08 * s, strut_mat);
+
+    // --- Billboard backing panel ---
+    let panel_cy = sh + 0.9 * s;
+    let panel_mat = pbr(Color::new(0.08, 0.08, 0.10), 0.60, 0.30, 0u32);
+    let pw = 2.6 * s;
+    let ph = 1.6 * s;
+    let pd = 0.10 * s;
+    let panel_xf = xf_child(root, Vec3::new(0.0, panel_cy, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, panel_xf, pw, ph, pd, 0.03 * s, panel_mat);
+
+    // --- Neon border tubes (emissive) ---
+    let pulse = 0.7 + 0.3 * (time * 2.5).sin();
+    let cyan_col = Color::new(0.0, 0.95, 1.0);
+    let magenta_col = Color::new(1.0, 0.0, 0.85);
+    let tube_r = 0.045 * s;
+    let hw = 0.5 * pw;
+    let hh = 0.5 * ph;
+
+    // Top & bottom tubes — cyan
+    let cyan_mat = PBRMaterial::new(cyan_col).with_emissive(cyan_col.scale(pulse), 3.5 * pulse);
+    let top_xf = xf_child(root, Vec3::new(0.0, panel_cy + hh, 0.06 * s), 0.0, 0.0, 0.0);
+    let bot_xf = xf_child(root, Vec3::new(0.0, panel_cy - hh, 0.06 * s), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_child(top_xf, Vec3::zero(), 0.0, 0.0, PI * 0.5), tube_r, pw * 1.02, cyan_mat);
+    add_cylinder(scene, xf_child(bot_xf, Vec3::zero(), 0.0, 0.0, PI * 0.5), tube_r, pw * 1.02, cyan_mat);
+
+    // Left & right tubes — magenta
+    let mag_mat = PBRMaterial::new(magenta_col).with_emissive(magenta_col.scale(pulse), 3.5 * pulse);
+    let lt_xf = xf_child(root, Vec3::new(-hw, panel_cy, 0.06 * s), 0.0, 0.0, 0.0);
+    let rt_xf = xf_child(root, Vec3::new(hw, panel_cy, 0.06 * s), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lt_xf, tube_r, ph * 1.02, mag_mat);
+    add_cylinder(scene, rt_xf, tube_r, ph * 1.02, mag_mat);
+
+    // --- Accent point light ---
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, panel_cy * s, 0.4 * s)),
+        color: cyan_col.mix(magenta_col, 0.5 + 0.5 * (time * 1.8).sin()),
+        intensity: 12.0 * pulse,
+    });
+}

@@ -1,0 +1,61 @@
+// AnimeRattle AI-Native Module: dir18_prop_tomato_cluster (director)
+// Verified compiling with real bin/rattle
+
+fn add_tomato_cluster(scene: &mut Scene, pos: Vec3) {
+    let tomato_mat = pbr(Color::new(0.85, 0.12, 0.08), 0.25, 0.0, 0)
+        .with_roughness(0.25);
+    let vine_mat = pbr(Color::new(0.2, 0.45, 0.1), 0.6, 0.0, 0);
+
+    // Main vine stem
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 0.35, 0.0)), 0.0, 0.0, 0.0),
+        0.02, 0.25, 0.02, vine_mat);
+
+    // Tomato 1 - center
+    let t1_pos = pos.add(Vec3::new(0.0, 0.0, 0.0));
+    add_sphere(scene, xf_at(t1_pos, 0.0, 0.0, 0.0), 0.18, Vec3::new(1.0, 0.9, 1.0), tomato_mat);
+    // Calyx
+    add_ellipsoid(scene, xf_at(t1_pos.add(Vec3::new(0.0, 0.17, 0.0)), 0.0, 0.0, 0.0),
+        0.06, 0.02, 0.06, vine_mat);
+    // Stem to vine
+    add_ellipsoid(scene, xf_at(t1_pos.add(Vec3::new(0.0, 0.25, 0.0)), 0.0, 0.0, 0.0),
+        0.015, 0.08, 0.015, vine_mat);
+
+    // Tomato 2 - left
+    let t2_pos = pos.add(Vec3::new(-0.22, -0.05, 0.1));
+    add_sphere(scene, xf_at(t2_pos, 0.0, 0.0, 0.0), 0.15, Vec3::new(1.0, 0.88, 1.0), tomato_mat);
+    add_ellipsoid(scene, xf_at(t2_pos.add(Vec3::new(0.0, 0.14, 0.0)), 0.0, 0.0, 0.0),
+        0.05, 0.018, 0.05, vine_mat);
+    add_ellipsoid(scene, xf_at(t2_pos.add(Vec3::new(0.05, 0.22, -0.02)), 0.0, 0.0, 0.3),
+        0.012, 0.07, 0.012, vine_mat);
+
+    // Tomato 3 - right
+    let t3_pos = pos.add(Vec3::new(0.2, -0.03, -0.08));
+    add_sphere(scene, xf_at(t3_pos, 0.0, 0.0, 0.0), 0.16, Vec3::new(1.0, 0.92, 1.0), tomato_mat);
+    add_ellipsoid(scene, xf_at(t3_pos.add(Vec3::new(0.0, 0.15, 0.0)), 0.0, 0.0, 0.0),
+        0.055, 0.018, 0.055, vine_mat);
+    add_ellipsoid(scene, xf_at(t3_pos.add(Vec3::new(-0.04, 0.23, 0.02)), 0.0, 0.0, -0.25),
+        0.012, 0.07, 0.012, vine_mat);
+
+    // Tomato 4 - back
+    let t4_pos = pos.add(Vec3::new(0.05, 0.02, -0.2));
+    add_sphere(scene, xf_at(t4_pos, 0.0, 0.0, 0.0), 0.14, Vec3::new(1.0, 0.87, 1.0), tomato_mat);
+    add_ellipsoid(scene, xf_at(t4_pos.add(Vec3::new(0.0, 0.13, 0.0)), 0.0, 0.0, 0.0),
+        0.045, 0.016, 0.045, vine_mat);
+    add_ellipsoid(scene, xf_at(t4_pos.add(Vec3::new(-0.02, 0.2, 0.05)), 0.15, 0.0, 0.0),
+        0.012, 0.06, 0.012, vine_mat);
+
+    // Tomato 5 - small, front-right
+    let t5_pos = pos.add(Vec3::new(0.12, -0.08, 0.18));
+    add_sphere(scene, xf_at(t5_pos, 0.0, 0.0, 0.0), 0.11, Vec3::new(1.0, 0.85, 1.0), tomato_mat);
+    add_ellipsoid(scene, xf_at(t5_pos.add(Vec3::new(0.0, 0.1, 0.0)), 0.0, 0.0, 0.0),
+        0.035, 0.014, 0.035, vine_mat);
+    add_ellipsoid(scene, xf_at(t5_pos.add(Vec3::new(-0.02, 0.17, -0.04)), 0.0, 0.0, -0.2),
+        0.01, 0.06, 0.01, vine_mat);
+
+    // Small leaf accents on vine
+    let leaf_mat = pbr(Color::new(0.15, 0.5, 0.08), 0.5, 0.0, 0);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.08, 0.4, 0.05)), 0.3, 0.5, 0.2),
+        0.06, 0.005, 0.03, leaf_mat);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(-0.06, 0.45, -0.04)), -0.2, -0.4, -0.3),
+        0.05, 0.005, 0.025, leaf_mat);
+}

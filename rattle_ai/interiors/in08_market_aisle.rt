@@ -1,0 +1,87 @@
+// AnimeRattle AI-Native Module: in08_market_aisle (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_market_aisle(scene: &mut Scene, z_near: f64, z_far: f64) {
+    let aisle_len = z_far - z_near;
+    let aisle_mid = (z_near + z_far) * 0.5;
+    let shelf_w = 1.2;
+    let shelf_d = 0.4;
+    let shelf_h = 1.8;
+    let n_shelves = 6;
+    let n_levels = 4;
+    let level_h = shelf_h / (n_levels as f64);
+    let box_w = 0.12;
+    let box_h = 0.18;
+    let box_d = 0.08;
+
+    let metal_mat = pbr(Color::new(0.7, 0.7, 0.72), 0.35, 0.8, 0);
+    let floor_mat = pbr(Color::new(0.85, 0.82, 0.78), 0.6, 0.0, 1);
+    let panel_mat = pbr(Color::new(0.92, 0.92, 0.90), 0.5, 0.0, 0);
+
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, aisle_mid), 0.0, 0.0, 0.0),
+        8.0, 0.1, aisle_len + 2.0, floor_mat);
+
+    let box_colors = [
+        Color::new(0.9, 0.15, 0.1),
+        Color::new(0.1, 0.55, 0.85),
+        Color::new(0.95, 0.85, 0.1),
+        Color::new(0.15, 0.7, 0.25),
+        Color::new(0.95, 0.5, 0.1),
+        Color::new(0.6, 0.2, 0.7),
+        Color::new(0.85, 0.75, 0.55),
+        Color::new(0.2, 0.75, 0.7),
+    ];
+
+    let mut si = 0;
+    while si < n_shelves {
+        let sx = -3.5 + (si as f64) * 1.4;
+        let base_xf = xf_at(Vec3::new(sx, 0.0, aisle_mid), 0.0, 0.0, 0.0);
+
+        add_box(scene, xf_child(base_xf, Vec3::new(0.0, shelf_h * 0.5, 0.0), 0.0, 0.0, 0.0),
+            shelf_w, shelf_h, shelf_d, panel_mat);
+
+        let mut li = 0;
+        while li < n_levels {
+            let ly = 0.15 + (li as f64) * level_h;
+            add_box(scene, xf_child(base_xf, Vec3::new(0.0, ly, 0.0), 0.0, 0.0, 0.0),
+                shelf_w, 0.02, shelf_d, metal_mat);
+
+            let n_boxes = 8;
+            let mut bi = 0;
+            while bi < n_boxes {
+                let bx = -shelf_w * 0.45 + (bi as f64) * (shelf_w * 0.9 / (n_boxes as f64 - 1.0));
+                let bz = (rand_unit(si * 100 + li, bi, 0) - 0.5) * shelf_d * 0.5;
+                let ci = (si * 7 + li * 3 + bi * 5) % 8;
+                let bh = box_h * (0.8 + rand_unit(si, li * 10 + bi, 1) * 0.4);
+                let bw = box_w * (0.85 + rand_unit(si, li * 10 + bi, 2) * 0.3);
+                let box_mat = pbr(box_colors[ci], 0.55, 0.0, 0);
+                add_box(scene,
+                    xf_child(base_xf, Vec3::new(bx, ly + bh * 0.5 + 0.02, bz), 0.0, 0.0, 0.0),
+                    bw, bh, box_d, box_mat);
+                bi += 1;
+            }
+            li += 1;
+        }
+        si += 1;
+    }
+
+    let ceil_mat = pbr(Color::new(0.95, 0.95, 0.93), 0.7, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, 3.5, aisle_mid), 0.0, 0.0, 0.0),
+        8.0, 0.1, aisle_len + 2.0, ceil_mat);
+
+    let light_mat = PBRMaterial::new(Color::new(1.0, 0.98, 0.92))
+        .with_roughness(0.3).with_emissive(Color::new(1.0, 0.97, 0.9), 3.0);
+    let mut li = 0;
+    while li < 5 {
+        let lz = z_near + (li as f64 + 0.5) * (aisle_len / 5.0);
+        add_box(scene, xf_at(Vec3::new(0.0, 3.35, lz), 0.0, 0.0, 0.0),
+            1.0, 0.05, 0.3, light_mat);
+        li += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.2, aisle_mid),
+        color: Color::new(1.0, 0.97, 0.9),
+        intensity: 2.5,
+    });
+}

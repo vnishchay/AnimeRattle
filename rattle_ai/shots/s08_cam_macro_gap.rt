@@ -1,0 +1,12 @@
+// AnimeRattle AI-Native Module: s08_cam_macro_gap (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_macro_closeup(focus_pt: Vec3, offset: Vec3, fov: f64, t: f64) -> Camera {
+    let angle = t * 2.0 * PI;
+    let cos_a = angle.cos();
+    let sin_a = angle.sin();
+    let rx = offset.x * cos_a - offset.z * sin_a;
+    let rz = offset.x * sin_a + offset.z * cos_a;
+    let eye = Vec3::new(focus_pt.x + rx, focus_pt.y + offset.y, focus_pt.z + rz);
+    Camera::perspective(fov, 1.0).with_position(eye).with_target(focus_pt)
+}

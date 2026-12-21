@@ -1,0 +1,676 @@
+// Pure Rattle triangle mesh, BVH, OBJ loader, and ridged-fBM terrain generator.
+// Requires Vec3, Color, PBRMaterial from base_engine.rt or studio_engine.rt.
+// No `fn main()`; safe to concatenate or compile as a library crate.
+
+#[derive(Clone, Copy)]
+pub struct Tri {
+    pub v0: Vec3,
+    pub v1: Vec3,
+    pub v2: Vec3,
+    pub n0: Vec3,
+    pub n1: Vec3,
+    pub n2: Vec3,
+    pub mat: PBRMaterial,
+}
+
+pub struct TriMesh {
+    pub tris: Vec<Tri>,
+}
+
+pub fn hit_tri(t: &Tri, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3) {
+    let e1 = t.v1.sub(t.v0);
+    let e2 = t.v2.sub(t.v0);
+    let pvec = rd.cross(e2);
+    let det = e1.dot(pvec);
+    if det.abs() < 1.0e-12 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let inv_det = 1.0 / det;
+    let tvec = ro.sub(t.v0);
+    let u = tvec.dot(pvec) * inv_det;
+    if u < -1.0e-7 || u > 1.0 + 1.0e-7 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let qvec = tvec.cross(e1);
+    let v = rd.dot(qvec) * inv_det;
+    if v < -1.0e-7 || u + v > 1.0 + 2.0e-7 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let dist = e2.dot(qvec) * inv_det;
+    if dist <= 1.0e-7 || dist > t_max {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let w = 1.0 - u - v;
+    let n = t.n0.scale(w)
+        .add(t.n1.scale(u))
+        .add(t.n2.scale(v))
+        .normalize();
+    (dist, n)
+}
+
+#[derive(Clone, Copy)]
+pub struct TriBvhNode {
+    pub mn: Vec3,
+    pub mx: Vec3,
+    pub left: i32,
+    pub right: i32,
+    pub start: u32,
+    pub count: u32,
+}
+
+pub struct TriBvh {
+    pub order: Vec<usize>,
+    pub nodes: Vec<TriBvhNode>,
+    pub root: i32,
+}
+
+fn tri_bounds(t: &Tri) -> (Vec3, Vec3) {
+    let mut mn = Vec3::new(t.v0.x, t.v0.y, t.v0.z);
+    let mut mx = Vec3::new(t.v0.x, t.v0.y, t.v0.z);
+    if t.v1.x < mn.x { mn.x = t.v1.x; }
+    if t.v1.y < mn.y { mn.y = t.v1.y; }
+    if t.v1.z < mn.z { mn.z = t.v1.z; }
+    if t.v1.x > mx.x { mx.x = t.v1.x; }
+    if t.v1.y > mx.y { mx.y = t.v1.y; }
+    if t.v1.z > mx.z { mx.z = t.v1.z; }
+    if t.v2.x < mn.x { mn.x = t.v2.x; }
+    if t.v2.y < mn.y { mn.y = t.v2.y; }
+    if t.v2.z < mn.z { mn.z = t.v2.z; }
+    if t.v2.x > mx.x { mx.x = t.v2.x; }
+    if t.v2.y > mx.y { mx.y = t.v2.y; }
+    if t.v2.z > mx.z { mx.z = t.v2.z; }
+    (mn, mx)
+}
+
+fn tri_centroid(t: &Tri) -> Vec3 {
+    Vec3::new(
+        (t.v0.x + t.v1.x + t.v2.x) * (1.0 / 3.0),
+        (t.v0.y + t.v1.y + t.v2.y) * (1.0 / 3.0),
+        (t.v0.z + t.v1.z + t.v2.z) * (1.0 / 3.0),
+    )
+}
+
+fn tri_centroid_axis(c: Vec3, axis: i32) -> f64 {
+    if axis == 0 {
+        c.x
+    } else if axis == 1 {
+        c.y
+    } else {
+        c.z
+    }
+}
+
+fn build_tri_bvh_node(
+    mesh: &TriMesh,
+    order: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<TriBvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1.0e30, 1.0e30, 1.0e30);
+    let mut mx = Vec3::new(-1.0e30, -1.0e30, -1.0e30);
+    let mut cmn = Vec3::new(1.0e30, 1.0e30, 1.0e30);
+    let mut cmx = Vec3::new(-1.0e30, -1.0e30, -1.0e30);
+    let mut i = start;
+    while i < end {
+        let t = &mesh.tris[order[i]];
+        let b = tri_bounds(t);
+        if b.0.x < mn.x { mn.x = b.0.x; }
+        if b.0.y < mn.y { mn.y = b.0.y; }
+        if b.0.z < mn.z { mn.z = b.0.z; }
+        if b.1.x > mx.x { mx.x = b.1.x; }
+        if b.1.y > mx.y { mx.y = b.1.y; }
+        if b.1.z > mx.z { mx.z = b.1.z; }
+        let c = tri_centroid(t);
+        if c.x < cmn.x { cmn.x = c.x; }
+        if c.y < cmn.y { cmn.y = c.y; }
+        if c.z < cmn.z { cmn.z = c.z; }
+        if c.x > cmx.x { cmx.x = c.x; }
+        if c.y > cmx.y { cmx.y = c.y; }
+        if c.z > cmx.z { cmx.z = c.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(TriBvhNode {
+        mn: mn,
+        mx: mx,
+        left: -1,
+        right: -1,
+        start: start as u32,
+        count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end;
+    while l < r {
+        let t = &mesh.tris[order[l]];
+        let cv = tri_centroid_axis(tri_centroid(t), axis);
+        if cv < midv {
+            l += 1;
+        } else {
+            r -= 1;
+            if l != r {
+                let tmp = order[l];
+                order[l] = order[r];
+                order[r] = tmp;
+            }
+        }
+    }
+    let mut split = l;
+    if split <= start || split >= end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_tri_bvh_node(mesh, order, start, split, nodes);
+    let right = build_tri_bvh_node(mesh, order, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+pub fn build_tri_bvh(mesh: &TriMesh) -> TriBvh {
+    let n = mesh.tris.len();
+    let mut order: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < n {
+        order.push(i);
+        i += 1;
+    }
+    let mut nodes: Vec<TriBvhNode> = Vec::new();
+    if n == 0 {
+        return TriBvh { order: order, nodes: nodes, root: -1 };
+    }
+    let root = build_tri_bvh_node(mesh, &mut order, 0, n, &mut nodes);
+    TriBvh { order: order, nodes: nodes, root: root }
+}
+
+fn bvh_slab_axis(
+    o: f64,
+    d: f64,
+    mn: f64,
+    mx: f64,
+    tmin: &mut f64,
+    tmax: &mut f64,
+) -> bool {
+    if d.abs() < 1.0e-15 {
+        return o >= mn && o <= mx;
+    }
+    let inv = 1.0 / d;
+    let mut t1 = (mn - o) * inv;
+    let mut t2 = (mx - o) * inv;
+    if t1 > t2 {
+        let tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+    }
+    if t1 > *tmin {
+        *tmin = t1;
+    }
+    if t2 < *tmax {
+        *tmax = t2;
+    }
+    *tmin <= *tmax
+}
+
+pub fn trace_tri_bvh(
+    bvh: &TriBvh,
+    mesh: &TriMesh,
+    ro: Vec3,
+    rd: Vec3,
+    t_max: f64,
+) -> (f64, Vec3) {
+    if bvh.root < 0 || mesh.tris.len() == 0 || t_max <= 0.0 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let mut best = t_max;
+    let mut best_n = Vec3::new(0.0, 1.0, 0.0);
+    let mut found = false;
+    let mut stack: Vec<i32> = Vec::new();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let mut tmin = 0.0;
+        let mut tmax = best;
+        if !bvh_slab_axis(ro.x, rd.x, nd.mn.x, nd.mx.x, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if !bvh_slab_axis(ro.y, rd.y, nd.mn.y, nd.mx.y, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if !bvh_slab_axis(ro.z, rd.z, nd.mn.z, nd.mx.z, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let tri = &mesh.tris[bvh.order[j]];
+                let hit = hit_tri(tri, ro, rd, best);
+                if hit.0 > 0.0 && (!found || hit.0 < best) {
+                    best = hit.0;
+                    best_n = hit.1;
+                    found = true;
+                }
+                j += 1;
+            }
+        } else {
+            if nd.left >= 0 {
+                stack.push(nd.left);
+            }
+            if nd.right >= 0 {
+                stack.push(nd.right);
+            }
+        }
+    }
+    if !found {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    (best, best_n)
+}
+
+#[derive(Clone, Copy)]
+struct RawTri {
+    i0: usize,
+    i1: usize,
+    i2: usize,
+    n0: i32,
+    n1: i32,
+    n2: i32,
+}
+
+fn obj_is_space(b: u8) -> bool {
+    b == 32 || b == 9 || b == 13 || b == 12
+}
+
+fn obj_token_end(bytes: &[u8], end: usize, start: usize) -> usize {
+    let mut q = start;
+    while q < end {
+        let b = bytes[q];
+        if obj_is_space(b) || b == b'#' {
+            break;
+        }
+        q += 1;
+    }
+    q
+}
+
+fn obj_parse_f64(bytes: &[u8], a: usize, b: usize) -> f64 {
+    if b <= a {
+        return 0.0;
+    }
+    let s = std::str::from_utf8(&bytes[a..b]).unwrap_or("0");
+    s.parse::<f64>().unwrap_or(0.0)
+}
+
+fn obj_parse_i32(bytes: &[u8], a: usize, b: usize) -> i32 {
+    let mut i = a;
+    let mut neg = false;
+    if i < b && bytes[i] == b'+' {
+        i += 1;
+    } else if i < b && bytes[i] == b'-' {
+        neg = true;
+        i += 1;
+    }
+    let mut val: i64 = 0;
+    while i < b {
+        let c = bytes[i];
+        if c < b'0' || c > b'9' {
+            break;
+        }
+        val = val * 10 + (c - b'0') as i64;
+        i += 1;
+    }
+    let signed = if neg { -val } else { val };
+    signed as i32
+}
+
+fn obj_resolve_index(raw: i32, count: usize) -> i32 {
+    if raw == 0 {
+        return -1;
+    }
+    let idx: i64 = if raw > 0 {
+        raw as i64 - 1
+    } else {
+        count as i64 + raw as i64
+    };
+    if idx < 0 || idx >= count as i64 {
+        return -1;
+    }
+    idx as i32
+}
+
+fn obj_read_f64(bytes: &[u8], end: usize, p: &mut usize) -> (bool, f64) {
+    while *p < end && obj_is_space(bytes[*p]) {
+        *p += 1;
+    }
+    if *p >= end {
+        return (false, 0.0);
+    }
+    let start = *p;
+    let stop = obj_token_end(bytes, end, start);
+    *p = stop;
+    (true, obj_parse_f64(bytes, start, stop))
+}
+
+pub fn parse_obj_str(src: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> TriMesh {
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut normals: Vec<Vec3> = Vec::new();
+    let mut raw: Vec<RawTri> = Vec::new();
+    let mut line_start: usize = 0;
+    while line_start < n {
+        let mut line_end = line_start;
+        while line_end < n && bytes[line_end] != 10 && bytes[line_end] != 13 {
+            line_end += 1;
+        }
+        let mut p = line_start;
+        while p < line_end && obj_is_space(bytes[p]) {
+            p += 1;
+        }
+        if p < line_end && bytes[p] != b'#' {
+            let tok_end = obj_token_end(bytes, line_end, p);
+            let tok_len = tok_end - p;
+            if tok_len == 1 && bytes[p] == b'v' {
+                let mut q = tok_end;
+                let r0 = obj_read_f64(bytes, line_end, &mut q);
+                let r1 = obj_read_f64(bytes, line_end, &mut q);
+                let r2 = obj_read_f64(bytes, line_end, &mut q);
+                if r0.0 && r1.0 && r2.0 {
+                    positions.push(Vec3::new(r0.1, r1.1, r2.1));
+                }
+            } else if tok_len == 2 && bytes[p] == b'v' && bytes[p + 1] == b'n' {
+                let mut q = tok_end;
+                let r0 = obj_read_f64(bytes, line_end, &mut q);
+                let r1 = obj_read_f64(bytes, line_end, &mut q);
+                let r2 = obj_read_f64(bytes, line_end, &mut q);
+                if r0.0 && r1.0 && r2.0 {
+                    normals.push(Vec3::new(r0.1, r1.1, r2.1));
+                }
+            } else if tok_len == 1 && bytes[p] == b'f' {
+                let mut fv: Vec<usize> = Vec::new();
+                let mut fnv: Vec<i32> = Vec::new();
+                let mut fp = tok_end;
+                while fp < line_end {
+                    while fp < line_end && obj_is_space(bytes[fp]) {
+                        fp += 1;
+                    }
+                    if fp >= line_end || bytes[fp] == b'#' {
+                        break;
+                    }
+                    let te = obj_token_end(bytes, line_end, fp);
+                    let p0 = fp;
+                    let mut s0e = te;
+                    let mut s2s = te;
+                    let mut s2e = te;
+                    let mut q = fp;
+                    let mut part = 0;
+                    let mut cur = fp;
+                    while q <= te {
+                        if q == te || bytes[q] == b'/' {
+                            if part == 0 {
+                                s0e = q;
+                            } else if part == 2 {
+                                s2s = cur;
+                                s2e = q;
+                            }
+                            part += 1;
+                            cur = q + 1;
+                        }
+                        q += 1;
+                    }
+                    let raw_v = obj_parse_i32(bytes, p0, s0e);
+                    let vi = obj_resolve_index(raw_v, positions.len());
+                    if vi >= 0 {
+                        fv.push(vi as usize);
+                        let mut ni: i32 = -1;
+                        if s2e > s2s {
+                            let raw_n = obj_parse_i32(bytes, s2s, s2e);
+                            ni = obj_resolve_index(raw_n, normals.len());
+                        }
+                        fnv.push(ni);
+                    }
+                    fp = te;
+                }
+                if fv.len() >= 3 {
+                    let mut k = 1;
+                    while k + 1 < fv.len() {
+                        raw.push(RawTri {
+                            i0: fv[0],
+                            i1: fv[k],
+                            i2: fv[k + 1],
+                            n0: fnv[0],
+                            n1: fnv[k],
+                            n2: fnv[k + 1],
+                        });
+                        k += 1;
+                    }
+                }
+            }
+        }
+        line_start = line_end;
+        while line_start < n && (bytes[line_start] == 10 || bytes[line_start] == 13) {
+            line_start += 1;
+        }
+    }
+    let mut smooth: Vec<Vec3> = Vec::new();
+    let mut s = 0;
+    while s < positions.len() {
+        smooth.push(Vec3::new(0.0, 0.0, 0.0));
+        s += 1;
+    }
+    let mut r = 0;
+    while r < raw.len() {
+        let rt = raw[r];
+        let p0 = positions[rt.i0];
+        let p1 = positions[rt.i1];
+        let p2 = positions[rt.i2];
+        let fnorm = p1.sub(p0).cross(p2.sub(p0));
+        smooth[rt.i0] = smooth[rt.i0].add(fnorm);
+        smooth[rt.i1] = smooth[rt.i1].add(fnorm);
+        smooth[rt.i2] = smooth[rt.i2].add(fnorm);
+        r += 1;
+    }
+    let mut tris: Vec<Tri> = Vec::new();
+    r = 0;
+    while r < raw.len() {
+        let rt = raw[r];
+        let p0 = positions[rt.i0].scale(scale).add(offset);
+        let p1 = positions[rt.i1].scale(scale).add(offset);
+        let p2 = positions[rt.i2].scale(scale).add(offset);
+        let n0 = if rt.n0 >= 0 {
+            normals[rt.n0 as usize].normalize()
+        } else {
+            smooth[rt.i0].normalize()
+        };
+        let n1 = if rt.n1 >= 0 {
+            normals[rt.n1 as usize].normalize()
+        } else {
+            smooth[rt.i1].normalize()
+        };
+        let n2 = if rt.n2 >= 0 {
+            normals[rt.n2 as usize].normalize()
+        } else {
+            smooth[rt.i2].normalize()
+        };
+        tris.push(Tri {
+            v0: p0,
+            v1: p1,
+            v2: p2,
+            n0: n0,
+            n1: n1,
+            n2: n2,
+            mat: mat,
+        });
+        r += 1;
+    }
+    TriMesh { tris: tris }
+}
+
+pub fn load_obj_file(path: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> TriMesh {
+    match std::fs::read_to_string(path) {
+        Ok(src) => parse_obj_str(src.as_str(), scale, offset, mat),
+        Err(_) => TriMesh { tris: Vec::new() },
+    }
+}
+
+fn terrain_hash(ix: i64, iz: i64) -> f64 {
+    let mut h: u64 = (ix as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (iz as u64).wrapping_mul(0xC2B2AE3D27D4EB4F);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xFF51AFD7ED558CCD);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xC4CEB9FE1A85EC53);
+    h ^= h >> 33;
+    ((h >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+fn terrain_noise2(x: f64, z: f64) -> f64 {
+    let ix = x.floor();
+    let iz = z.floor();
+    let fx = x - ix;
+    let fz = z - iz;
+    let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
+    let uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
+    let x0 = ix as i64;
+    let z0 = iz as i64;
+    let v00 = terrain_hash(x0, z0);
+    let v10 = terrain_hash(x0 + 1, z0);
+    let v01 = terrain_hash(x0, z0 + 1);
+    let v11 = terrain_hash(x0 + 1, z0 + 1);
+    let a = v00 + (v10 - v00) * ux;
+    let b = v01 + (v11 - v01) * ux;
+    (a + (b - a) * uz) * 2.0 - 1.0
+}
+
+fn terrain_ridged_fbm(x: f64, z: f64) -> f64 {
+    let mut sum = 0.0;
+    let mut amp = 0.55;
+    let mut freq = 1.0;
+    let mut norm = 0.0;
+    let mut oct = 0;
+    while oct < 5 {
+        let fo = oct as f64;
+        let n = terrain_noise2(x * freq + fo * 17.3, z * freq - fo * 9.1);
+        let ridge = 1.0 - n.abs();
+        sum += ridge * ridge * amp;
+        norm += amp;
+        freq *= 2.03;
+        amp *= 0.5;
+        oct += 1;
+    }
+    if norm > 0.0 {
+        sum / norm
+    } else {
+        0.0
+    }
+}
+
+fn terrain_height(x: f64, z: f64) -> f64 {
+    terrain_ridged_fbm(x * 0.16 + 4.3, z * 0.16 - 1.7)
+}
+
+pub fn build_terrain_mesh(
+    cols: usize,
+    rows: usize,
+    width: f64,
+    depth: f64,
+    height_scale: f64,
+    mat: PBRMaterial,
+) -> TriMesh {
+    if cols == 0 || rows == 0 {
+        return TriMesh { tris: Vec::new() };
+    }
+    let stride = cols + 1;
+    let mut heights: Vec<f64> = Vec::new();
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut iz = 0;
+    while iz <= rows {
+        let fz = (iz as f64) / (rows as f64);
+        let z = (fz - 0.5) * depth;
+        let mut ix = 0;
+        while ix <= cols {
+            let fx = (ix as f64) / (cols as f64);
+            let x = (fx - 0.5) * width;
+            let h = height_scale * terrain_height(x, z);
+            heights.push(h);
+            positions.push(Vec3::new(x, h, z));
+            ix += 1;
+        }
+        iz += 1;
+    }
+    let dx = width / (cols as f64);
+    let dz = depth / (rows as f64);
+    let mut normals: Vec<Vec3> = Vec::new();
+    iz = 0;
+    while iz <= rows {
+        let mut ix = 0;
+        while ix <= cols {
+            let idx = iz * stride + ix;
+            let hc = heights[idx];
+            let hl = if ix > 0 { heights[idx - 1] } else { hc };
+            let hr = if ix < cols { heights[idx + 1] } else { hc };
+            let hd = if iz > 0 { heights[idx - stride] } else { hc };
+            let hu = if iz < rows { heights[idx + stride] } else { hc };
+            let sx = if ix > 0 && ix < cols { 2.0 * dx } else { dx };
+            let sz = if iz > 0 && iz < rows { 2.0 * dz } else { dz };
+            let dhdx = if sx.abs() > 1.0e-12 { (hr - hl) / sx } else { 0.0 };
+            let dhdz = if sz.abs() > 1.0e-12 { (hu - hd) / sz } else { 0.0 };
+            normals.push(Vec3::new(-dhdx, 1.0, -dhdz).normalize());
+            ix += 1;
+        }
+        iz += 1;
+    }
+    let mut tris: Vec<Tri> = Vec::new();
+    let mut j = 0;
+    while j < rows {
+        let mut i = 0;
+        while i < cols {
+            let i00 = j * stride + i;
+            let i10 = i00 + 1;
+            let i01 = i00 + stride;
+            let i11 = i01 + 1;
+            tris.push(Tri {
+                v0: positions[i00],
+                v1: positions[i01],
+                v2: positions[i10],
+                n0: normals[i00],
+                n1: normals[i01],
+                n2: normals[i10],
+                mat: mat,
+            });
+            tris.push(Tri {
+                v0: positions[i10],
+                v1: positions[i01],
+                v2: positions[i11],
+                n0: normals[i10],
+                n1: normals[i01],
+                n2: normals[i11],
+                mat: mat,
+            });
+            i += 1;
+        }
+        j += 1;
+    }
+    TriMesh { tris: tris }
+}

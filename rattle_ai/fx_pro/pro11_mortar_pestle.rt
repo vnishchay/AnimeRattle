@@ -1,0 +1,86 @@
+// AnimeRattle AI-Native Module: pro11_mortar_pestle (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_mortar_pestle(scene: &mut Scene, pos: Vec3) {
+    // Mortar body - heavy stone bowl (outer shell)
+    let mortar_mat = pbr(Color::new(0.45, 0.42, 0.38), 0.85, 0.0, 0);
+    let mortar_base_mat = pbr(Color::new(0.40, 0.37, 0.33), 0.90, 0.0, 0);
+
+    // Outer bowl - wide bottom, thick walls
+    let bowl_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bowl_xf, 0.55, 0.45, 0.55, mortar_mat);
+
+    // Flatten bottom of mortar
+    let bottom_xf = xf_at(pos.add(Vec3::new(0.0, -0.15, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bottom_xf, 0.50, 0.20, 0.50, mortar_base_mat);
+
+    // Thick base/pedestal
+    let base_xf = xf_at(pos.add(Vec3::new(0.0, -0.55, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, base_xf, 0.40, 0.12, 0.40, mortar_base_mat);
+
+    // Mortar rim - slightly lighter worn stone
+    let rim_mat = pbr(Color::new(0.52, 0.48, 0.44), 0.75, 0.0, 0);
+    let rim_xf = xf_at(pos.add(Vec3::new(0.0, 0.35, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 0.58, 0.08, 0.58, rim_mat);
+
+    // Inner cavity - dark concave area (simulated with dark ellipsoid)
+    let inner_mat = pbr(Color::new(0.25, 0.23, 0.20), 0.92, 0.0, 0);
+    let inner_xf = xf_at(pos.add(Vec3::new(0.0, 0.20, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, inner_xf, 0.42, 0.30, 0.42, inner_mat);
+
+    // Crushed green herbs inside the mortar
+    let herb_mat = pbr(Color::new(0.20, 0.55, 0.15), 0.70, 0.0, 0);
+    let herb_paste_mat = pbr(Color::new(0.15, 0.45, 0.12), 0.60, 0.0, 0);
+
+    // Herb paste pool at bottom of mortar
+    let paste_xf = xf_at(pos.add(Vec3::new(0.0, 0.05, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, paste_xf, 0.35, 0.08, 0.35, herb_paste_mat);
+
+    // Scattered herb fragments
+    let mut i = 0usize;
+    while i < 12 {
+        let fi = i as f64;
+        let angle = fi * 2.3999632; // golden angle for nice distribution
+        let r = 0.10 + rand_unit(i, 0, 0) * 0.20;
+        let hx = r * angle.cos();
+        let hz = r * angle.sin();
+        let hy = 0.08 + rand_unit(i, 1, 0) * 0.06;
+        let herb_xf = xf_at(pos.add(Vec3::new(hx, hy, hz)), 0.0, angle, 0.0);
+        let sz = 0.03 + rand_unit(i, 2, 0) * 0.04;
+        add_ellipsoid(scene, herb_xf, sz, sz * 0.4, sz * 0.7, herb_mat);
+        i += 1;
+    }
+
+    // Pestle - resting at an angle inside the mortar
+    let pestle_mat = pbr(Color::new(0.50, 0.46, 0.42), 0.80, 0.0, 0);
+    let pestle_head_mat = pbr(Color::new(0.48, 0.44, 0.40), 0.75, 0.0, 0);
+
+    // Pestle handle - angled, leaning against mortar rim
+    let pestle_angle = 0.4; // tilt in radians
+    let pestle_base = pos.add(Vec3::new(0.15, 0.30, 0.10));
+    let handle_xf = xf_at(pestle_base, pestle_angle, 0.3, 0.0);
+    add_ellipsoid(scene, handle_xf, 0.07, 0.40, 0.07, pestle_mat);
+
+    // Pestle head (rounded grinding end) - inside mortar
+    let head_xf = xf_at(pos.add(Vec3::new(0.05, 0.15, 0.05)), pestle_angle * 0.5, 0.2, 0.0);
+    add_ellipsoid(scene, head_xf, 0.14, 0.12, 0.14, pestle_head_mat);
+
+    // Pestle top knob (grip end sticking out)
+    let knob_xf = xf_at(pos.add(Vec3::new(0.30, 0.70, 0.18)), pestle_angle, 0.3, 0.0);
+    add_ellipsoid(scene, knob_xf, 0.09, 0.09, 0.09, pestle_mat);
+
+    // Stone texture chips on mortar exterior
+    let chip_mat = pbr(Color::new(0.38, 0.35, 0.31), 0.95, 0.0, 0);
+    let mut j = 0usize;
+    while j < 8 {
+        let fj = j as f64;
+        let a = fj * 0.7853982; // pi/4 spacing
+        let cr = 0.52;
+        let cx = cr * a.cos();
+        let cz = cr * a.sin();
+        let cy = -0.1 + rand_unit(j, 3, 0) * 0.3;
+        let chip_xf = xf_at(pos.add(Vec3::new(cx, cy, cz)), 0.0, a, 0.0);
+        add_ellipsoid(scene, chip_xf, 0.04, 0.03, 0.04, chip_mat);
+        j += 1;
+    }
+}

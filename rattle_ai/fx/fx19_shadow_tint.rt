@@ -1,0 +1,49 @@
+// AnimeRattle AI-Native Module: fx19_shadow_tint (fx)
+// Verified compiling with real bin/rattle
+
+fn shadow_fill_color(n: Vec3) -> Color {
+    let ny = clamp01(n.y * 0.5 + 0.5);
+    let warm = Color::new(1.0, 0.85, 0.6);
+    let cool = Color::new(0.35, 0.45, 0.7);
+    let t = ny * ny;
+    cool.mix(warm, t)
+}
+
+fn shadow_tinted_light(n: Vec3, sun_dir: Vec3, base_intensity: f64) -> Color {
+    let ndotl = fmax(0.0, n.dot(sun_dir));
+    let shadow = 1.0 - ndotl;
+    let fill = shadow_fill_color(n);
+    fill.scale(base_intensity * shadow * 0.4)
+}
+
+fn apply_shadow_tint(scene: &mut Scene, sun_dir: Vec3, intensity: f64) {
+    let sky_fill = shadow_fill_color(Vec3::new(0.0, 1.0, 0.0));
+    let ground_fill = shadow_fill_color(Vec3::new(0.0, -1.0, 0.0));
+    scene.ambient_sky = sky_fill.scale(intensity * 0.3);
+    scene.ambient_ground = ground_fill.scale(intensity * 0.15);
+}
+
+fn shadow_tinted_material(n: Vec3, sun_dir: Vec3, albedo: Color) -> Color {
+    let ndotl = fmax(0.0, n.dot(sun_dir));
+    let lit = albedo.scale(ndotl);
+    let fill = shadow_fill_color(n);
+    let shadowed = fill.scale(0.25);
+    lit.add(shadowed)
+}
+
+fn hemisphere_fill(n: Vec3, up_bias: f64) -> Color {
+    let t = clamp01(n.y * 0.5 + 0.5);
+    let t2 = t * t * up_bias + t * (1.0 - up_bias);
+    let warm = Color::new(1.0, 0.9, 0.7);
+    let cool = Color::new(0.3, 0.4, 0.65);
+    cool.mix(warm, t2)
+}
+
+fn dual_tint_fill(n: Vec3, sun_dir: Vec3) -> Color {
+    let facing = clamp01(n.dot(sun_dir) * 0.5 + 0.5);
+    let up = clamp01(n.y * 0.5 + 0.5);
+    let warm = Color::new(1.0, 0.82, 0.55);
+    let cool = Color::new(0.28, 0.38, 0.68);
+    let base = cool.mix(warm, facing * 0.6 + up * 0.4);
+    base
+}

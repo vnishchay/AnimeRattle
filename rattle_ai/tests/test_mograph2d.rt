@@ -1,0 +1,2434 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! REAL Rattle-compiled Three.js-style 3D Railroad Canyon Hero Scene.
+//!
+//! Pure Rattle implementation of a compact Three.js-style scene API:
+//!   Scene / Camera / Mesh / Sphere / Box / PBRMaterial / DirectionalLight /
+//!   PointLight / Renderer
+//!
+//! The Renderer is an analytic ray tracer (ellipsoids + oriented boxes, BVH,
+//! GGX metallic-roughness direct lighting, analytic hemisphere fill, jittered
+//! sun soft shadows, ACES filmic tone mapping) that streams raw RGB24 frames
+//! (360x640, 60 frames @ 24 fps) to stdout.
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use std::io::{self, Write};
+use std::thread;
+
+// ---------------------------------------------------------------------------
+// Math: Vec3, Color, Mat3, Xform
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Vec3 {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+impl Vec3 {
+    fn new(x: f64, y: f64, z: f64) -> Vec3 {
+        Vec3 { x: x, y: y, z: z }
+    }
+    fn zero() -> Vec3 {
+        Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    }
+    fn add(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+    fn sub(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
+    fn scale(self, s: f64) -> Vec3 {
+        Vec3::new(self.x * s, self.y * s, self.z * s)
+    }
+    fn dot(self, o: Vec3) -> f64 {
+        self.x * o.x + self.y * o.y + self.z * o.z
+    }
+    fn cross(self, o: Vec3) -> Vec3 {
+        Vec3::new(
+            self.y * o.z - self.z * o.y,
+            self.z * o.x - self.x * o.z,
+            self.x * o.y - self.y * o.x,
+        )
+    }
+    fn length(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+    fn normalize(self) -> Vec3 {
+        let l = self.length();
+        if l < 1e-12 {
+            return Vec3::new(0.0, 1.0, 0.0);
+        }
+        self.scale(1.0 / l)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Color {
+    r: f64,
+    g: f64,
+    b: f64,
+}
+
+impl Color {
+    fn new(r: f64, g: f64, b: f64) -> Color {
+        Color { r: r, g: g, b: b }
+    }
+    fn zero() -> Color {
+        Color { r: 0.0, g: 0.0, b: 0.0 }
+    }
+    fn add(self, o: Color) -> Color {
+        Color::new(self.r + o.r, self.g + o.g, self.b + o.b)
+    }
+    fn scale(self, s: f64) -> Color {
+        Color::new(self.r * s, self.g * s, self.b * s)
+    }
+    fn mul(self, o: Color) -> Color {
+        Color::new(self.r * o.r, self.g * o.g, self.b * o.b)
+    }
+    fn mix(self, o: Color, t: f64) -> Color {
+        let k = clamp01(t);
+        Color::new(
+            self.r + (o.r - self.r) * k,
+            self.g + (o.g - self.g) * k,
+            self.b + (o.b - self.b) * k,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Mat3 {
+    ex: Vec3,
+    ey: Vec3,
+    ez: Vec3,
+}
+
+impl Mat3 {
+    fn identity() -> Mat3 {
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn rot_x(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, c, s),
+            ez: Vec3::new(0.0, -s, c),
+        }
+    }
+    fn rot_y(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, 0.0, -s),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(s, 0.0, c),
+        }
+    }
+    fn rot_z(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, s, 0.0),
+            ey: Vec3::new(-s, c, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn mul(self, o: Mat3) -> Mat3 {
+        Mat3 {
+            ex: self.mul_vec(o.ex),
+            ey: self.mul_vec(o.ey),
+            ez: self.mul_vec(o.ez),
+        }
+    }
+    fn mul_vec(self, v: Vec3) -> Vec3 {
+        self.ex.scale(v.x).add(self.ey.scale(v.y)).add(self.ez.scale(v.z))
+    }
+    fn transpose_mul_vec(self, v: Vec3) -> Vec3 {
+        Vec3::new(v.dot(self.ex), v.dot(self.ey), v.dot(self.ez))
+    }
+}
+
+fn euler_mat(rx: f64, ry: f64, rz: f64) -> Mat3 {
+    Mat3::rot_z(rz).mul(Mat3::rot_y(ry)).mul(Mat3::rot_x(rx))
+}
+
+#[derive(Clone, Copy)]
+struct Xform {
+    pos: Vec3,
+    rot: Mat3,
+}
+
+fn xf_at(pos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform { pos: pos, rot: euler_mat(rx, ry, rz) }
+}
+
+fn xf_child(parent: Xform, lpos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform {
+        pos: parent.pos.add(parent.rot.mul_vec(lpos)),
+        rot: parent.rot.mul(euler_mat(rx, ry, rz)),
+    }
+}
+
+fn fmin(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn fmax(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn clamp01(x: f64) -> f64 {
+    if x < 0.0 {
+        0.0
+    } else if x > 1.0 {
+        1.0
+    } else {
+        x
+    }
+}
+
+fn fract(x: f64) -> f64 {
+    x - x.floor()
+}
+
+fn rand_unit(px: usize, py: usize, k: usize) -> f64 {
+    let mut s: u64 = (px as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (py as u64).wrapping_mul(0xC2B2AE3D27D4EB4F)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+// ---------------------------------------------------------------------------
+// Three.js-style geometry + PBR material + scene graph
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Sphere {
+    radius: f64,
+}
+
+impl Sphere {
+    fn new(radius: f64) -> Sphere {
+        Sphere { radius: radius }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Box {
+    w: f64,
+    h: f64,
+    d: f64,
+}
+
+impl Box {
+    fn new(w: f64, h: f64, d: f64) -> Box {
+        Box { w: w, h: h, d: d }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PBRMaterial {
+    albedo: Color,
+    roughness: f64,
+    metalness: f64,
+    emissive: Color,
+    emissive_strength: f64,
+    pattern: u32,
+}
+
+impl PBRMaterial {
+    fn new(albedo: Color) -> PBRMaterial {
+        PBRMaterial {
+            albedo: albedo,
+            roughness: 0.6,
+            metalness: 0.0,
+            emissive: Color::zero(),
+            emissive_strength: 0.0,
+            pattern: 0,
+        }
+    }
+    fn with_roughness(self, r: f64) -> PBRMaterial {
+        let mut m = self;
+        m.roughness = r;
+        m
+    }
+    fn with_metalness(self, mval: f64) -> PBRMaterial {
+        let mut m = self;
+        m.metalness = mval;
+        m
+    }
+    fn with_emissive(self, color: Color, strength: f64) -> PBRMaterial {
+        let mut m = self;
+        m.emissive = color;
+        m.emissive_strength = strength;
+        m
+    }
+    fn with_pattern(self, p: u32) -> PBRMaterial {
+        let mut m = self;
+        m.pattern = p;
+        m
+    }
+}
+
+fn pbr(albedo: Color, roughness: f64, metalness: f64, pattern: u32) -> PBRMaterial {
+    PBRMaterial::new(albedo).with_roughness(roughness).with_metalness(metalness).with_pattern(pattern)
+}
+
+#[derive(Clone, Copy)]
+struct Mesh {
+    kind: u32, // 0 = ellipsoid (Sphere), 1 = oriented box (Box)
+    center: Vec3,
+    rot: Mat3,
+    ext: Vec3, // radii or half extents in local space
+    mat: PBRMaterial,
+}
+
+impl Mesh {
+    fn sphere(xf: Xform, sphere: Sphere, scale: Vec3, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 0,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(sphere.radius * scale.x, sphere.radius * scale.y, sphere.radius * scale.z),
+            mat: mat,
+        }
+    }
+    fn box_mesh(xf: Xform, b: Box, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 1,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(b.w * 0.5, b.h * 0.5, b.d * 0.5),
+            mat: mat,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DirectionalLight {
+    direction: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+#[derive(Clone, Copy)]
+struct PointLight {
+    position: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+struct Scene {
+    meshes: Vec<Mesh>,
+    sun: DirectionalLight,
+    rim: DirectionalLight,
+    point_lights: Vec<PointLight>,
+    ambient_sky: Color,
+    ambient_ground: Color,
+    lamp_position: Vec3,
+}
+
+impl Scene {
+    fn new() -> Scene {
+        Scene {
+            meshes: Vec::new(),
+            sun: DirectionalLight {
+                direction: Vec3::new(-5.5, 9.5, 4.8).normalize(),
+                color: Color::new(1.0, 0.8862745098, 0.7215686275),
+                intensity: 2.6,
+            },
+            rim: DirectionalLight {
+                direction: Vec3::new(3.4, 3.8, -4.2).normalize(),
+                color: Color::new(1.0, 0.8235294118, 0.6274509804),
+                intensity: 0.85,
+            },
+            point_lights: Vec::new(),
+            ambient_sky: Color::new(0.55, 0.68, 0.92),
+            ambient_ground: Color::new(0.52, 0.30, 0.18),
+            lamp_position: Vec3::zero(),
+        }
+    }
+    fn add_mesh(&mut self, m: Mesh) {
+        self.meshes.push(m);
+    }
+    fn add_point_light(&mut self, l: PointLight) {
+        self.point_lights.push(l);
+    }
+}
+
+struct Camera {
+    position: Vec3,
+    target: Vec3,
+    fov: f64,
+    aspect: f64,
+}
+
+impl Camera {
+    fn perspective(fov: f64, aspect: f64) -> Camera {
+        Camera {
+            position: Vec3::zero(),
+            target: Vec3::new(0.0, 0.0, -1.0),
+            fov: fov,
+            aspect: aspect,
+        }
+    }
+    fn with_position(self, p: Vec3) -> Camera {
+        let mut c = self;
+        c.position = p;
+        c
+    }
+    fn with_target(self, t: Vec3) -> Camera {
+        let mut c = self;
+        c.target = t;
+        c
+    }
+}
+
+fn add_box(scene: &mut Scene, xf: Xform, w: f64, h: f64, d: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::box_mesh(xf, Box::new(w, h, d), mat));
+}
+
+fn add_sphere(scene: &mut Scene, xf: Xform, radius: f64, scale: Vec3, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(radius), scale, mat));
+}
+
+fn add_ellipsoid(scene: &mut Scene, xf: Xform, rx: f64, ry: f64, rz: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(1.0), Vec3::new(rx, ry, rz), mat));
+}
+
+// ---------------------------------------------------------------------------
+// Analytic intersection: oriented box, ellipsoid, BVH
+// ---------------------------------------------------------------------------
+
+fn slab_bounds(
+    ox: f64, oy: f64, oz: f64,
+    idx: f64, idy: f64, idz: f64,
+    mnx: f64, mny: f64, mnz: f64,
+    mxx: f64, mxy: f64, mxz: f64,
+) -> f64 {
+    let mut tmin = 0.0005f64;
+    let mut tmax = 1e9f64;
+    let mut t1 = (mnx - ox) * idx;
+    let mut t2 = (mxx - ox) * idx;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mny - oy) * idy;
+    t2 = (mxy - oy) * idy;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mnz - oz) * idz;
+    t2 = (mxz - oz) * idz;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    tmin
+}
+
+fn hit_mesh(m: &Mesh, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> f64 {
+    let rel = Vec3::new(ox - m.center.x, oy - m.center.y, oz - m.center.z);
+    let lo = m.rot.transpose_mul_vec(rel);
+    let ld = m.rot.transpose_mul_vec(Vec3::new(dx, dy, dz));
+    if m.kind == 1 {
+        return slab_bounds(
+            lo.x, lo.y, lo.z,
+            (1.0 / ld.x), (1.0 / ld.y), (1.0 / ld.z),
+            -m.ext.x, -m.ext.y, -m.ext.z,
+            m.ext.x, m.ext.y, m.ext.z,
+        );
+    }
+    let sox = lo.x / m.ext.x;
+    let soy = lo.y / m.ext.y;
+    let soz = lo.z / m.ext.z;
+    let sdx = ld.x / m.ext.x;
+    let sdy = ld.y / m.ext.y;
+    let sdz = ld.z / m.ext.z;
+    let a = sdx * sdx + sdy * sdy + sdz * sdz;
+    let b = sox * sdx + soy * sdy + soz * sdz;
+    let c = sox * sox + soy * soy + soz * soz - 1.0;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return -1.0;
+    }
+    let sq = disc.sqrt();
+    let t = (-b - sq) / a;
+    if t > 0.0005 {
+        return t;
+    }
+    let t2 = (-b + sq) / a;
+    if t2 > 0.0005 {
+        return t2;
+    }
+    -1.0
+}
+
+fn mesh_normal(m: &Mesh, p: Vec3) -> Vec3 {
+    let rel = p.sub(m.center);
+    let q = m.rot.transpose_mul_vec(rel);
+    if m.kind == 1 {
+        let ax = q.x.abs() / m.ext.x;
+        let ay = q.y.abs() / m.ext.y;
+        let az = q.z.abs() / m.ext.z;
+        let mut ln = Vec3::new(0.0, 1.0, 0.0);
+        if ax >= ay && ax >= az {
+            ln = Vec3::new(if q.x >= 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+        } else if ay >= az {
+            ln = Vec3::new(0.0, if q.y >= 0.0 { 1.0 } else { -1.0 }, 0.0);
+        } else {
+            ln = Vec3::new(0.0, 0.0, if q.z >= 0.0 { 1.0 } else { -1.0 });
+        }
+        return m.rot.mul_vec(ln).normalize();
+    }
+    let g = Vec3::new(
+        q.x / (m.ext.x * m.ext.x),
+        q.y / (m.ext.y * m.ext.y),
+        q.z / (m.ext.z * m.ext.z),
+    );
+    return m.rot.mul_vec(g).normalize();
+}
+
+#[derive(Clone, Copy)]
+struct AABB {
+    mn: Vec3,
+    mx: Vec3,
+}
+
+fn mesh_bounds(m: &Mesh) -> AABB {
+    let rx = m.rot.ex.x.abs() * m.ext.x + m.rot.ey.x.abs() * m.ext.y + m.rot.ez.x.abs() * m.ext.z;
+    let ry = m.rot.ex.y.abs() * m.ext.x + m.rot.ey.y.abs() * m.ext.y + m.rot.ez.y.abs() * m.ext.z;
+    let rz = m.rot.ex.z.abs() * m.ext.x + m.rot.ey.z.abs() * m.ext.y + m.rot.ez.z.abs() * m.ext.z;
+    AABB {
+        mn: Vec3::new(m.center.x - rx, m.center.y - ry, m.center.z - rz),
+        mx: Vec3::new(m.center.x + rx, m.center.y + ry, m.center.z + rz),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BvhNode {
+    mnx: f64,
+    mny: f64,
+    mnz: f64,
+    mxx: f64,
+    mxy: f64,
+    mxz: f64,
+    left: i32,
+    right: i32,
+    start: u32,
+    count: u32,
+}
+
+struct BvhData {
+    idx: Vec<usize>,
+    nodes: Vec<BvhNode>,
+    root: i32,
+}
+
+fn build_node(
+    meshes: &Vec<Mesh>,
+    idx: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<BvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1e30, 1e30, 1e30);
+    let mut mx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut cmn = Vec3::new(1e30, 1e30, 1e30);
+    let mut cmx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut i = start;
+    while i < end {
+        let m = &meshes[idx[i]];
+        let b = mesh_bounds(m);
+        if b.mn.x < mn.x { mn.x = b.mn.x; }
+        if b.mn.y < mn.y { mn.y = b.mn.y; }
+        if b.mn.z < mn.z { mn.z = b.mn.z; }
+        if b.mx.x > mx.x { mx.x = b.mx.x; }
+        if b.mx.y > mx.y { mx.y = b.mx.y; }
+        if b.mx.z > mx.z { mx.z = b.mx.z; }
+        if m.center.x < cmn.x { cmn.x = m.center.x; }
+        if m.center.y < cmn.y { cmn.y = m.center.y; }
+        if m.center.z < cmn.z { cmn.z = m.center.z; }
+        if m.center.x > cmx.x { cmx.x = m.center.x; }
+        if m.center.y > cmx.y { cmx.y = m.center.y; }
+        if m.center.z > cmx.z { cmx.z = m.center.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(BvhNode {
+        mnx: mn.x, mny: mn.y, mnz: mn.z,
+        mxx: mx.x, mxy: mx.y, mxz: mx.z,
+        left: -1, right: -1, start: start as u32, count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end - 1;
+    while l <= r {
+        let m = &meshes[idx[l]];
+        let cv = if axis == 0 {
+            m.center.x
+        } else if axis == 1 {
+            m.center.y
+        } else {
+            m.center.z
+        };
+        if cv < midv {
+            l += 1;
+        } else {
+            let t = idx[l];
+            idx[l] = idx[r];
+            idx[r] = t;
+            r -= 1;
+        }
+    }
+    let mut split = l;
+    if split == start || split == end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_node(meshes, idx, start, split, nodes);
+    let right = build_node(meshes, idx, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+fn build_bvh(meshes: &Vec<Mesh>) -> BvhData {
+    let n = meshes.len();
+    let mut idx: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    while k < n {
+        idx.push(k);
+        k += 1;
+    }
+    let mut nodes: Vec<BvhNode> = Vec::new();
+    let root = build_node(meshes, &mut idx, 0, n, &mut nodes);
+    BvhData { idx: idx, nodes: nodes, root: root }
+}
+
+#[derive(Clone, Copy)]
+struct Hit {
+    hit: bool,
+    t: f64,
+    index: usize,
+}
+
+fn trace(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    stack: &mut Vec<i32>,
+) -> Hit {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    let mut best = 1e9f64;
+    let mut bi = 0usize;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > best {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                if t > 0.0 && t < best {
+                    best = t;
+                    bi = pi;
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    if best < 1e8 {
+        return Hit { hit: true, t: best, index: bi };
+    }
+    Hit { hit: false, t: 0.0, index: 0 }
+}
+
+fn occluded(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    max_t: f64,
+    ignore: usize,
+    stack: &mut Vec<i32>,
+) -> bool {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > max_t {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                if pi != ignore {
+                    let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                    if t > 0.0008 && t < max_t {
+                        return true;
+                    }
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Shading: procedural patterns, GGX PBR direct light, sky, tone map
+// ---------------------------------------------------------------------------
+
+fn pattern_albedo(mat: &PBRMaterial, p: Vec3) -> Color {
+    let a = mat.albedo;
+    if mat.pattern == 1 {
+        let warp = 0.55 * (p.x * 1.4 + p.z * 0.8).sin() + 0.25 * (p.z * 2.3).sin();
+        let band = 0.5 + 0.5 * ((p.y * 8.5 + warp).sin());
+        let band2 = 0.5 + 0.5 * ((p.y * 23.0 + warp * 1.7 + 0.7).sin());
+        let fine = 0.5 + 0.5 * ((p.y * 37.0 + p.x * 4.0 + p.z * 9.0).sin());
+        let f = 0.64 + 0.30 * band + 0.16 * band2 + 0.08 * fine;
+        return Color::new(a.r * f, a.g * (f * 0.95), a.b * (f * 0.90));
+    }
+    if mat.pattern == 2 {
+        let grain = 0.5 + 0.5 * ((p.x * 26.0 + p.y * 21.0 + 0.6 * (p.z * 14.0).sin()).sin());
+        let f = 0.68 + 0.38 * grain;
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 3 {
+        let n1 = fract((p.x * 127.1 + p.y * 311.7 + p.z * 74.7).sin() * 43758.5453);
+        let n2 = fract((p.x * 269.5 - p.z * 183.3 + p.y * 97.1 + 1.7).sin() * 43758.5453);
+        let n = 0.55 * n1 + 0.45 * n2;
+        let coarse = 0.5 + 0.5 * ((p.x * 5.0 + p.z * 4.0 + p.y * 3.0).sin());
+        let f = 0.74 + 0.30 * n + 0.10 * coarse;
+        return Color::new(a.r * f, a.g * (f * 0.96), a.b * (f * 0.90));
+    }
+    if mat.pattern == 4 {
+        let f = 0.92 + 0.12 * ((p.y * 55.0 + p.x * 9.0 + p.z * 7.0).sin());
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 5 {
+        let f = 0.92
+            + 0.11 * ((p.x * 60.0 + p.y * 45.0).sin()) * ((p.z * 50.0).sin() * 0.5 + 0.5);
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    a
+}
+
+fn shade_direct(mat: &PBRMaterial, n: Vec3, v: Vec3, l: Vec3, light: Color) -> Color {
+    let ndl = n.dot(l);
+    if ndl <= 0.0 {
+        return Color::zero();
+    }
+    let h = v.add(l).normalize();
+    let ndh = fmax(n.dot(h), 0.0);
+    let ndv = fmax(n.dot(v), 0.001);
+    let vdh = fmax(v.dot(h), 0.0);
+    let rough = fmax(mat.roughness, 0.045);
+    let a = rough * rough;
+    let a2 = a * a;
+    let dden = ndh * ndh * (a2 - 1.0) + 1.0;
+    let ndf = a2 / (PI * dden * dden + 1e-6);
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let g1l = ndl / (ndl * (1.0 - k) + k);
+    let g1v = ndv / (ndv * (1.0 - k) + k);
+    let g = g1l * g1v;
+    let omv = 1.0 - vdh;
+    let omv2 = omv * omv;
+    let omv5 = omv2 * omv2 * omv;
+    let metal = mat.metalness;
+    let f0r = 0.04 + (mat.albedo.r - 0.04) * metal;
+    let f0g = 0.04 + (mat.albedo.g - 0.04) * metal;
+    let f0b = 0.04 + (mat.albedo.b - 0.04) * metal;
+    let fr = f0r + (1.0 - f0r) * omv5;
+    let fg = f0g + (1.0 - f0g) * omv5;
+    let fb = f0b + (1.0 - f0b) * omv5;
+    let spec_scale = fmin(ndf * g / (4.0 * ndl * ndv + 1e-4), 4.0) * 0.5;
+    let diff_scale = (1.0 - metal) * (1.0 / PI);
+    let dr = (mat.albedo.r * diff_scale + fr * spec_scale) * ndl * light.r;
+    let dg = (mat.albedo.g * diff_scale + fg * spec_scale) * ndl * light.g;
+    let db = (mat.albedo.b * diff_scale + fb * spec_scale) * ndl * light.b;
+    Color::new(dr, dg, db)
+}
+
+fn sky_color(rd: Vec3, sun_dir: Vec3) -> Color {
+    let horizon = Color::new(0.58, 0.78, 0.99);
+    let zenith = Color::new(0.06, 0.26, 0.84);
+    let mut c = horizon.mix(zenith, clamp01(rd.y * 1.25).sqrt());
+    let sd = fmax(rd.dot(sun_dir), 0.0);
+    let s2 = sd * sd;
+    let s4 = s2 * s2;
+    let s8 = s4 * s4;
+    c = c.add(Color::new(1.0, 0.78, 0.45).scale(s8 * 0.22 + s8 * s8 * 0.35));
+    if rd.y > 0.02 {
+        let inv = 1.0 / (rd.y + 0.18);
+        let cx = rd.x * inv * 1.2;
+        let cz = rd.z * inv * 1.2;
+        let n1 = (cx * 1.7 + 0.8 * (cz * 1.3).sin()).sin();
+        let n2 = (cz * 2.9 - 0.6 * (cx * 2.1).sin() + 1.7).sin();
+        let n3 = ((cx + cz) * 4.1 + 0.5).sin();
+        let cloud = 0.45 + 0.26 * n1 + 0.15 * n2 + 0.07 * n3;
+        if cloud > 0.74 {
+            let a = fmin((cloud - 0.74) * 1.45, 0.55);
+            c = c.mix(Color::new(1.0, 0.97, 0.94), a * fmin(rd.y * 3.0, 1.0));
+        }
+    }
+    if rd.y < 0.0 {
+        c = c.mix(Color::new(0.85, 0.55, 0.32), fmin(-rd.y * 2.0, 0.8));
+    }
+    c
+}
+
+fn tonemap_channel(x: f64) -> u8 {
+    let v = fmax(x, 0.0);
+    let mapped = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+    let g = clamp01(mapped).sqrt();
+    (g * 255.0 + 0.5) as u8
+}
+
+fn shade(
+    scene: &Scene,
+    bvh: &BvhData,
+    hit: &Hit,
+    rd: Vec3,
+    cam_pos: Vec3,
+    sun_dir: Vec3,
+    sun_rgb: Color,
+    rim_dir: Vec3,
+    rim_rgb: Color,
+    stack: &mut Vec<i32>,
+) -> Color {
+    let p = cam_pos.add(rd.scale(hit.t));
+    let m = scene.meshes[hit.index];
+    let mut n = mesh_normal(&m, p);
+    if n.dot(rd) > 0.0 {
+        n = n.scale(-1.0);
+    }
+    let v = rd.scale(-1.0);
+    let mut mat = m.mat;
+    mat.albedo = pattern_albedo(&m.mat, p);
+    let mut col = mat.emissive.scale(mat.emissive_strength);
+
+    let hemi_t = clamp01(0.5 + 0.5 * n.y);
+    let hemi = scene.ambient_ground.mix(scene.ambient_sky, hemi_t).scale(0.42);
+    let diff_k = 1.0 - 0.55 * mat.metalness;
+    col = col.add(mat.albedo.mul(hemi).scale(diff_k));
+
+    if mat.metalness > 0.0 {
+        let rdir = rd.scale(-1.0).add(n.scale(2.0 * n.dot(rd)));
+        let env_t = clamp01(0.5 + 0.5 * rdir.y);
+        let env = scene.ambient_ground.mix(scene.ambient_sky, env_t).scale(0.62);
+        let gloss = 0.32 + 0.5 * (1.0 - mat.roughness);
+        col = col.add(env.mul(mat.albedo).scale(mat.metalness * gloss));
+    }
+
+    let sp = p.add(n.scale(0.004));
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, sun_dir.x, sun_dir.y, sun_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, sun_dir, sun_rgb));
+    }
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, rim_dir.x, rim_dir.y, rim_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, rim_dir, rim_rgb));
+    }
+
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let lp = scene.point_lights[li];
+        let tol = lp.position.sub(p);
+        let d2 = tol.dot(tol);
+        if d2 > 0.0001 {
+            let dist = d2.sqrt();
+            let l = tol.scale(1.0 / dist);
+            let att = 1.0 / (1.0 + 0.35 * d2);
+            col = col.add(shade_direct(&mat, n, v, l, lp.color.scale(lp.intensity * att)));
+        }
+        li += 1;
+    }
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+struct Renderer {
+    width: usize,
+    height: usize,
+    samples: usize,
+    exposure: f64,
+}
+
+impl Renderer {
+    fn new(width: usize, height: usize, samples: usize) -> Renderer {
+        Renderer { width: width, height: height, samples: samples, exposure: 0.82 }
+    }
+
+    fn render(&self, scene: &Scene, camera: &Camera) -> Vec<u8> {
+        let mut out: Vec<u8> = Vec::with_capacity(self.width * self.height * 3);
+        let bvh = build_bvh(&scene.meshes);
+        let cam_pos = camera.position;
+        let fwd = camera.target.sub(cam_pos).normalize();
+        let right = fwd.cross(Vec3::new(0.0, 1.0, 0.0)).normalize();
+        let up = right.cross(fwd).normalize();
+        let ht = camera.fov * 0.5 * PI / 180.0;
+        let half_h = ht.sin() / ht.cos();
+        let half_w = half_h * camera.aspect;
+
+        let sun_base = scene.sun.direction.normalize();
+        let mut st1 = sun_base.cross(Vec3::new(0.0, 1.0, 0.0));
+        if st1.length() < 1e-4 {
+            st1 = Vec3::new(1.0, 0.0, 0.0);
+        }
+        st1 = st1.normalize();
+        let st2 = sun_base.cross(st1).normalize();
+        let sun_rgb = scene.sun.color.scale(scene.sun.intensity);
+        let rim_dir = scene.rim.direction.normalize();
+        let rim_rgb = scene.rim.color.scale(scene.rim.intensity);
+
+        let to_lamp = scene.lamp_position.sub(cam_pos);
+        let lamp_dist = to_lamp.length();
+        let lamp_dir = to_lamp.scale(1.0 / fmax(lamp_dist, 1e-4));
+
+        let cols = if self.samples >= 8 {
+            4usize
+        } else if self.samples >= 4 {
+            2usize
+        } else {
+            1usize
+        };
+        let mut rows = self.samples / cols;
+        if rows < 1 {
+            rows = 1;
+        }
+        let inv_spp = 1.0 / (self.samples as f64);
+        let mut stack: Vec<i32> = Vec::new();
+
+        let mut py = 0usize;
+        while py < self.height {
+            let mut px = 0usize;
+            while px < self.width {
+                let mut cr = 0.0f64;
+                let mut cg = 0.0f64;
+                let mut cb = 0.0f64;
+                let mut s = 0usize;
+                while s < self.samples {
+                    let cx = s % cols;
+                    let cy = (s / cols) % rows;
+                    let jx = rand_unit(px, py, s * 5 + 1);
+                    let jy = rand_unit(px, py, s * 5 + 2);
+                    let ox = (cx as f64 + jx) / (cols as f64);
+                    let oy = (cy as f64 + jy) / (rows as f64);
+                    let ndcx = (2.0 * ((px as f64 + ox) / (self.width as f64)) - 1.0) * half_w;
+                    let ndcy = (1.0 - 2.0 * ((py as f64 + oy) / (self.height as f64))) * half_h;
+                    let rd = fwd.add(right.scale(ndcx)).add(up.scale(ndcy)).normalize();
+                    let hit = trace(
+                        scene, &bvh,
+                        cam_pos.x, cam_pos.y, cam_pos.z,
+                        rd.x, rd.y, rd.z,
+                        &mut stack,
+                    );
+                    let mut col = Color::zero();
+                    if hit.hit {
+                        let j1 = rand_unit(px, py, 1000 + s * 5 + 3) * 2.0 - 1.0;
+                        let j2 = rand_unit(px, py, 1000 + s * 5 + 4) * 2.0 - 1.0;
+                        let ldir = sun_base.add(st1.scale(j1 * 0.035)).add(st2.scale(j2 * 0.035)).normalize();
+                        col = shade(
+                            scene, &bvh, &hit, rd, cam_pos,
+                            ldir, sun_rgb, rim_dir, rim_rgb, &mut stack,
+                        );
+                    } else {
+                        col = sky_color(rd, sun_base);
+                    }
+                    if !hit.hit {
+                        let g = fmax(rd.dot(lamp_dir), 0.0);
+                        let g2 = g * g;
+                        let g4 = g2 * g2;
+                        let g8 = g4 * g4;
+                        let g16 = g8 * g8;
+                        let g32 = g16 * g16;
+                        let g64 = g32 * g32;
+                        let g128 = g64 * g64;
+                        let g256 = g128 * g128;
+                        let g512 = g256 * g256;
+                        let halo = g128 * 0.04 + g256 * 0.34 + g512 * 0.85;
+                        col = col.add(Color::new(1.0, 0.72, 0.30).scale(halo));
+                    }
+                    cr += col.r;
+                    cg += col.g;
+                    cb += col.b;
+                    s += 1;
+                }
+                out.push(tonemap_channel(cr * inv_spp * self.exposure));
+                out.push(tonemap_channel(cg * inv_spp * self.exposure));
+                out.push(tonemap_channel(cb * inv_spp * self.exposure));
+                px += 1;
+            }
+            py += 1;
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Scene content: stratified canyon, track with expansion gap, locomotive,
+// striped-cap worker, set dressing, lights and animation
+// ---------------------------------------------------------------------------
+
+// AnimeRattle consolidated 2D SDF library — sdf2d_clean.rt
+// Pure Rattle. Concatenate below studio_engine.rt (or import as a library crate).
+// Requires: PI, Color, clamp01, fmin, fmax from the engine.
+//
+// Conventions:
+//   * All coordinates are 2D in pixels/world units; +Y is up; angles in radians.
+//   * Every sd2_* function returns a signed distance: negative inside, zero on
+//     the boundary, positive outside.
+//   * Stroke thickness parameters (`thick`, `stroke`) are full widths; the
+//     half-width is thick * 0.5. `r` in capsule/ring functions is the radius.
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn sd2_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn sd2_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+// ---------------------------------------------------------------------------
+// Core primitives (all exact signed distances except ellipse approximation)
+// ---------------------------------------------------------------------------
+
+pub fn sd2_circle(px: f64, py: f64, r: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    d - r
+}
+
+// First-order gradient-corrected ellipse distance (exact sign & boundary).
+pub fn sd2_ellipse(px: f64, py: f64, rx: f64, ry: f64) -> f64 {
+    let arx = rx.abs();
+    let ary = ry.abs();
+    if arx < 1.0e-9 || ary < 1.0e-9 {
+        return (px * px + py * py).sqrt() - fmax(arx, ary);
+    }
+    let ax = px / arx;
+    let ay = py / ary;
+    let k0 = (ax * ax + ay * ay).sqrt();
+    if k0 < 1.0e-9 {
+        return -fmin(arx, ary);
+    }
+    let bx = px / (arx * arx);
+    let by = py / (ary * ary);
+    let k1 = (bx * bx + by * by).sqrt();
+    if k1 < 1.0e-12 {
+        return -fmin(arx, ary);
+    }
+    k0 * (k0 - 1.0) / k1
+}
+
+// bx/by are outer half-extents (the rounding radius r is included inside them).
+pub fn sd2_round_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let rr = fmax(fmin(r, fmin(bx, by)), 0.0);
+    let qx = px.abs() - (bx - rr);
+    let qy = py.abs() - (by - rr);
+    let ox = fmax(qx, 0.0);
+    let oy = fmax(qy, 0.0);
+    let outside = (ox * ox + oy * oy).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - rr
+}
+
+pub fn sd2_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_seg_dist(px, py, ax, ay, bx, by) - r
+}
+
+// Exact signed distance to a triangle given by three vertices (winding agnostic).
+pub fn sd2_triangle(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+) -> f64 {
+    let d0 = sd2_seg_dist(px, py, ax, ay, bx, by);
+    let d1 = sd2_seg_dist(px, py, bx, by, cx, cy);
+    let d2 = sd2_seg_dist(px, py, cx, cy, ax, ay);
+    let d = fmin(d0, fmin(d1, d2));
+
+    let s0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    let s1 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    let s2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    let has_neg = (s0 < 0.0) || (s1 < 0.0) || (s2 < 0.0);
+    let has_pos = (s0 > 0.0) || (s1 > 0.0) || (s2 > 0.0);
+    if has_neg && has_pos {
+        d
+    } else {
+        -d
+    }
+}
+
+// Five-point star pointing +Y. r = outer radius, rf = inner/outer radius ratio.
+pub fn sd2_star5(px: f64, py: f64, r: f64, rf: f64) -> f64 {
+    let k1x = 0.809016994375;
+    let k1y = -0.587785252292;
+    let k2x = -k1x;
+    let k2y = k1y;
+
+    let mut qx = px.abs();
+    let mut qy = py;
+
+    let d1 = qx * k1x + qy * k1y;
+    if d1 > 0.0 {
+        qx -= 2.0 * d1 * k1x;
+        qy -= 2.0 * d1 * k1y;
+    }
+    let d2 = qx * k2x + qy * k2y;
+    if d2 > 0.0 {
+        qx -= 2.0 * d2 * k2x;
+        qy -= 2.0 * d2 * k2y;
+    }
+    qx = qx.abs();
+    qy -= r;
+
+    let bax = rf * (-k1y);
+    let bay = rf * k1x - 1.0;
+    let denom = bax * bax + bay * bay;
+    let h = if denom < 1.0e-12 {
+        0.0
+    } else {
+        fmax(fmin((qx * bax + qy * bay) / denom, r), 0.0)
+    };
+    let ex = qx - bax * h;
+    let ey = qy - bay * h;
+    let dist = (ex * ex + ey * ey).sqrt();
+    let cross = qy * bax - qx * bay;
+    if cross < 0.0 {
+        -dist
+    } else {
+        dist
+    }
+}
+
+// Circular arc of radius r and full thickness `thick`, centred on the -Y axis
+// (a U/smile arc), spanning +/- half_angle radians.
+pub fn sd2_arc(px: f64, py: f64, r: f64, half_angle: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let ha = half_angle.abs();
+    let half_t = thick * 0.5;
+
+    if ha >= PI {
+        return (d - r).abs() - half_t;
+    }
+
+    let mut ang = py.atan2(px) + PI * 0.5;
+    if ang > PI {
+        ang -= 2.0 * PI;
+    }
+    if ang < -PI {
+        ang += 2.0 * PI;
+    }
+
+    if ang.abs() <= ha {
+        (d - r).abs() - half_t
+    } else {
+        let a1 = -PI * 0.5 + ha;
+        let a2 = -PI * 0.5 - ha;
+        let e1x = r * a1.cos();
+        let e1y = r * a1.sin();
+        let e2x = r * a2.cos();
+        let e2y = r * a2.sin();
+        let d1 = ((px - e1x) * (px - e1x) + (py - e1y) * (py - e1y)).sqrt();
+        let d2 = ((px - e2x) * (px - e2x) + (py - e2y) * (py - e2y)).sqrt();
+        fmin(d1, d2) - half_t
+    }
+}
+
+pub fn sd2_ring(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    (d - r).abs() - thick * 0.5
+}
+
+// Stroke distance to a quadratic bezier polyline, 32 segments.
+// `thick` is the full stroke width.
+pub fn sd2_bezier_quad(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+    thick: f64,
+) -> f64 {
+    let steps = 32;
+    let mut best = 1.0e18;
+    let mut prev_x = ax;
+    let mut prev_y = ay;
+    let mut i = 1;
+    while i <= steps {
+        let t = (i as f64) / (steps as f64);
+        let mt = 1.0 - t;
+        let w0 = mt * mt;
+        let w1 = 2.0 * mt * t;
+        let w2 = t * t;
+        let cur_x = w0 * ax + w1 * bx + w2 * cx;
+        let cur_y = w0 * ay + w1 * by + w2 * cy;
+        let dist = sd2_seg_dist(px, py, prev_x, prev_y, cur_x, cur_y);
+        if dist < best {
+            best = dist;
+        }
+        prev_x = cur_x;
+        prev_y = cur_y;
+        i += 1;
+    }
+    best - thick * 0.5
+}
+
+// ---------------------------------------------------------------------------
+// Iconographic SDFs
+// ---------------------------------------------------------------------------
+
+pub fn sd2_speech_bubble(px: f64, py: f64, w: f64, h: f64) -> f64 {
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let r = fmin(hw, hh) * 0.35;
+    let body = sd2_round_box(px, py, hw, hh, r);
+
+    let bx = -hw * 0.30;
+    let tax = bx - w * 0.11;
+    let tbx = bx + w * 0.11;
+    let tipx = -hw * 0.62;
+    let tipy = -hh - h * 0.42;
+    let tail = sd2_triangle(px, py, tax, -hh, tbx, -hh, tipx, tipy);
+    fmin(body, tail)
+}
+
+// Signed check-mark glyph scaled by `scale` (stroke half-width 0.10 * scale).
+pub fn sd2_check(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let short = sd2_capsule(x, y, -0.42, 0.04, -0.12, -0.26, 0.10);
+    let long = sd2_capsule(x, y, -0.12, -0.26, 0.44, 0.34, 0.10);
+    fmin(short, long) * s
+}
+
+// Diagonal X glyph scaled by `scale` (stroke radius 0.10 * scale, half arm 0.36).
+pub fn sd2_cross(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let a = 0.36;
+    let d1 = sd2_capsule(x, y, -a, -a, a, a, 0.10);
+    let d2 = sd2_capsule(x, y, -a, a, a, -a, 0.10);
+    fmin(d1, d2) * s
+}
+
+// Rounded triangle with an exclamation cut-out.
+pub fn sd2_warning_icon(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let tri = sd2_triangle(x, y, 0.0, 0.46, -0.42, -0.30, 0.42, -0.30);
+    let bar = sd2_capsule(x, y, 0.0, 0.18, 0.0, 0.02, 0.055);
+    let dot = sd2_circle(x, y + 0.14, 0.055);
+    let excl = fmin(bar, dot);
+    fmax(tri, -excl) * s
+}
+
+// ---------------------------------------------------------------------------
+// Boolean ops + ink compositing
+// ---------------------------------------------------------------------------
+
+// Quadratic smooth-min: C1-continuous union of two SDFs with blend radius k.
+pub fn op_smooth_union(d1: f64, d2: f64, k: f64) -> f64 {
+    if k <= 0.0 {
+        return fmin(d1, d2);
+    }
+    let h = clamp01(0.5 + 0.5 * (d2 - d1) / k);
+    d2 + (d1 - d2) * h - k * h * (1.0 - h)
+}
+
+// Composite an inked shape over a base layer.
+// Fill covers d <= 0; the ink outline occupies d in [0, stroke] (outer stroke).
+pub fn ink_layer(
+    base: Color,
+    base_a: f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) -> (Color, f64) {
+    let aaw = fmax(aa, 1.0e-6);
+    let fill_cov = 1.0 - sd2_sstep(-aaw, aaw, d);
+    let ink_cov = 1.0 - sd2_sstep(-aaw, aaw, d - stroke);
+
+    let c1 = base.mix(ink, ink_cov);
+    let a1 = ink_cov + clamp01(base_a) * (1.0 - ink_cov);
+    let c2 = c1.mix(fill, fill_cov);
+    let a2 = fill_cov + a1 * (1.0 - fill_cov);
+    (c2, clamp01(a2))
+}
+// AnimeRattle 2D Motion Graphics, Kinetic Typography & 3D World-Anchored
+// Callout Overlay Engine — mograph2d.rt
+//
+// Pure Rattle. Concatenate below base_engine.rt + sdf2d_clean.rt (or below
+// studio_engine.rt + sdf2d_clean.rt). No `fn main()`.
+//
+// Requires from the engine: Vec3, Color, Camera, PI, fmin, fmax, clamp01.
+// Requires from sdf2d_clean.rt: sd2_round_box, sd2_triangle.
+//
+// Conventions:
+//   * Buffers are RGB24 (`w * h * 3` bytes), row 0 at the top, like the
+//     engine's Renderer output.
+//   * Overlay positions are pixel coordinates; pixel (x, y) covers
+//     [x, x+1) x [y, y+1) with its centre at (x+0.5, y+0.5).
+//   * Color channels are linear 0..1 floats, converted to 8-bit on write.
+//   * `glyph_row` bit layout: bits 4..0 are glyph columns 0..4 left-to-right.
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn mg_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    if e1 <= e0 {
+        return if x < e0 { 0.0 } else { 1.0 };
+    }
+    let t = clamp01((x - e0) / (e1 - e0));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn mg_to_u8(v: f64) -> u8 {
+    (clamp01(v) * 255.0 + 0.5) as u8
+}
+
+fn mg_put_px(rgb: &mut Vec<u8>, w: usize, h: usize, x: i32, y: i32, c: Color) {
+    if x < 0 || y < 0 {
+        return;
+    }
+    let xu = x as usize;
+    let yu = y as usize;
+    if xu >= w || yu >= h {
+        return;
+    }
+    let idx = (yu * w + xu) * 3;
+    if idx + 2 >= rgb.len() {
+        return;
+    }
+    rgb[idx] = mg_to_u8(c.r);
+    rgb[idx + 1] = mg_to_u8(c.g);
+    rgb[idx + 2] = mg_to_u8(c.b);
+}
+
+fn mg_blend_px(rgb: &mut Vec<u8>, w: usize, h: usize, x: i32, y: i32, c: Color, a: f64) {
+    if x < 0 || y < 0 {
+        return;
+    }
+    let xu = x as usize;
+    let yu = y as usize;
+    if xu >= w || yu >= h {
+        return;
+    }
+    let alpha = clamp01(a);
+    if alpha <= 0.0 {
+        return;
+    }
+    let idx = (yu * w + xu) * 3;
+    if idx + 2 >= rgb.len() {
+        return;
+    }
+    let sr = clamp01(c.r) * 255.0;
+    let sg = clamp01(c.g) * 255.0;
+    let sb = clamp01(c.b) * 255.0;
+    let dr = rgb[idx] as f64;
+    let dg = rgb[idx + 1] as f64;
+    let db = rgb[idx + 2] as f64;
+    let nr = dr + (sr - dr) * alpha;
+    let ng = dg + (sg - dg) * alpha;
+    let nb = db + (sb - db) * alpha;
+    rgb[idx] = mg_to_u8(nr / 255.0);
+    rgb[idx + 1] = mg_to_u8(ng / 255.0);
+    rgb[idx + 2] = mg_to_u8(nb / 255.0);
+}
+
+fn mg_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn mg_text_cell_bit(bytes: &[u8], col: i32, row: i32) -> bool {
+    if row < 0 || row >= 7 || col < 0 {
+        return false;
+    }
+    let cu = col as usize;
+    let ci = cu / 6;
+    let cc = cu % 6;
+    if ci >= bytes.len() || cc >= 5 {
+        return false;
+    }
+    let bits = glyph_row(bytes[ci], row as usize);
+    ((bits >> (4 - cc)) & 1) != 0
+}
+
+// ---------------------------------------------------------------------------
+// Built-in 5x7 crisp bitmap font
+// ---------------------------------------------------------------------------
+
+// Returns one 5-bit row (bits 4..0 = columns 0..4 left-to-right) of the 5x7
+// glyph for `ch`. Lowercase letters map to uppercase. Space returns 0.
+// Unknown characters and rows outside 0..7 return 0.
+pub fn glyph_row(ch: u8, row: usize) -> u8 {
+    if row >= 7 {
+        return 0;
+    }
+    let mut c: u8 = ch;
+    if c >= 97 && c <= 122 {
+        c = c - 32;
+    }
+    let rows: [u8; 7] = match c {
+        65 => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // A
+        66 => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E], // B
+        67 => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E], // C
+        68 => [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E], // D
+        69 => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F], // E
+        70 => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10], // F
+        71 => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F], // G
+        72 => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // H
+        73 => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E], // I
+        74 => [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C], // J
+        75 => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11], // K
+        76 => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F], // L
+        77 => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11], // M
+        78 => [0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11], // N
+        79 => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // O
+        80 => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10], // P
+        81 => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D], // Q
+        82 => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11], // R
+        83 => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E], // S
+        84 => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04], // T
+        85 => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // U
+        86 => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04], // V
+        87 => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11], // W
+        88 => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11], // X
+        89 => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04], // Y
+        90 => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F], // Z
+        48 => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E], // 0
+        49 => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E], // 1
+        50 => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F], // 2
+        51 => [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E], // 3
+        52 => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02], // 4
+        53 => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E], // 5
+        54 => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E], // 6
+        55 => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08], // 7
+        56 => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E], // 8
+        57 => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C], // 9
+        33 => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04], // !
+        63 => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04], // ?
+        46 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04], // .
+        44 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x08], // ,
+        58 => [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00], // :
+        45 => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00], // -
+        43 => [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00], // +
+        37 => [0x19, 0x1A, 0x04, 0x08, 0x10, 0x03, 0x03], // %
+        47 => [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10], // /
+        _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    };
+    rows[row]
+}
+
+// ---------------------------------------------------------------------------
+// Text overlay: crisp centered bitmap captions with 1-cell dark outline
+// ---------------------------------------------------------------------------
+
+// Draws `text` centered on (cx, cy). Each font pixel is `scale` screen pixels.
+// Glyph advance is 6 cells (5 + 1 gap); outline is one glyph cell around each
+// lit cell, drawn in `outline` behind the `fill` cells.
+pub fn draw_text_overlay(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    text: &str,
+    cx: i32,
+    cy: i32,
+    scale: i32,
+    fill: Color,
+    outline: Color,
+) {
+    let bytes = text.as_bytes();
+    let n = bytes.len();
+    if n == 0 {
+        return;
+    }
+    let sc = if scale < 1 { 1 } else { scale };
+    let ni = n as i32;
+    let text_cols = ni * 6 - 1;
+    let text_w = text_cols * sc;
+    let text_h = 7 * sc;
+    let x0 = cx - text_w / 2;
+    let y0 = cy - text_h / 2;
+
+    let mut gy: i32 = -1;
+    while gy <= 7 {
+        let mut gx: i32 = -1;
+        while gx <= text_cols {
+            let is_fill = mg_text_cell_bit(bytes, gx, gy);
+            let mut is_outline = false;
+            if !is_fill {
+                let mut oy: i32 = -1;
+                while oy <= 1 {
+                    let mut ox: i32 = -1;
+                    while ox <= 1 {
+                        if !(ox == 0 && oy == 0) {
+                            if mg_text_cell_bit(bytes, gx + ox, gy + oy) {
+                                is_outline = true;
+                            }
+                        }
+                        ox += 1;
+                    }
+                    oy += 1;
+                }
+            }
+            if is_fill || is_outline {
+                let px0 = x0 + gx * sc;
+                let py0 = y0 + gy * sc;
+                let col = if is_fill { fill } else { outline };
+                let mut py = py0;
+                while py < py0 + sc {
+                    let mut px = px0;
+                    while px < px0 + sc {
+                        mg_put_px(rgb, w, h, px, py, col);
+                        px += 1;
+                    }
+                    py += 1;
+                }
+            }
+            gx += 1;
+        }
+        gy += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Callout pill badge
+// ---------------------------------------------------------------------------
+
+// Anti-aliased rounded pill centered on (cx, cy) with a `border` stroke, `bg`
+// body and centered crisp `fg` text.
+pub fn draw_callout_pill(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    text: &str,
+    cx: i32,
+    cy: i32,
+    scale: i32,
+    bg: Color,
+    border: Color,
+    fg: Color,
+) {
+    let sc = if scale < 1 { 1 } else { scale };
+    let n = text.as_bytes().len() as i32;
+    let text_w = if n > 0 { (n * 6 - 1) * sc } else { 0 };
+    let text_h = 7 * sc;
+
+    let pad_x = (sc as f64) * 2.0 + 4.0;
+    let pad_y = (sc as f64) * 1.2 + 3.0;
+    let mut half_h = (text_h as f64) * 0.5 + pad_y;
+    let mut half_w = (text_w as f64) * 0.5 + pad_x;
+    if half_w < half_h {
+        half_w = half_h;
+    }
+    if half_h < 2.0 {
+        half_h = 2.0;
+    }
+    let radius = half_h;
+    let mut bw = fmax(2.5, (sc as f64) * 0.7);
+    if bw > half_h * 0.5 {
+        bw = half_h * 0.5;
+    }
+    let iw = fmax(half_w - bw, 0.5);
+    let ih = fmax(half_h - bw, 0.5);
+    let ir = fmax(radius - bw, 0.0);
+
+    let cxf = cx as f64;
+    let cyf = cy as f64;
+    let aa = 0.75;
+    let x_min = (cxf - half_w - 2.0).floor() as i32;
+    let x_max = (cxf + half_w + 2.0).ceil() as i32;
+    let y_min = (cyf - half_h - 2.0).floor() as i32;
+    let y_max = (cyf + half_h + 2.0).ceil() as i32;
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let lx = (x as f64 + 0.5) - cxf;
+            let ly = (y as f64 + 0.5) - cyf;
+            let d_out = sd2_round_box(lx, ly, half_w, half_h, radius);
+            let cov_out = 1.0 - mg_sstep(-aa, aa, d_out);
+            if cov_out > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, border, cov_out);
+                let d_in = sd2_round_box(lx, ly, iw, ih, ir);
+                let cov_in = 1.0 - mg_sstep(-aa, aa, d_in);
+                if cov_in > 0.001 {
+                    mg_blend_px(rgb, w, h, x, y, bg, cov_in * cov_out);
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+
+    draw_text_overlay(rgb, w, h, text, cx, cy, sc, fg, bg);
+}
+
+// ---------------------------------------------------------------------------
+// Anti-aliased circular progress / countdown ring gauge
+// ---------------------------------------------------------------------------
+
+// Draws a circular ring of radius `radius` and full thickness `thick` centred
+// at (cx, cy). `progress` is clamped to 0..1 and fills clockwise from 12
+// o'clock. The unfilled track is a dimmed version of `col`.
+pub fn draw_ring_gauge_2d(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    cx: f64,
+    cy: f64,
+    radius: f64,
+    thick: f64,
+    progress: f64,
+    col: Color,
+) {
+    let rr = fmax(radius, 0.5);
+    let th = fmax(thick, 0.5);
+    let p = clamp01(progress);
+    let aa = 0.8;
+    let outer = rr + th * 0.5 + 2.0;
+    let x_min = (cx - outer).floor() as i32;
+    let x_max = (cx + outer).ceil() as i32;
+    let y_min = (cy - outer).floor() as i32;
+    let y_max = (cy + outer).ceil() as i32;
+    let track = Color::new(
+        col.r * 0.22 + 0.035,
+        col.g * 0.22 + 0.035,
+        col.b * 0.22 + 0.04,
+    );
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let dx = (x as f64 + 0.5) - cx;
+            let dy = (y as f64 + 0.5) - cy;
+            let r = (dx * dx + dy * dy).sqrt();
+            let d_ring = (r - rr).abs() - th * 0.5;
+            let cov = 1.0 - mg_sstep(-aa, aa, d_ring);
+            if cov > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, track, cov * 0.78);
+                if p > 0.0001 {
+                    let mut cov_ang = 1.0;
+                    if p < 0.9999 {
+                        let mut a = dx.atan2(-dy);
+                        if a < 0.0 {
+                            a += 2.0 * PI;
+                        }
+                        let thresh = p * 2.0 * PI;
+                        let d_end = (a - thresh) * rr;
+                        let cov_end = 1.0 - mg_sstep(-aa, aa, d_end);
+                        let cov_start = if a < PI {
+                            mg_sstep(-aa, aa, a * rr)
+                        } else {
+                            1.0
+                        };
+                        cov_ang = cov_end * cov_start;
+                    }
+                    if cov_ang > 0.001 {
+                        mg_blend_px(rgb, w, h, x, y, col, cov * cov_ang);
+                    }
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3D world-to-screen projection (matches the engine's ray camera)
+// ---------------------------------------------------------------------------
+
+// Projects world point `p` through `cam` into pixel coordinates for a `w` x `h`
+// frame. Returns `(visible, x, y)` where `visible` is true only when the point
+// is in front of the camera and inside the frame. Behind-camera points return
+// `(false, 0, 0)`.
+pub fn project_3d_to_screen(p: Vec3, cam: &Camera, w: usize, h: usize) -> (bool, i32, i32) {
+    if w == 0 || h == 0 {
+        return (false, 0, 0);
+    }
+    let cam_pos = cam.position;
+    let fwd = cam.target.sub(cam_pos).normalize();
+    let mut right = fwd.cross(Vec3::new(0.0, 1.0, 0.0));
+    if right.length() < 1.0e-6 {
+        right = Vec3::new(1.0, 0.0, 0.0);
+    } else {
+        right = right.normalize();
+    }
+    let up = right.cross(fwd).normalize();
+
+    let rel = p.sub(cam_pos);
+    let z = rel.dot(fwd);
+    if z <= 1.0e-4 {
+        return (false, 0, 0);
+    }
+    let ht = cam.fov * 0.5 * PI / 180.0;
+    let half_h = ht.sin() / ht.cos();
+    if half_h.abs() < 1.0e-6 {
+        return (false, 0, 0);
+    }
+    let aspect = if cam.aspect > 1.0e-9 {
+        cam.aspect
+    } else {
+        (w as f64) / (h as f64)
+    };
+    let half_w = half_h * aspect;
+    if half_w.abs() < 1.0e-6 {
+        return (false, 0, 0);
+    }
+    let rx3 = rel.dot(right);
+    let ry3 = rel.dot(up);
+    let ndcx = rx3 / (z * half_w);
+    let ndcy = ry3 / (z * half_h);
+    let u = (ndcx + 1.0) * 0.5;
+    let v = (1.0 - ndcy) * 0.5;
+    let fx = u * (w as f64);
+    let fy = v * (h as f64);
+    let px = fx.round() as i32;
+    let py = fy.round() as i32;
+    let visible = px >= 0 && py >= 0 && px < (w as i32) && py < (h as i32);
+    (visible, px, py)
+}
+
+// ---------------------------------------------------------------------------
+// Anti-aliased 2D arrow
+// ---------------------------------------------------------------------------
+
+// Draws an anti-aliased arrow with a round-capped shaft of full width `thick`
+// from (x0, y0) to (x1, y1), with the arrowhead tip at (x1, y1), in `col`.
+pub fn draw_arrow_2d(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    thick: f64,
+    col: Color,
+) {
+    let t = fmax(thick, 0.5);
+    let rad = t * 0.5;
+    let aa = 0.75;
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let len = (dx * dx + dy * dy).sqrt();
+
+    if len < 1.0e-6 {
+        let x_min = (x0 - rad - 2.0).floor() as i32;
+        let x_max = (x0 + rad + 2.0).ceil() as i32;
+        let y_min = (y0 - rad - 2.0).floor() as i32;
+        let y_max = (y0 + rad + 2.0).ceil() as i32;
+        let mut y = y_min;
+        while y <= y_max {
+            let mut x = x_min;
+            while x <= x_max {
+                let ddx = (x as f64 + 0.5) - x0;
+                let ddy = (y as f64 + 0.5) - y0;
+                let d = (ddx * ddx + ddy * ddy).sqrt() - rad;
+                let cov = 1.0 - mg_sstep(-aa, aa, d);
+                if cov > 0.001 {
+                    mg_blend_px(rgb, w, h, x, y, col, cov);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        return;
+    }
+
+    let ux = dx / len;
+    let uy = dy / len;
+    let nx = -uy;
+    let ny = ux;
+    let hl = fmin(fmax(t * 3.5, 6.0), len * 0.8);
+    let hw = hl * 0.55 + t * 0.35;
+    let bx = x1 - ux * hl;
+    let by = y1 - uy * hl;
+    let lx = bx + nx * hw;
+    let ly = by + ny * hw;
+    let rx = bx - nx * hw;
+    let ry = by - ny * hw;
+    let sx = x1 - ux * hl * 0.75;
+    let sy = y1 - uy * hl * 0.75;
+
+    let min_x = fmin(fmin(x0, x1), fmin(lx, rx)) - rad - 2.0;
+    let max_x = fmax(fmax(x0, x1), fmax(lx, rx)) + rad + 2.0;
+    let min_y = fmin(fmin(y0, y1), fmin(ly, ry)) - rad - 2.0;
+    let max_y = fmax(fmax(y0, y1), fmax(ly, ry)) + rad + 2.0;
+    let x_min = min_x.floor() as i32;
+    let x_max = max_x.ceil() as i32;
+    let y_min = min_y.floor() as i32;
+    let y_max = max_y.ceil() as i32;
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let px = x as f64 + 0.5;
+            let py = y as f64 + 0.5;
+            let d_shaft = mg_seg_dist(px, py, x0, y0, sx, sy) - rad;
+            let d_head = sd2_triangle(px, py, x1, y1, lx, ly, rx, ry);
+            let d = fmin(d_shaft, d_head);
+            let cov = 1.0 - mg_sstep(-aa, aa, d);
+            if cov > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, col, cov);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+// ===========================================================================
+// Self-contained self-test for mograph2d.rt
+// Concatenated below: base_engine.rt + sdf2d_clean.rt + mograph2d.rt
+// ===========================================================================
+
+use std::fs;
+
+const MG_TEST_W: usize = 360;
+const MG_TEST_H: usize = 640;
+
+fn mg_tu8(v: f64) -> u8 {
+    (clamp01(v) * 255.0 + 0.5) as u8
+}
+
+fn mg_assert(cond: bool, label: &str) {
+    if !cond {
+        println!("MG_ASSERT_FAIL: {}", label);
+        panic!("MOGRAPH2D_ASSERT_FAIL");
+    }
+}
+
+fn mg_fill_buf(rgb: &mut Vec<u8>, w: usize, h: usize, c: Color) {
+    let r = mg_tu8(c.r);
+    let g = mg_tu8(c.g);
+    let b = mg_tu8(c.b);
+    let n = w * h;
+    let mut i = 0usize;
+    while i < n {
+        rgb.push(r);
+        rgb.push(g);
+        rgb.push(b);
+        i += 1;
+    }
+}
+
+fn mg_px(rgb: &Vec<u8>, w: usize, x: i32, y: i32) -> (i32, i32, i32) {
+    let idx = ((y as usize) * w + (x as usize)) * 3;
+    (rgb[idx] as i32, rgb[idx + 1] as i32, rgb[idx + 2] as i32)
+}
+
+fn mg_near(c: (i32, i32, i32), r: i32, g: i32, b: i32, tol: i32) -> bool {
+    (c.0 - r).abs() <= tol && (c.1 - g).abs() <= tol && (c.2 - b).abs() <= tol
+}
+
+fn mg_dist(c: (i32, i32, i32), r: i32, g: i32, b: i32) -> i32 {
+    (c.0 - r).abs() + (c.1 - g).abs() + (c.2 - b).abs()
+}
+
+fn mg_count_near(
+    rgb: &Vec<u8>,
+    w: usize,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    r: i32,
+    g: i32,
+    b: i32,
+    tol: i32,
+) -> i32 {
+    let mut count = 0;
+    let mut y = y0;
+    while y < y1 {
+        let mut x = x0;
+        while x < x1 {
+            let c = mg_px(rgb, w, x, y);
+            if mg_near(c, r, g, b, tol) {
+                count += 1;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    count
+}
+
+fn mg_angle_pt(cx: f64, cy: f64, r: f64, frac: f64) -> (i32, i32) {
+    let a = frac * 2.0 * PI;
+    let x = cx + r * a.sin();
+    let y = cy - r * a.cos();
+    (x.round() as i32, y.round() as i32)
+}
+
+fn mg_test_glyphs() {
+    let chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,:-+%/";
+    let bytes = chars.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        let mut sum: u32 = 0;
+        let mut r = 0usize;
+        while r < 7 {
+            let bits = glyph_row(ch, r);
+            mg_assert(bits <= 0x1F, "glyph row uses 5 bits");
+            sum += bits as u32;
+            r += 1;
+        }
+        mg_assert(sum > 0, "glyph has lit pixels");
+        i += 1;
+    }
+    let mut r = 0usize;
+    while r < 7 {
+        mg_assert(glyph_row(32, r) == 0, "space glyph is blank");
+        r += 1;
+    }
+    mg_assert(glyph_row(65, 7) == 0, "row >= 7 returns 0");
+    mg_assert(glyph_row(65, 99) == 0, "far row returns 0");
+    mg_assert(glyph_row(97, 0) == glyph_row(65, 0), "lowercase maps to uppercase");
+    mg_assert(glyph_row(65, 0) == 0x0E, "A top row");
+    mg_assert(glyph_row(65, 3) == 0x1F, "A crossbar");
+    mg_assert(glyph_row(45, 3) == 0x1F, "dash row");
+    mg_assert(glyph_row(76, 6) == 0x1F, "L bottom row");
+    mg_assert(glyph_row(37, 2) == 0x04, "% diagonal");
+    mg_assert(glyph_row(48, 3) == 0x15, "0 slash row");
+    // Unknown character is blank, not garbage.
+    let mut rs = 0u32;
+    let mut rr = 0usize;
+    while rr < 7 {
+        rs += glyph_row(64, rr) as u32;
+        rr += 1;
+    }
+    mg_assert(rs == 0, "unknown glyph blank");
+}
+
+fn mg_test_text_isolated() {
+    let mut rgb: Vec<u8> = Vec::new();
+    let bg = Color::new(0.12, 0.22, 0.34);
+    mg_fill_buf(&mut rgb, 220, 70, bg);
+    let fill = Color::new(1.0, 1.0, 1.0);
+    let out = Color::new(0.0, 0.0, 0.0);
+    draw_text_overlay(&mut rgb, 220, 70, "HIH", 110, 35, 4, fill, out);
+
+    let fill_n = mg_count_near(&rgb, 220, 0, 0, 220, 70, 255, 255, 255, 2);
+    let out_n = mg_count_near(&rgb, 220, 0, 0, 220, 70, 0, 0, 0, 2);
+    mg_assert(fill_n > 500, "text fill coverage");
+    mg_assert(out_n > 500, "text outline coverage");
+    let bg8 = (mg_tu8(bg.r) as i32, mg_tu8(bg.g) as i32, mg_tu8(bg.b) as i32);
+    mg_assert(mg_near(mg_px(&rgb, 220, 2, 2), bg8.0, bg8.1, bg8.2, 1), "text corner untouched");
+    mg_assert(mg_near(mg_px(&rgb, 220, 217, 67), bg8.0, bg8.1, bg8.2, 1), "text far corner untouched");
+
+    // Centering: bounding box of drawn pixels around (110, 35).
+    let mut min_x = 999;
+    let mut max_x = -1;
+    let mut min_y = 999;
+    let mut max_y = -1;
+    let mut y = 0;
+    while y < 70 {
+        let mut x = 0;
+        while x < 220 {
+            let c = mg_px(&rgb, 220, x, y);
+            if !mg_near(c, bg8.0, bg8.1, bg8.2, 1) {
+                if x < min_x { min_x = x; }
+                if x > max_x { max_x = x; }
+                if y < min_y { min_y = y; }
+                if y > max_y { max_y = y; }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    let cx_bbox = ((min_x + max_x) as f64) * 0.5;
+    let cy_bbox = ((min_y + max_y) as f64) * 0.5;
+    mg_assert((cx_bbox - 109.5).abs() <= 1.5, "text centered horizontally");
+    mg_assert((cy_bbox - 34.5).abs() <= 1.5, "text centered vertically");
+    // Empty text is a no-op.
+    let before = mg_px(&rgb, 220, 110, 35);
+    draw_text_overlay(&mut rgb, 220, 70, "", 110, 35, 4, fill, out);
+    let after = mg_px(&rgb, 220, 110, 35);
+    mg_assert(before == after, "empty text no-op");
+}
+
+fn mg_test_pill_isolated() {
+    let mut rgb: Vec<u8> = Vec::new();
+    let bg0 = Color::new(0.08, 0.12, 0.16);
+    mg_fill_buf(&mut rgb, 260, 90, bg0);
+    let pill_bg = Color::new(0.82, 0.10, 0.22);
+    let pill_border = Color::new(1.0, 0.84, 0.24);
+    let pill_fg = Color::new(1.0, 1.0, 1.0);
+    draw_callout_pill(
+        &mut rgb, 260, 90, "LIVE", 130, 45, 3, pill_bg, pill_border, pill_fg,
+    );
+    let br = mg_tu8(pill_border.r) as i32;
+    let bgc = mg_tu8(pill_border.g) as i32;
+    let bb = mg_tu8(pill_border.b) as i32;
+    let mr = mg_tu8(pill_bg.r) as i32;
+    let mgc = mg_tu8(pill_bg.g) as i32;
+    let mb = mg_tu8(pill_bg.b) as i32;
+    let border_n = mg_count_near(&rgb, 260, 0, 0, 260, 90, br, bgc, bb, 3);
+    let bg_n = mg_count_near(&rgb, 260, 0, 0, 260, 90, mr, mgc, mb, 3);
+    let fg_n = mg_count_near(&rgb, 260, 0, 0, 260, 90, 255, 255, 255, 3);
+    mg_assert(border_n > 150, "pill border coverage");
+    mg_assert(bg_n > 700, "pill body coverage");
+    mg_assert(fg_n > 100, "pill text coverage");
+    let bg0r = mg_tu8(bg0.r) as i32;
+    let bg0g = mg_tu8(bg0.g) as i32;
+    let bg0b = mg_tu8(bg0.b) as i32;
+    mg_assert(mg_near(mg_px(&rgb, 260, 2, 2), bg0r, bg0g, bg0b, 1), "pill corner untouched");
+    mg_assert(mg_near(mg_px(&rgb, 260, 257, 87), bg0r, bg0g, bg0b, 1), "pill far corner untouched");
+
+    // Bounds check of pill extent.
+    let mut min_x = 999;
+    let mut max_x = -1;
+    let mut min_y = 999;
+    let mut max_y = -1;
+    let mut y = 0;
+    while y < 90 {
+        let mut x = 0;
+        while x < 260 {
+            let c = mg_px(&rgb, 260, x, y);
+            if !mg_near(c, bg0r, bg0g, bg0b, 1) {
+                if x < min_x { min_x = x; }
+                if x > max_x { max_x = x; }
+                if y < min_y { min_y = y; }
+                if y > max_y { max_y = y; }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    mg_assert(min_x < 95 && max_x > 165, "pill width extent");
+    mg_assert(min_y < 35 && max_y > 55, "pill height extent");
+}
+
+fn mg_test_ring_isolated() {
+    let mut rgb: Vec<u8> = Vec::new();
+    let bg = Color::new(0.06, 0.08, 0.11);
+    mg_fill_buf(&mut rgb, 220, 220, bg);
+    let col = Color::new(0.10, 0.85, 1.0);
+    draw_ring_gauge_2d(&mut rgb, 220, 220, 110.0, 110.0, 60.0, 14.0, 0.75, col);
+    let cr = mg_tu8(col.r) as i32;
+    let cg = mg_tu8(col.g) as i32;
+    let cb = mg_tu8(col.b) as i32;
+
+    let p1 = mg_angle_pt(110.0, 110.0, 60.0, 0.125);
+    let p2 = mg_angle_pt(110.0, 110.0, 60.0, 0.375);
+    let p3 = mg_angle_pt(110.0, 110.0, 60.0, 0.625);
+    let p4 = mg_angle_pt(110.0, 110.0, 60.0, 0.875);
+    mg_assert(mg_near(mg_px(&rgb, 220, p1.0, p1.1), cr, cg, cb, 6), "ring 12.5% filled");
+    mg_assert(mg_near(mg_px(&rgb, 220, p2.0, p2.1), cr, cg, cb, 6), "ring 37.5% filled");
+    mg_assert(mg_near(mg_px(&rgb, 220, p3.0, p3.1), cr, cg, cb, 6), "ring 62.5% filled");
+    let c4 = mg_px(&rgb, 220, p4.0, p4.1);
+    mg_assert(mg_dist(c4, cr, cg, cb) > 120, "ring 87.5% on dark track");
+    mg_assert(!mg_near(c4, mg_tu8(bg.r) as i32, mg_tu8(bg.g) as i32, mg_tu8(bg.b) as i32, 1), "ring track is drawn");
+
+    // Progress clamps: 0 leaves only dim track, 1 fills the full ring.
+    let mut rgb1: Vec<u8> = Vec::new();
+    mg_fill_buf(&mut rgb1, 220, 220, bg);
+    draw_ring_gauge_2d(&mut rgb1, 220, 220, 110.0, 110.0, 60.0, 14.0, 1.0, col);
+    let q = mg_angle_pt(110.0, 110.0, 60.0, 0.875);
+    mg_assert(mg_near(mg_px(&rgb1, 220, q.0, q.1), cr, cg, cb, 6), "ring full at progress 1");
+    let mut rgb0: Vec<u8> = Vec::new();
+    mg_fill_buf(&mut rgb0, 220, 220, bg);
+    draw_ring_gauge_2d(&mut rgb0, 220, 220, 110.0, 110.0, 60.0, 14.0, 0.0, col);
+    let q1 = mg_angle_pt(110.0, 110.0, 60.0, 0.125);
+    let c0 = mg_px(&rgb0, 220, q1.0, q1.1);
+    mg_assert(mg_dist(c0, cr, cg, cb) > 120, "ring empty at progress 0");
+}
+
+fn mg_test_arrow_isolated() {
+    let mut rgb: Vec<u8> = Vec::new();
+    let bg = Color::new(0.05, 0.07, 0.10);
+    mg_fill_buf(&mut rgb, 200, 100, bg);
+    let col = Color::new(1.0, 0.93, 0.18);
+    draw_arrow_2d(&mut rgb, 200, 100, 20.0, 50.0, 180.0, 50.0, 8.0, col);
+    let cr = mg_tu8(col.r) as i32;
+    let cg = mg_tu8(col.g) as i32;
+    let cb = mg_tu8(col.b) as i32;
+    mg_assert(mg_near(mg_px(&rgb, 200, 100, 50), cr, cg, cb, 6), "arrow shaft coverage");
+    mg_assert(mg_near(mg_px(&rgb, 200, 175, 50), cr, cg, cb,6), "arrow head coverage");
+    let bgc = mg_px(&rgb, 200, 5, 5);
+    let bg0 = (mg_tu8(bg.r) as i32, mg_tu8(bg.g) as i32, mg_tu8(bg.b) as i32);
+    mg_assert(mg_near(bgc, bg0.0, bg0.1, bg0.2, 1), "arrow corner untouched");
+    let off = mg_px(&rgb, 200, 100, 75);
+    mg_assert(mg_dist(off, cr, cg, cb) > 100, "arrow is thin");
+}
+
+fn mg_build_test_scene() -> (Scene, Camera, Vec3) {
+    let mut scene = Scene::new();
+    let target = Vec3::new(1.1, 0.4, -1.0);
+    add_box(
+        &mut scene,
+        xf_at(Vec3::new(0.0, -0.55, 0.0), 0.0, 0.0, 0.0),
+        24.0,
+        1.0,
+        26.0,
+        pbr(Color::new(0.58, 0.36, 0.20), 0.92, 0.0, 1),
+    );
+    add_ellipsoid(
+        &mut scene,
+        xf_at(target, 0.0, 0.0, 0.0),
+        0.45,
+        0.45,
+        0.45,
+        pbr(Color::new(0.96, 0.66, 0.16), 0.22, 0.86, 4),
+    );
+    add_ellipsoid(
+        &mut scene,
+        xf_at(Vec3::new(-1.3, 0.27, -2.0), 0.0, 0.0, 0.0),
+        0.32,
+        0.32,
+        0.32,
+        pbr(Color::new(0.16, 0.72, 0.62), 0.35, 0.55, 0),
+    );
+    scene.sun.direction = Vec3::new(-5.2, 6.8, 4.2).normalize();
+    scene.rim.direction = Vec3::new(3.4, 3.8, -4.2).normalize();
+    let cam = Camera::perspective(
+        52.0,
+        (MG_TEST_W as f64) / (MG_TEST_H as f64),
+    )
+    .with_position(Vec3::new(0.0, 1.5, 5.5))
+    .with_target(Vec3::new(0.0, 0.9, -2.0));
+    (scene, cam, target)
+}
+
+fn mg_test_projection(cam: &Camera) {
+    // The look-at target must project to the exact centre of the frame.
+    let c = project_3d_to_screen(cam.target, cam, MG_TEST_W, MG_TEST_H);
+    mg_assert(c.0, "target visible");
+    mg_assert((c.1 - 180).abs() <= 1, "target centre x");
+    mg_assert((c.2 - 320).abs() <= 1, "target centre y");
+
+    // A point behind the camera is not visible.
+    let fwd = cam.target.sub(cam.position).normalize();
+    let behind = cam.position.sub(fwd.scale(4.0));
+    let b = project_3d_to_screen(behind, cam, MG_TEST_W, MG_TEST_H);
+    mg_assert(!b.0, "behind camera not visible");
+
+    // A point far off to the side is outside the frame.
+    let off = project_3d_to_screen(Vec3::new(-60.0, 0.9, -2.0), cam, MG_TEST_W, MG_TEST_H);
+    mg_assert(!off.0, "off-screen point not visible");
+
+    // A point right and below the target projects right and below centre.
+    let p = project_3d_to_screen(Vec3::new(1.1, 0.4, -1.0), cam, MG_TEST_W, MG_TEST_H);
+    mg_assert(p.0, "sphere point visible");
+    mg_assert(p.1 > 250 && p.1 < 330, "sphere point screen x");
+    mg_assert(p.2 > 330 && p.2 < 430, "sphere point screen y");
+}
+
+fn mg_test_full_frame() {
+    let (scene, cam, target) = mg_build_test_scene();
+    let renderer = Renderer::new(MG_TEST_W, MG_TEST_H, 2);
+    let mut rgb = renderer.render(&scene, &cam);
+
+    mg_test_projection(&cam);
+
+    // Find the projected 3D anchor and verify the render really has the sphere there.
+    let pr = project_3d_to_screen(target, &cam, MG_TEST_W, MG_TEST_H);
+    let px = pr.1;
+    let py = pr.2;
+    mg_assert(pr.0, "projected target on screen");
+    let sphere_px = mg_px(&rgb, MG_TEST_W, px, py);
+    let sky_px = mg_px(&rgb, MG_TEST_W, 5, 5);
+    mg_assert(sphere_px.0 > 90, "projected pixel is lit object");
+    mg_assert(sphere_px.0 > sphere_px.2 + 20, "projected pixel is warm gold object");
+    mg_assert(mg_dist(sphere_px, sky_px.0, sky_px.1, sky_px.2) > 60, "projected pixel differs from sky");
+
+    let far_before = mg_px(&rgb, MG_TEST_W, 5, 620);
+
+    // --- Kinetic title ---
+    let title_fill = Color::new(1.0, 0.86, 0.22);
+    let title_out = Color::new(0.04, 0.05, 0.09);
+    draw_text_overlay(
+        &mut rgb,
+        MG_TEST_W,
+        MG_TEST_H,
+        "ANIMERATTLE 3D!",
+        180,
+        72,
+        4,
+        title_fill,
+        title_out,
+    );
+    let tfr = mg_tu8(title_fill.r) as i32;
+    let tfg = mg_tu8(title_fill.g) as i32;
+    let tfb = mg_tu8(title_fill.b) as i32;
+    let tor = mg_tu8(title_out.r) as i32;
+    let tog = mg_tu8(title_out.g) as i32;
+    let tob = mg_tu8(title_out.b) as i32;
+    let title_fill_n = mg_count_near(&rgb, MG_TEST_W, 0, 48, 360, 104, tfr, tfg, tfb, 2);
+    let title_out_n = mg_count_near(&rgb, MG_TEST_W, 0, 48, 360, 104, tor, tog, tob, 4);
+    mg_assert(title_fill_n > 2500, "title fill coverage");
+    mg_assert(title_out_n > 2000, "title outline coverage");
+    let mut tmin_x = 999;
+    let mut tmax_x = -1;
+    let mut tmin_y = 999;
+    let mut tmax_y = -1;
+    let mut ty = 48;
+    while ty < 104 {
+        let mut tx = 0;
+        while tx < 360 {
+            let c = mg_px(&rgb, MG_TEST_W, tx, ty);
+            if mg_near(c, tfr, tfg, tfb, 2) {
+                if tx < tmin_x { tmin_x = tx; }
+                if tx > tmax_x { tmax_x = tx; }
+                if ty < tmin_y { tmin_y = ty; }
+                if ty > tmax_y { tmax_y = ty; }
+            }
+            tx += 1;
+        }
+        ty += 1;
+    }
+    mg_assert(tmin_x <= 6, "title spans left");
+    mg_assert(tmax_x >= 344, "title spans right");
+    mg_assert(tmin_y <= 61 && tmax_y >= 82, "title vertical extent");
+
+    // --- Callout pill above the projected target ---
+    let pill_cx = if px < 70 { 70 } else if px > 290 { 290 } else { px };
+    let pill_cy = py - 200;
+    let pill_bg = Color::new(0.82, 0.10, 0.22);
+    let pill_border = Color::new(1.0, 0.84, 0.24);
+    let pill_fg = Color::new(1.0, 1.0, 1.0);
+    draw_callout_pill(
+        &mut rgb,
+        MG_TEST_W,
+        MG_TEST_H,
+        "3D PIN",
+        pill_cx,
+        pill_cy,
+        3,
+        pill_bg,
+        pill_border,
+        pill_fg,
+    );
+    let pbr = mg_tu8(pill_border.r) as i32;
+    let pbg = mg_tu8(pill_border.g) as i32;
+    let pbb = mg_tu8(pill_border.b) as i32;
+    let pmr = mg_tu8(pill_bg.r) as i32;
+    let pmg = mg_tu8(pill_bg.g) as i32;
+    let pmb = mg_tu8(pill_bg.b) as i32;
+    let pill_border_n = mg_count_near(&rgb, MG_TEST_W, pill_cx - 72, pill_cy - 26, pill_cx + 72, pill_cy + 26, pbr, pbg, pbb, 4);
+    let pill_bg_n = mg_count_near(&rgb, MG_TEST_W, pill_cx - 72, pill_cy - 26, pill_cx + 72, pill_cy + 26, pmr, pmg, pmb, 4);
+    let pill_fg_n = mg_count_near(&rgb, MG_TEST_W, pill_cx - 72, pill_cy - 26, pill_cx + 72, pill_cy + 26, 255, 255, 255, 4);
+    mg_assert(pill_border_n > 200, "callout pill border coverage");
+    mg_assert(pill_bg_n > 400, "callout pill body coverage");
+    mg_assert(pill_fg_n > 80, "callout pill text coverage");
+
+    // --- 75% ring gauge ---
+    let gcx = 95.0;
+    let gcy = 525.0;
+    let gr = 46.0;
+    let gt = 11.0;
+    let gauge_col = Color::new(0.12, 0.88, 1.0);
+    let gcr = mg_tu8(gauge_col.r) as i32;
+    let gcg = mg_tu8(gauge_col.g) as i32;
+    let gcb = mg_tu8(gauge_col.b) as i32;
+    draw_ring_gauge_2d(&mut rgb, MG_TEST_W, MG_TEST_H, gcx, gcy, gr, gt, 0.75, gauge_col);
+    let gp1 = mg_angle_pt(gcx, gcy, gr, 0.125);
+    let gp2 = mg_angle_pt(gcx, gcy, gr, 0.375);
+    let gp3 = mg_angle_pt(gcx, gcy, gr, 0.625);
+    let gp4 = mg_angle_pt(gcx, gcy, gr, 0.875);
+    mg_assert(mg_near(mg_px(&rgb, MG_TEST_W, gp1.0, gp1.1), gcr, gcg, gcb, 8), "gauge 12.5% filled");
+    mg_assert(mg_near(mg_px(&rgb, MG_TEST_W, gp2.0, gp2.1), gcr, gcg, gcb, 8), "gauge 37.5% filled");
+    mg_assert(mg_near(mg_px(&rgb, MG_TEST_W, gp3.0, gp3.1), gcr, gcg, gcb, 8), "gauge 62.5% filled");
+    let g4 = mg_px(&rgb, MG_TEST_W, gp4.0, gp4.1);
+    mg_assert(mg_dist(g4, gcr, gcg, gcb) > 110, "gauge 87.5% is on track");
+    draw_text_overlay(
+        &mut rgb,
+        MG_TEST_W,
+        MG_TEST_H,
+        "75%",
+        95,
+        525,
+        3,
+        Color::new(1.0, 1.0, 1.0),
+        Color::new(0.02, 0.03, 0.06),
+    );
+    let gauge_text_n = mg_count_near(&rgb, MG_TEST_W, 65, 505, 125, 545, 255, 255, 255, 3);
+    mg_assert(gauge_text_n > 60, "gauge 75% label coverage");
+
+    // --- World-anchored ring around the projected 3D sphere ---
+    let anchor_col = Color::new(1.0, 0.98, 0.85);
+    draw_ring_gauge_2d(
+        &mut rgb,
+        MG_TEST_W,
+        MG_TEST_H,
+        px as f64,
+        py as f64,
+        54.0,
+        4.0,
+        1.0,
+        anchor_col,
+    );
+    let acr = mg_tu8(anchor_col.r) as i32;
+    let acg = mg_tu8(anchor_col.g) as i32;
+    let acb = mg_tu8(anchor_col.b) as i32;
+    let ap = mg_angle_pt(px as f64, py as f64, 54.0, 0.125);
+    mg_assert(
+        mg_near(mg_px(&rgb, MG_TEST_W, ap.0, ap.1), acr, acg, acb, 10),
+        "world-anchored ring on projected point",
+    );
+
+    // --- Arrow from pill down to the projected target ---
+    let arrow_col = Color::new(1.0, 0.93, 0.18);
+    let ar = mg_tu8(arrow_col.r) as i32;
+    let ag = mg_tu8(arrow_col.g) as i32;
+    let ab = mg_tu8(arrow_col.b) as i32;
+    let ay0 = (pill_cy + 22) as f64;
+    let ay1 = (py - 58) as f64;
+    draw_arrow_2d(
+        &mut rgb,
+        MG_TEST_W,
+        MG_TEST_H,
+        px as f64,
+        ay0,
+        px as f64,
+        ay1,
+        6.0,
+        arrow_col,
+    );
+    let amid = ((ay0 + ay1) * 0.5).round() as i32;
+    mg_assert(mg_near(mg_px(&rgb, MG_TEST_W, px, amid), ar, ag, ab, 8), "arrow shaft at target");
+    mg_assert(mg_near(mg_px(&rgb, MG_TEST_W, px, (ay1.round() as i32) - 5), ar, ag, ab, 8), "arrow head at target");
+
+    // --- Far pixel untouched by overlays ---
+    let far_after = mg_px(&rgb, MG_TEST_W, 5, 620);
+    mg_assert(far_after == far_before, "far corner untouched by overlays");
+
+    // --- Write PPM preview ---
+    let header = "P6\n360 640\n255\n";
+    let mut ppm: Vec<u8> = Vec::with_capacity(header.len() + rgb.len());
+    ppm.extend_from_slice(header.as_bytes());
+    ppm.extend_from_slice(&rgb);
+    let ppm_path = "/home/alfred/AnimeRattle/renders/test_mograph2d.ppm";
+    fs::write(ppm_path, &ppm).unwrap();
+    let back = fs::read(ppm_path).unwrap();
+    mg_assert(back.len() == header.len() + MG_TEST_W * MG_TEST_H * 3, "ppm byte length");
+    mg_assert(back[0] == 80 && back[1] == 54, "ppm P6 magic");
+}
+
+fn main() {
+    mg_test_glyphs();
+    mg_test_text_isolated();
+    mg_test_pill_isolated();
+    mg_test_ring_isolated();
+    mg_test_arrow_isolated();
+    mg_test_full_frame();
+    println!("MOGRAPH2D_ALL_PASS");
+}

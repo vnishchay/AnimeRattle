@@ -1,0 +1,67 @@
+// AnimeRattle AI-Native Module: fx01_sky_canyon (fx)
+// Verified compiling with real bin/rattle
+
+fn sky_canyon(rd: Vec3, sun_dir: Vec3) -> Color {
+    let up = clamp01(rd.y * 0.5 + 0.5);
+
+    // Deep zenith: rich teal-blue
+    let zenith = Color::new(0.12, 0.22, 0.55);
+    // Mid sky: warm blue
+    let mid = Color::new(0.35, 0.50, 0.78);
+    // Horizon: bright hazy warm
+    let horizon = Color::new(0.92, 0.78, 0.58);
+    // Below horizon: dusty ground haze
+    let ground_haze = Color::new(0.75, 0.58, 0.40);
+
+    let sky = if rd.y > 0.0 {
+        let t = rd.y;
+        if t < 0.15 {
+            // Near horizon: bright haze band
+            let ht = t / 0.15;
+            horizon.mix(mid, ht)
+        } else if t < 0.5 {
+            let mt = (t - 0.15) / 0.35;
+            mid.mix(zenith, mt)
+        } else {
+            zenith
+        }
+    } else {
+        let gt = clamp01(-rd.y * 3.0);
+        horizon.mix(ground_haze, gt)
+    };
+
+    // Bright horizon haze glow (wider band)
+    let horizon_dist = (rd.y).abs();
+    if horizon_dist < 0.25 {
+        let haze_t = 1.0 - horizon_dist / 0.25;
+        let haze_glow = Color::new(1.0, 0.88, 0.65);
+        let haze = haze_glow.scale(haze_t * haze_t * 0.45);
+        let result = sky.add(haze);
+        // Sun disc
+        let sun_dot = rd.dot(sun_dir.normalize());
+        if sun_dot > 0.997 {
+            let disc = Color::new(1.0, 0.95, 0.80).scale(3.5);
+            result.add(disc)
+        } else if sun_dot > 0.98 {
+            // Soft sun glow
+            let glow_t = (sun_dot - 0.98) / 0.02;
+            let glow = Color::new(1.0, 0.85, 0.55).scale(glow_t * glow_t * 1.2);
+            result.add(glow)
+        } else {
+            result
+        }
+    } else {
+        // Sun disc away from horizon
+        let sun_dot = rd.dot(sun_dir.normalize());
+        if sun_dot > 0.997 {
+            let disc = Color::new(1.0, 0.95, 0.80).scale(3.5);
+            sky.add(disc)
+        } else if sun_dot > 0.96 {
+            let glow_t = (sun_dot - 0.96) / 0.04;
+            let glow = Color::new(1.0, 0.82, 0.50).scale(glow_t * glow_t * 0.8);
+            sky.add(glow)
+        } else {
+            sky
+        }
+    }
+}

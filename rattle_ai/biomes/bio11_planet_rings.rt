@@ -1,0 +1,105 @@
+// AnimeRattle AI-Native Module: bio11_planet_rings (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_ringed_planet(scene: &mut Scene, pos: Vec3, t: f64) {
+    let tilt = 0.35;
+    let spin = t * 0.15;
+
+    // Gas giant body - banded sphere
+    let body_mat = pbr(Color::new(0.85, 0.65, 0.35), 0.55, 0.0, 3u32)
+        .with_emissive(Color::new(0.12, 0.06, 0.02), 0.15);
+    add_ellipsoid(scene, xf_at(pos, 0.0, spin, tilt), 2.8, 2.6, 2.8, body_mat);
+
+    // Subtle atmospheric bands via thin ellipsoids
+    let band_mat = pbr(Color::new(0.95, 0.75, 0.45), 0.7, 0.0, 5u32)
+        .with_emissive(Color::new(0.08, 0.04, 0.01), 0.1);
+    let mut bi = 0;
+    while bi < 4 {
+        let bf = bi as f64;
+        let y_off = (bf - 1.5) * 0.9;
+        let r_scale = (2.8 * 2.8 - y_off * y_off).sqrt();
+        add_ellipsoid(
+            scene,
+            xf_child(xf_at(pos, 0.0, spin, tilt), Vec3::new(0.0, y_off, 0.0), 0.0, 0.0, 0.0),
+            r_scale * 1.01,
+            0.12,
+            r_scale * 1.01,
+            band_mat,
+        );
+        bi += 1;
+    }
+
+    // Multi-band glowing rings
+    let ring_base = xf_at(pos, tilt, spin * 0.3, 0.0);
+    let mut ri = 0;
+    while ri < 5 {
+        let rf = ri as f64;
+        let inner_r = 3.8 + rf * 1.1;
+        let outer_r = inner_r + 0.7 + rand_unit(ri, 7, 0) * 0.4;
+        let mid_r = (inner_r + outer_r) * 0.5;
+        let thickness = 0.04 + rand_unit(ri, 3, 1) * 0.03;
+
+        let hue_shift = rf / 5.0;
+        let ring_col = Color::new(
+            0.7 + hue_shift * 0.2,
+            0.5 + hue_shift * 0.15,
+            0.3 + (1.0 - hue_shift) * 0.3,
+        );
+        let glow = Color::new(
+            0.4 + hue_shift * 0.3,
+            0.25 + hue_shift * 0.1,
+            0.15 + (1.0 - hue_shift) * 0.2,
+        );
+        let ring_mat = pbr(ring_col, 0.6, 0.1, 2u32)
+            .with_emissive(glow, 0.35 + rand_unit(ri, 11, 2) * 0.25);
+
+        // Approximate ring with flattened ellipsoid
+        add_ellipsoid(scene, xf_child(ring_base, Vec3::zero(), 0.0, 0.0, 0.0), mid_r, thickness, mid_r, ring_mat);
+        ri += 1;
+    }
+
+    // Ring particles - scattered small spheres along ring bands
+    let mut pi = 0;
+    while pi < 24 {
+        let angle = (pi as f64 / 24.0) * 2.0 * PI + spin * 0.5;
+        let band = pi % 5;
+        let band_r = 3.8 + band as f64 * 1.1 + 0.35 + rand_unit(pi, 13, 3) * 0.6;
+        let y_jit = (rand_unit(pi, 17, 4) - 0.5) * 0.08;
+        let lx = angle.cos() * band_r;
+        let lz = angle.sin() * band_r;
+        let p_size = 0.06 + rand_unit(pi, 19, 5) * 0.08;
+        let p_mat = pbr(Color::new(0.8, 0.6, 0.4), 0.5, 0.05, 1u32)
+            .with_emissive(Color::new(0.5, 0.3, 0.2), 0.2);
+        add_sphere(
+            scene,
+            xf_child(ring_base, Vec3::new(lx, y_jit, lz), 0.0, 0.0, 0.0),
+            p_size,
+            Vec3::new(1.0, 0.5, 1.0),
+            p_mat,
+        );
+        pi += 1;
+    }
+
+    // Moons
+    let moon_mat = pbr(Color::new(0.7, 0.7, 0.72), 0.65, 0.0, 0u32);
+    let moon_mat2 = pbr(Color::new(0.6, 0.55, 0.5), 0.7, 0.0, 0u32);
+
+    // Inner moon - fast orbit
+    let m1_angle = t * 1.2;
+    let m1_dist = 8.5;
+    let m1_pos = pos.add(Vec3::new(m1_angle.cos() * m1_dist, 0.4, m1_angle.sin() * m1_dist));
+    add_sphere(scene, xf_at(m1_pos, 0.0, t * 0.5, 0.0), 0.35, Vec3::new(1.0, 0.95, 1.0), moon_mat);
+
+    // Mid moon - inclined orbit
+    let m2_angle = t * 0.6 + 2.0;
+    let m2_dist = 11.0;
+    let m2_y = (m2_angle * 0.7).sin() * 1.2;
+    let m2_pos = pos.add(Vec3::new(m2_angle.cos() * m2_dist, m2_y, m2_angle.sin() * m2_dist));
+    add_sphere(scene, xf_at(m2_pos, 0.3, t * 0.3, 0.0), 0.5, Vec3::new(1.0, 1.0, 0.9), moon_mat2);
+
+    // Outer moon - slow, distant
+    let m3_angle = t * 0.25 + 4.5;
+    let m3_dist = 14.5;
+    let m3_pos = pos.add(Vec3::new(m3_angle.cos() * m3_dist, -0.8, m3_angle.sin() * m3_dist));
+    add_ellipsoid(scene, xf_at(m3_pos, 0.0, t * 0.15, 0.2), 0.6, 0.55, 0.5, moon_mat);
+}

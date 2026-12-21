@@ -1,0 +1,38 @@
+// AnimeRattle AI-Native Module: fx09_canyon_sun_rig (fx)
+// Verified compiling with real bin/rattle
+
+fn setup_canyon_lights(scene: &mut Scene) {
+    // Harsh overhead desert sun — slightly warm white, high intensity
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -0.9, 0.2).normalize(),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 3.5,
+    };
+
+    // Warm canyon bounce fill from below/side — sandy orange
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.4, 0.6, -0.3).normalize(),
+        color: Color::new(0.9, 0.55, 0.25),
+        intensity: 0.8,
+    };
+
+    // Sky ambient: bright desert blue
+    scene.ambient_sky = Color::new(0.35, 0.45, 0.65);
+
+    // Ground ambient: warm sand bounce
+    scene.ambient_ground = Color::new(0.55, 0.35, 0.18);
+
+    // Key point light near canyon floor for localized warm bounce
+    scene.add_point_light(PointLight {
+        position: Vec3::new(2.0, 0.5, 1.0),
+        color: Color::new(1.0, 0.6, 0.25),
+        intensity: 1.2,
+    });
+
+    // Secondary cool fill from opposite canyon wall
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-3.0, 1.5, -1.0),
+        color: Color::new(0.4, 0.5, 0.7),
+        intensity: 0.5,
+    });
+}

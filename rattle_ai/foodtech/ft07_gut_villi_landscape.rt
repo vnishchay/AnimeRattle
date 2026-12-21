@@ -1,0 +1,126 @@
+// AnimeRattle AI-Native Module: ft07_gut_villi_landscape (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_gut_villi(scene: &mut Scene, z_near: f64, z_far: f64) {
+    let coral = Color::new(0.92, 0.48, 0.42);
+    let coral_dark = Color::new(0.78, 0.35, 0.32);
+    let coral_light = Color::new(0.96, 0.58, 0.52);
+    let pink_tip = Color::new(0.98, 0.65, 0.60);
+
+    let villi_mat = pbr(coral, 0.55, 0.02, 1);
+    let villi_dark_mat = pbr(coral_dark, 0.60, 0.02, 2);
+    let villi_light_mat = pbr(coral_light, 0.50, 0.02, 3);
+    let tip_mat = PBRMaterial::new(pink_tip).with_roughness(0.40).with_metalness(0.0);
+
+    let base_mat = pbr(Color::new(0.82, 0.40, 0.36), 0.70, 0.01, 4);
+
+    let z_span = z_far - z_near;
+    let x_span = 12.0;
+    let cols = 28;
+    let rows = 22;
+    let dx = x_span / (cols as f64 - 1.0);
+    let dz = z_span / (rows as f64 - 1.0);
+
+    // Undulating base surface
+    let mut r = 0;
+    while r < rows {
+        let mut c = 0;
+        while c < cols {
+            let px = -x_span * 0.5 + c as f64 * dx;
+            let pz = z_near + r as f64 * dz;
+
+            let wave = 0.35 * (px * 0.7 + pz * 0.5).sin()
+                     + 0.25 * (px * 1.3 - pz * 0.9).sin()
+                     + 0.15 * (px * 2.1 + pz * 1.7).cos();
+
+            let base_y = wave - 0.5;
+
+            let xf_base = xf_at(Vec3::new(px, base_y, pz), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, xf_base, dx * 0.55, 0.12, dz * 0.55, base_mat);
+
+            // Villi fingers rising from base
+            let seed = (r * cols + c) as usize;
+            let jitter_x = (rand_unit(seed, 0, 0) - 0.5) * dx * 0.4;
+            let jitter_z = (rand_unit(seed, 1, 0) - 0.5) * dz * 0.4;
+            let height_var = 0.6 + rand_unit(seed, 2, 0) * 0.8;
+            let tilt_x = (rand_unit(seed, 3, 0) - 0.5) * 0.25;
+            let tilt_z = (rand_unit(seed, 4, 0) - 0.5) * 0.25;
+
+            let v_height = height_var;
+            let v_radius = 0.08 + rand_unit(seed, 5, 0) * 0.06;
+
+            let pick = rand_unit(seed, 6, 0);
+            let v_mat = if pick < 0.33 {
+                villi_mat
+            } else if pick < 0.66 {
+                villi_dark_mat
+            } else {
+                villi_light_mat
+            };
+
+            let v_xf = xf_at(
+                Vec3::new(px + jitter_x, base_y + v_height * 0.5, pz + jitter_z),
+                tilt_x, 0.0, tilt_z,
+            );
+            add_ellipsoid(scene, v_xf, v_radius, v_height * 0.55, v_radius, v_mat);
+
+            // Rounded tip on each villus
+            let tip_xf = xf_at(
+                Vec3::new(px + jitter_x, base_y + v_height * 1.05, pz + jitter_z),
+                tilt_x, 0.0, tilt_z,
+            );
+            add_sphere(scene, tip_xf, v_radius * 1.1, Vec3::new(1.0, 0.7, 1.0), tip_mat);
+
+            // Secondary smaller villi for density
+            if rand_unit(seed, 7, 0) > 0.55 {
+                let s2 = seed + 9973;
+                let sx = px + (rand_unit(s2, 0, 0) - 0.5) * dx * 0.6;
+                let sz = pz + (rand_unit(s2, 1, 0) - 0.5) * dz * 0.6;
+                let sh = 0.3 + rand_unit(s2, 2, 0) * 0.45;
+                let sr = 0.04 + rand_unit(s2, 3, 0) * 0.03;
+                let stx = (rand_unit(s2, 4, 0) - 0.5) * 0.3;
+                let stz = (rand_unit(s2, 5, 0) - 0.5) * 0.3;
+
+                let s_xf = xf_at(Vec3::new(sx, base_y + sh * 0.5, sz), stx, 0.0, stz);
+                add_ellipsoid(scene, s_xf, sr, sh * 0.5, sr, v_mat);
+
+                let s_tip = xf_at(Vec3::new(sx, base_y + sh * 1.0, sz), stx, 0.0, stz);
+                add_sphere(scene, s_tip, sr * 1.15, Vec3::new(1.0, 0.65, 1.0), tip_mat);
+            }
+
+            c += 1;
+        }
+        r += 1;
+    }
+
+    // Warm ambient for intestinal interior
+    scene.ambient_sky = Color::new(0.35, 0.18, 0.15);
+    scene.ambient_ground = Color::new(0.20, 0.10, 0.08);
+
+    // Soft warm key light from above
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.15, -1.0, 0.3).normalize(),
+        color: Color::new(1.0, 0.85, 0.75),
+        intensity: 1.8,
+    };
+
+    // Subtle rim for translucency feel
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.3, -0.5, -0.8).normalize(),
+        color: Color::new(1.0, 0.60, 0.50),
+        intensity: 0.7,
+    };
+
+    // A couple of warm point lights for depth
+    let mid_z = (z_near + z_far) * 0.5;
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.0, mid_z),
+        color: Color::new(1.0, 0.75, 0.60),
+        intensity: 2.5,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-3.0, 2.0, z_near + z_span * 0.25),
+        color: Color::new(0.95, 0.55, 0.45),
+        intensity: 1.5,
+    });
+}

@@ -1,0 +1,39 @@
+// AnimeRattle AI-Native Module: c15_outfit_scientist (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_outfit_scientist(scene: &mut Scene, torso_xf: Xform) {
+    let sage_green = Color::new(0.55, 0.65, 0.50);
+    let crisp_white = Color::new(0.95, 0.95, 0.97);
+    let badge_blue = Color::new(0.2, 0.4, 0.8);
+
+    let kurta_mat = pbr(sage_green, 0.7, 0.0, 0);
+    let coat_mat = pbr(crisp_white, 0.5, 0.0, 0);
+    let badge_mat = pbr(badge_blue, 0.3, 0.0, 0);
+
+    // Kurta base layer (slightly smaller to sit under the coat)
+    add_box(scene, torso_xf, 0.85, 1.2, 0.45, kurta_mat);
+
+    // Lab coat front-left panel
+    let coat_left_xf = xf_child(torso_xf, Vec3::new(-0.22, 0.0, 0.24), 0.0, 0.05, 0.0);
+    add_box(scene, coat_left_xf, 0.4, 1.15, 0.05, coat_mat);
+
+    // Lab coat front-right panel
+    let coat_right_xf = xf_child(torso_xf, Vec3::new(0.22, 0.0, 0.24), 0.0, -0.05, 0.0);
+    add_box(scene, coat_right_xf, 0.4, 1.15, 0.05, coat_mat);
+
+    // Lab coat back panel
+    let coat_back_xf = xf_child(torso_xf, Vec3::new(0.0, 0.0, -0.24), 0.0, 0.0, 0.0);
+    add_box(scene, coat_back_xf, 0.8, 1.15, 0.05, coat_mat);
+
+    // Left sleeve
+    let sleeve_left_xf = xf_child(torso_xf, Vec3::new(-0.48, 0.3, 0.0), 0.0, 0.0, 0.2);
+    add_box(scene, sleeve_left_xf, 0.15, 0.6, 0.2, coat_mat);
+
+    // Right sleeve
+    let sleeve_right_xf = xf_child(torso_xf, Vec3::new(0.48, 0.3, 0.0), 0.0, 0.0, -0.2);
+    add_box(scene, sleeve_right_xf, 0.15, 0.6, 0.2, coat_mat);
+
+    // ID Badge on the left breast (viewer's right, character's left)
+    let badge_xf = xf_child(torso_xf, Vec3::new(-0.2, 0.35, 0.28), 0.0, 0.0, 0.0);
+    add_box(scene, badge_xf, 0.12, 0.16, 0.02, badge_mat);
+}

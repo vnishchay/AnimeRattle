@@ -1,0 +1,761 @@
+// AnimeRattle clean procedural 3D VFX crate — vfx_clean.rt
+//
+// Pure Rattle library crate. Link above `studio_engine` (core, std).
+// Relies only on the stable engine surface:
+//   Scene, Vec3, Color, PBRMaterial, PointLight, add_box, add_sphere,
+//   xf_at, pbr, clamp01, fract, fmin, fmax.
+//
+// Conventions:
+//   * Y-up, radians, explicit f64 literals everywhere.
+//   * All time-driven builders are pure functions of their arguments:
+//     calling them twice with the same time produces identical geometry.
+//   * Every emitted sphere/box has strictly positive extents; invalid or
+//     negative size/count inputs are clamped so the scene stays renderable.
+//   * Particle loops use deterministic hash seeds (no global state), so
+//     motion is reproducible across frames and multithreaded renders.
+
+use std::f64::consts::PI;
+use studio_engine::{
+    add_box, add_sphere, clamp01, fmax, fract, pbr, xf_at, Color, PBRMaterial, PointLight, Scene,
+    Vec3,
+};
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn vfx_hash(i: i32, k: i32) -> f64 {
+    let mut h = i.wrapping_mul(73856093) ^ k.wrapping_mul(19349663);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4294967296.0
+}
+
+fn vfx_glow_mat(c: Color, strength: f64) -> PBRMaterial {
+    PBRMaterial::new(c)
+        .with_roughness(0.35)
+        .with_metalness(0.0)
+        .with_emissive(c, fmax(0.0, strength))
+}
+
+fn vfx_aurora_color(h: f64, layer: f64) -> Color {
+    let green = Color::new(0.10, 0.95, 0.55);
+    let teal = Color::new(0.15, 0.62, 1.00);
+    let violet = Color::new(0.55, 0.30, 0.95);
+    let base = green.mix(teal, clamp01(h * 1.4));
+    base.mix(violet, clamp01((h - 0.45) * 1.5) * (0.35 + 0.25 * layer))
+}
+
+fn vfx_portal_color(u: f64) -> Color {
+    let cool = Color::new(0.22, 0.80, 1.00);
+    let hot = Color::new(0.80, 0.30, 1.00);
+    let white = Color::new(0.92, 0.96, 1.00);
+    let mixed = cool.mix(hot, clamp01(u));
+    mixed.mix(white, clamp01(1.0 - u) * 0.35)
+}
+
+fn vfx_clamped_color(c: Color) -> Color {
+    Color::new(clamp01(c.r), clamp01(c.g), clamp01(c.b))
+}
+
+// ---------------------------------------------------------------------------
+// 1. Aurora borealis: layered emissive curtain ribbons across the sky
+// ---------------------------------------------------------------------------
+
+pub fn add_aurora_borealis(scene: &mut Scene, y_base: f64, z_pos: f64, time: f64) {
+    let mut layer: i32 = 0;
+    while layer < 3 {
+        let fl = layer as f64;
+        let z_off = (fl - 1.0) * 0.95;
+        let mut s: i32 = 0;
+        while s < 26 {
+            let fs = s as f64;
+            let u = fs / 25.0;
+            let x = (u - 0.5) * 18.0;
+            let wave = (x * 0.42 + time * 0.55 + fl * 1.7).sin();
+            let wave2 = (x * 0.90 - time * 0.35 + fl).cos();
+            let height = fmax(0.85, 2.65 + 1.35 * wave + 0.45 * wave2);
+            let y = y_base + 0.35 + height * 0.5 + 0.28 * wave2;
+            let z = z_pos + z_off + 0.55 * (x * 0.22 + time * 0.25 + fl).sin();
+            let thick = 0.15 + 0.05 * (fs * 0.7 + time * 1.1).sin().abs();
+            let hue = clamp01(0.5 + 0.5 * (x * 0.12 + time * 0.18 + fl * 0.22).sin());
+            let c = vfx_aurora_color(hue, fl);
+            let strength = 0.55 + 0.22 * (time * 0.9 + fs * 0.31).sin();
+            let mat = vfx_glow_mat(c, strength);
+            let tilt = 0.12 * (x * 0.30 + time * 0.40 + fl).sin();
+            let xf = xf_at(
+                Vec3::new(x + 0.14 * (time * 0.40 + fl).sin(), y, z),
+                tilt,
+                0.0,
+                tilt * 0.6,
+            );
+            add_sphere(scene, xf, 1.0, Vec3::new(thick, height * 0.52, thick * 0.65), mat);
+            s += 1;
+        }
+        layer += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-2.0, y_base + 2.4, z_pos + 1.5),
+        color: Color::new(0.25, 1.00, 0.55),
+        intensity: 0.90 + 0.15 * (time * 0.7).sin(),
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(3.0, y_base + 2.8, z_pos + 0.8),
+        color: Color::new(0.45, 0.55, 1.00),
+        intensity: 0.70 + 0.12 * (time * 0.9 + 1.1).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 2. Swirling portal: glowing core disc + rim nodes + spiral arms
+// ---------------------------------------------------------------------------
+
+pub fn add_swirling_portal(scene: &mut Scene, center: Vec3, radius: f64, time: f64) {
+    let r = fmax(0.20, radius);
+    let tau = PI * 2.0;
+
+    let core_mat = PBRMaterial::new(Color::new(0.10, 0.14, 0.38))
+        .with_roughness(0.25)
+        .with_metalness(0.10)
+        .with_emissive(Color::new(0.25, 0.55, 1.00), 0.45);
+    add_sphere(
+        scene,
+        xf_at(center, 0.0, 0.0, 0.0),
+        1.0,
+        Vec3::new(r * 0.86, r * 0.86, fmax(0.02, r * 0.04)),
+        core_mat,
+    );
+
+    let mut k: i32 = 0;
+    while k < 20 {
+        let fk = k as f64;
+        let ang = fk / 20.0 * tau + time * 0.90;
+        let pulse = 0.5 + 0.5 * (time * 3.1 + fk * 0.9).sin();
+        let px = center.x + ang.cos() * r;
+        let py = center.y + ang.sin() * r;
+        let pz = center.z + 0.04 * (time * 2.0 + fk).sin();
+        let c = vfx_portal_color(fk / 20.0);
+        let mat = vfx_glow_mat(c, 1.15 + 0.35 * pulse);
+        let sz = r * (0.050 + 0.022 * pulse);
+        let xf = xf_at(Vec3::new(px, py, pz), 0.0, 0.0, ang);
+        add_sphere(scene, xf, 1.0, Vec3::new(sz, sz * 1.5, sz), mat);
+        k += 1;
+    }
+
+    let mut arm: i32 = 0;
+    while arm < 3 {
+        let fa = arm as f64;
+        let arm_ang = fa / 3.0 * tau;
+        let mut j: i32 = 0;
+        while j < 12 {
+            let fj = j as f64;
+            let u = fj / 11.0;
+            let rad = r * (0.14 + 0.78 * u);
+            let ang = arm_ang + time * 2.4 + (1.0 - u) * 4.2 - u * 1.4;
+            let px = center.x + ang.cos() * rad;
+            let py = center.y + ang.sin() * rad;
+            let pz = center.z + 0.10 * (time * 3.0 + u * 5.0 + fa).sin();
+            let c = vfx_portal_color(clamp01(u * 0.7 + fa * 0.15));
+            let mat = vfx_glow_mat(c, 1.05);
+            let sz = r * (0.028 + 0.045 * u);
+            let xf = xf_at(Vec3::new(px, py, pz), 0.0, 0.0, ang * 1.5);
+            add_sphere(scene, xf, 1.0, Vec3::new(sz * 1.4, sz * 0.75, sz), mat);
+            j += 1;
+        }
+        arm += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: center.add(Vec3::new(0.0, 0.0, r * 0.45)),
+        color: Color::new(0.35, 0.65, 1.00),
+        intensity: 1.80 + 0.35 * (time * 2.7).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 3. Cherry blossoms: drifting, tumbling petals in a spread volume
+// ---------------------------------------------------------------------------
+
+pub fn add_cherry_blossoms(
+    scene: &mut Scene,
+    center: Vec3,
+    spread: f64,
+    count: i32,
+    time: f64,
+) {
+    if count <= 0 {
+        return;
+    }
+    let sp = fmax(0.10, spread);
+    let tau = PI * 2.0;
+    let mat_a = PBRMaterial::new(Color::new(1.00, 0.62, 0.74))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.80, 0.35, 0.48), 0.12);
+    let mat_b = PBRMaterial::new(Color::new(1.00, 0.82, 0.88))
+        .with_roughness(0.60)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.85, 0.55, 0.65), 0.08);
+    let mat_c = PBRMaterial::new(Color::new(0.94, 0.38, 0.56))
+        .with_roughness(0.50)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.70, 0.20, 0.36), 0.14);
+
+    let mut i: i32 = 0;
+    while i < count {
+        let a = vfx_hash(i, 0);
+        let b = vfx_hash(i, 1);
+        let c = vfx_hash(i, 2);
+        let d = vfx_hash(i, 3);
+        let phase = fract(time * (0.11 + 0.05 * b) + a);
+        let px = center.x + (b - 0.5) * 2.0 * sp + (time * 0.8 + c * tau).sin() * sp * 0.16;
+        let py = center.y + sp - phase * 2.0 * sp;
+        let pz = center.z + (c - 0.5) * 2.0 * sp + (time * 0.6 + d * tau).cos() * sp * 0.14;
+        let psize = (0.045 + 0.035 * a) * (0.65 + 0.35 * sp);
+        let rot_x = time * 1.3 + a * tau;
+        let rot_y = time * 0.8 + b * tau;
+        let rot_z = time * 1.7 + c * tau;
+        let msel = vfx_hash(i, 7);
+        let mat = if msel < 0.40 {
+            mat_a
+        } else if msel < 0.78 {
+            mat_b
+        } else {
+            mat_c
+        };
+        let xf = xf_at(Vec3::new(px, py, pz), rot_x, rot_y, rot_z);
+        add_sphere(
+            scene,
+            xf,
+            1.0,
+            Vec3::new(psize * 0.62, psize * 0.16, psize),
+            mat,
+        );
+        i += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + sp * 0.6, center.z),
+        color: Color::new(1.00, 0.70, 0.80),
+        intensity: 0.45 + 0.10 * (time * 1.1).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 4. Fireflies: pulsing warm glowing motes on Lissajous drifts
+// ---------------------------------------------------------------------------
+
+pub fn add_fireflies(scene: &mut Scene, center: Vec3, spread: f64, count: i32, time: f64) {
+    if count <= 0 {
+        return;
+    }
+    let sp = fmax(0.10, spread);
+    let tau = PI * 2.0;
+    let mat_bright = vfx_glow_mat(Color::new(1.00, 0.92, 0.35), 2.20);
+    let mat_soft = vfx_glow_mat(Color::new(0.65, 1.00, 0.35), 1.10);
+
+    let mut i: i32 = 0;
+    while i < count {
+        let a = vfx_hash(i, 10);
+        let b = vfx_hash(i, 11);
+        let c = vfx_hash(i, 12);
+        let d = vfx_hash(i, 13);
+        let pulse = 0.5 + 0.5 * (time * 2.3 + a * tau).sin();
+        let px = center.x + (b - 0.5) * 2.0 * sp + (time * 0.6 + c * tau).sin() * sp * 0.18;
+        let py = center.y + (c - 0.5) * 2.0 * sp + (time * 0.9 + d * tau).sin() * sp * 0.16;
+        let pz = center.z + (d - 0.5) * 2.0 * sp + (time * 0.5 + a * tau).cos() * sp * 0.18;
+        let sz = (0.035 + 0.030 * vfx_hash(i, 14))
+            * (0.60 + 0.25 * sp)
+            * (0.55 + 0.75 * pulse);
+        let mat = if pulse > 0.45 { mat_bright } else { mat_soft };
+        let xf = xf_at(Vec3::new(px, py, pz), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, 1.0, Vec3::new(sz, sz, sz), mat);
+        i += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + sp * 0.3, center.z),
+        color: Color::new(0.85, 1.00, 0.45),
+        intensity: 0.45 + 0.25 * (time * 2.1).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 5. Snowfall: cyclic falling flakes with lateral drift
+// ---------------------------------------------------------------------------
+
+pub fn add_snowfall(scene: &mut Scene, center: Vec3, spread: f64, count: i32, time: f64) {
+    if count <= 0 {
+        return;
+    }
+    let sp = fmax(0.10, spread);
+    let tau = PI * 2.0;
+    let mat = PBRMaterial::new(Color::new(0.94, 0.97, 1.00))
+        .with_roughness(0.85)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.75, 0.85, 1.00), 0.18);
+
+    let mut i: i32 = 0;
+    while i < count {
+        let a = vfx_hash(i, 20);
+        let b = vfx_hash(i, 21);
+        let c = vfx_hash(i, 22);
+        let d = vfx_hash(i, 23);
+        let phase = fract(a + time * (0.10 + 0.06 * b));
+        let px = center.x + (b - 0.5) * 2.0 * sp + (time * 0.45 + c * tau).sin() * sp * 0.12;
+        let py = center.y + sp - phase * 2.0 * sp;
+        let pz = center.z + (c - 0.5) * 2.0 * sp + (time * 0.35 + d * tau).cos() * sp * 0.12;
+        let sz = (0.032 + 0.040 * vfx_hash(i, 24)) * (0.55 + 0.30 * sp);
+        let xf = xf_at(
+            Vec3::new(px, py, pz),
+            time * 0.5 + a * tau,
+            time * 0.4 + b * tau,
+            0.0,
+        );
+        add_sphere(
+            scene,
+            xf,
+            1.0,
+            Vec3::new(sz, sz * (0.75 + 0.25 * b), sz),
+            mat,
+        );
+        i += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Floating lanterns: rising emissive paper lanterns with dark caps
+// ---------------------------------------------------------------------------
+
+pub fn add_floating_lanterns(
+    scene: &mut Scene,
+    center: Vec3,
+    spread: f64,
+    count: i32,
+    time: f64,
+) {
+    if count <= 0 {
+        return;
+    }
+    let sp = fmax(0.10, spread);
+    let tau = PI * 2.0;
+    let mat_warm = PBRMaterial::new(Color::new(1.00, 0.72, 0.28))
+        .with_roughness(0.50)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.00, 0.62, 0.20), 0.85);
+    let mat_amber = PBRMaterial::new(Color::new(1.00, 0.48, 0.14))
+        .with_roughness(0.48)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.00, 0.42, 0.10), 0.90);
+    let mat_rose = PBRMaterial::new(Color::new(1.00, 0.36, 0.30))
+        .with_roughness(0.52)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.95, 0.28, 0.22), 0.80);
+    let cap_mat = pbr(Color::new(0.10, 0.08, 0.06), 0.65, 0.15, 2);
+
+    let mut i: i32 = 0;
+    while i < count {
+        let a = vfx_hash(i, 30);
+        let b = vfx_hash(i, 31);
+        let c = vfx_hash(i, 32);
+        let d = vfx_hash(i, 33);
+        let phase = fract(a + time * (0.04 + 0.03 * b));
+        let px = center.x + (b - 0.5) * 2.0 * sp + (time * 0.42 + c * tau).sin() * sp * 0.15;
+        let py = center.y - sp + phase * 2.0 * sp + 0.04 * (time * 1.8 + d * tau).sin();
+        let pz = center.z + (c - 0.5) * 2.0 * sp + (time * 0.36 + d * tau).cos() * sp * 0.15;
+        let tilt_x = 0.10 * (time * 0.9 + b * tau).sin();
+        let tilt_z = 0.10 * (time * 0.8 + c * tau).cos();
+        let yaw = a * tau;
+        let s = 0.65 + 0.30 * d;
+        let msel = vfx_hash(i, 34);
+        let mat = if msel < 0.40 {
+            mat_warm
+        } else if msel < 0.72 {
+            mat_amber
+        } else {
+            mat_rose
+        };
+
+        let body_xf = xf_at(Vec3::new(px, py, pz), tilt_x, yaw, tilt_z);
+        add_sphere(
+            scene,
+            body_xf,
+            1.0,
+            Vec3::new(0.18 * s, 0.24 * s, 0.18 * s),
+            mat,
+        );
+        let top_xf = xf_at(Vec3::new(px, py + 0.245 * s, pz), tilt_x, yaw, tilt_z);
+        add_box(scene, top_xf, 0.20 * s, 0.045 * s, 0.20 * s, cap_mat);
+        let bot_xf = xf_at(Vec3::new(px, py - 0.245 * s, pz), tilt_x, yaw, tilt_z);
+        add_box(scene, bot_xf, 0.17 * s, 0.040 * s, 0.17 * s, cap_mat);
+        i += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + sp * 0.4, center.z),
+        color: Color::new(1.00, 0.62, 0.28),
+        intensity: 0.90 + 0.20 * (time * 1.7).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 7. Campfire: crossed logs, stone ring, layered flames, embers, flicker light
+// ---------------------------------------------------------------------------
+
+pub fn add_campfire(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let s = fmax(0.05, scale);
+    let tau = PI * 2.0;
+    let log_mat = pbr(Color::new(0.28, 0.16, 0.08), 0.85, 0.0, 2);
+    let stone_mat = pbr(Color::new(0.34, 0.33, 0.32), 0.90, 0.0, 3);
+    let ember_mat = vfx_glow_mat(Color::new(1.00, 0.32, 0.08), 2.40);
+
+    let mut i: i32 = 0;
+    while i < 4 {
+        let fi = i as f64;
+        let a = fi / 4.0 * tau + 0.40;
+        let lx = pos.x + a.cos() * 0.14 * s;
+        let lz = pos.z + a.sin() * 0.14 * s;
+        let ly = pos.y + 0.09 * s;
+        let xf = xf_at(Vec3::new(lx, ly, lz), 0.0, -a, 0.30);
+        add_box(scene, xf, 0.85 * s, 0.13 * s, 0.13 * s, log_mat);
+        i += 1;
+    }
+
+    let mut j: i32 = 0;
+    while j < 8 {
+        let fj = j as f64;
+        let a = fj / 8.0 * tau;
+        let sx = pos.x + a.cos() * 0.48 * s;
+        let sy = pos.y + 0.07 * s;
+        let sz = pos.z + a.sin() * 0.48 * s;
+        let ss = (0.075 + 0.035 * vfx_hash(j, 40)) * s;
+        let xf = xf_at(Vec3::new(sx, sy, sz), 0.0, a, 0.0);
+        add_sphere(
+            scene,
+            xf,
+            1.0,
+            Vec3::new(ss * 1.20, ss * 0.85, ss),
+            stone_mat,
+        );
+        j += 1;
+    }
+
+    let mut f: i32 = 0;
+    while f < 6 {
+        let ff = f as f64;
+        let u = ff / 5.0;
+        let flick = 0.5 + 0.5 * (time * 8.0 + ff * 1.9).sin();
+        let flick2 = 0.5 + 0.5 * (time * 13.0 + ff * 0.7).cos();
+        let w = s * (0.21 - 0.14 * u) * (0.80 + 0.20 * flick2);
+        let h = s * (0.32 - 0.08 * u) * (0.75 + 0.40 * flick);
+        let sway_x = s * 0.07 * u * (time * 5.5 + ff * 1.3).sin();
+        let sway_z = s * 0.06 * u * (time * 4.7 + ff * 0.9).cos();
+        let cy = pos.y + s * (0.30 + 0.55 * u) + 0.05 * s * (time * 6.0 + ff).sin();
+        let c = if u < 0.30 {
+            Color::new(1.00, 0.30, 0.05)
+        } else if u < 0.62 {
+            Color::new(1.00, 0.58, 0.10)
+        } else {
+            Color::new(1.00, 0.86, 0.30)
+        };
+        let mat = vfx_glow_mat(c, 1.45 + 0.35 * flick);
+        let xf = xf_at(Vec3::new(pos.x + sway_x, cy, pos.z + sway_z), 0.0, 0.4 * ff, 0.0);
+        add_sphere(scene, xf, 1.0, Vec3::new(w, h, w), mat);
+        f += 1;
+    }
+
+    let mut e: i32 = 0;
+    while e < 8 {
+        let a = vfx_hash(e, 50);
+        let b = vfx_hash(e, 51);
+        let c = vfx_hash(e, 52);
+        let phase = fract(time * (0.35 + 0.15 * b) + a);
+        let ex = pos.x + (b - 0.5) * 0.45 * s + (phase * 5.0 + c * tau).sin() * 0.10 * s;
+        let ey = pos.y + 0.25 * s + phase * 1.15 * s;
+        let ez = pos.z + (c - 0.5) * 0.45 * s + (phase * 4.2 + a * tau).cos() * 0.10 * s;
+        let es = s * (0.026 * (1.0 - 0.65 * phase) + 0.008);
+        let xf = xf_at(Vec3::new(ex, ey, ez), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, 1.0, Vec3::new(es, es * 1.4, es), ember_mat);
+        e += 1;
+    }
+
+    let flick = 0.5 + 0.5 * (time * 7.3).sin();
+    let flick2 = 0.5 + 0.5 * (time * 11.9 + 1.3).sin();
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 0.55 * s, pos.z),
+        color: Color::new(1.00, 0.55, 0.20),
+        intensity: (1.70 + 0.80 * flick + 0.25 * flick2) * (0.65 + 0.35 * s),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 8. Magic rune ring: dual counter-rotating glyph rings over a glow field
+// ---------------------------------------------------------------------------
+
+pub fn add_magic_rune_ring(scene: &mut Scene, center: Vec3, radius: f64, time: f64) {
+    let r = fmax(0.20, radius);
+    let tau = PI * 2.0;
+    let c1 = Color::new(0.20, 0.85, 1.00);
+    let c2 = Color::new(0.62, 0.38, 1.00);
+
+    let field_mat = PBRMaterial::new(Color::new(0.08, 0.14, 0.32))
+        .with_roughness(0.35)
+        .with_metalness(0.0)
+        .with_emissive(c1, 0.25);
+    add_sphere(
+        scene,
+        xf_at(Vec3::new(center.x, center.y + 0.01 * r, center.z), 0.0, 0.0, 0.0),
+        1.0,
+        Vec3::new(r * 0.52, fmax(0.005, r * 0.012), r * 0.52),
+        field_mat,
+    );
+
+    let mut i: i32 = 0;
+    while i < 20 {
+        let fi = i as f64;
+        let a = fi / 20.0 * tau + time * 0.75;
+        let pulse = 0.5 + 0.5 * (time * 2.4 + fi * 1.1).sin();
+        let gx = center.x + a.cos() * r;
+        let gz = center.z + a.sin() * r;
+        let gy = center.y + 0.04 * r + 0.03 * r * (time * 2.0 + fi * 0.7).sin();
+        let w = r * (0.07 + 0.03 * pulse);
+        let h = r * (0.11 + 0.05 * pulse);
+        let d = fmax(0.008, r * 0.028);
+        let c = if vfx_hash(i, 60) > 0.5 { c1 } else { c2 };
+        let mat = vfx_glow_mat(c, 1.25 + 0.40 * pulse);
+        let xf = xf_at(Vec3::new(gx, gy, gz), 0.0, -(a + PI * 0.5), 0.0);
+        add_box(scene, xf, w, h, d, mat);
+        i += 1;
+    }
+
+    let mut k: i32 = 0;
+    while k < 14 {
+        let fk = k as f64;
+        let a = fk / 14.0 * tau - time * 1.15;
+        let rad = r * 0.55;
+        let nx = center.x + a.cos() * rad;
+        let nz = center.z + a.sin() * rad;
+        let ny = center.y + 0.06 * r + 0.03 * r * (time * 2.8 + fk * 0.9).sin();
+        let ns = r * (0.035 + 0.015 * (0.5 + 0.5 * (time * 3.2 + fk).sin()));
+        let c = if vfx_hash(k, 61) > 0.5 { c1 } else { c2 };
+        let mat = vfx_glow_mat(c, 1.35);
+        add_sphere(
+            scene,
+            xf_at(Vec3::new(nx, ny, nz), 0.0, 0.0, 0.0),
+            1.0,
+            Vec3::new(ns, ns * 0.7, ns),
+            mat,
+        );
+        k += 1;
+    }
+
+    let mut q: i32 = 0;
+    while q < 12 {
+        let fq = q as f64;
+        let a = fq / 12.0 * tau + time * 0.35;
+        let rad = r * 1.12;
+        let ox = center.x + a.cos() * rad;
+        let oz = center.z + a.sin() * rad;
+        let pulse = 0.5 + 0.5 * (time * 3.4 + fq * 1.4).sin();
+        let osz = r * (0.025 + 0.018 * pulse);
+        let c = if vfx_hash(q, 62) > 0.4 { c1 } else { c2 };
+        let mat = vfx_glow_mat(c, 1.05 + 0.35 * pulse);
+        add_sphere(
+            scene,
+            xf_at(Vec3::new(ox, center.y + 0.05 * r, oz), 0.0, a, 0.0),
+            1.0,
+            Vec3::new(osz * 1.4, osz, osz),
+            mat,
+        );
+        q += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + 0.45 * r, center.z),
+        color: Color::new(0.35, 0.72, 1.00),
+        intensity: 1.35 + 0.35 * (time * 2.3).sin(),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 9. Crystal cluster: glowing faceted shards around a central spire
+// ---------------------------------------------------------------------------
+
+pub fn add_crystal_cluster(scene: &mut Scene, pos: Vec3, scale: f64, color: Color) {
+    let s = fmax(0.05, scale);
+    let tau = PI * 2.0;
+    let base_c = vfx_clamped_color(color);
+    let light_c = base_c.mix(Color::new(1.0, 1.0, 1.0), 0.35);
+    let dark_c = base_c.scale(0.55);
+
+    let main_mat = PBRMaterial::new(base_c)
+        .with_roughness(0.08)
+        .with_metalness(0.12)
+        .with_emissive(base_c, 0.55);
+    let light_mat = PBRMaterial::new(light_c)
+        .with_roughness(0.05)
+        .with_metalness(0.08)
+        .with_emissive(light_c, 0.75);
+    let dark_mat = PBRMaterial::new(dark_c)
+        .with_roughness(0.16)
+        .with_metalness(0.25)
+        .with_emissive(dark_c, 0.22);
+    let rock_mat = pbr(Color::new(0.23, 0.22, 0.25), 0.92, 0.0, 3);
+
+    add_sphere(
+        scene,
+        xf_at(Vec3::new(pos.x, pos.y + 0.06 * s, pos.z), 0.0, 0.0, 0.0),
+        1.0,
+        Vec3::new(0.55 * s, 0.12 * s, 0.55 * s),
+        rock_mat,
+    );
+
+    add_sphere(
+        scene,
+        xf_at(
+            Vec3::new(pos.x, pos.y + 0.78 * s, pos.z),
+            0.06,
+            0.40,
+            -0.05,
+        ),
+        1.0,
+        Vec3::new(0.26 * s, 0.92 * s, 0.26 * s),
+        main_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(
+            Vec3::new(pos.x + 0.16 * s, pos.y + 0.52 * s, pos.z - 0.06 * s),
+            -0.18,
+            0.90,
+            0.22,
+        ),
+        1.0,
+        Vec3::new(0.16 * s, 0.62 * s, 0.16 * s),
+        light_mat,
+    );
+
+    let mut i: i32 = 0;
+    while i < 7 {
+        let fi = i as f64;
+        let a = fi / 7.0 * tau + 0.25;
+        let dist = (0.30 + 0.10 * vfx_hash(i, 70)) * s;
+        let hh = (0.48 + 0.42 * vfx_hash(i, 71)) * s;
+        let ww = (0.12 + 0.07 * vfx_hash(i, 72)) * s;
+        let lean = 0.28 + 0.22 * vfx_hash(i, 73);
+        let px = pos.x + a.cos() * dist;
+        let pz = pos.z + a.sin() * dist;
+        let py = pos.y + 0.12 * s + hh * 0.62;
+        let hsel = vfx_hash(i, 74);
+        let mat = if hsel > 0.55 {
+            light_mat
+        } else if hsel > 0.25 {
+            main_mat
+        } else {
+            dark_mat
+        };
+        let xf = xf_at(
+            Vec3::new(px, py, pz),
+            lean * a.sin(),
+            a,
+            -lean * a.cos(),
+        );
+        add_sphere(scene, xf, 1.0, Vec3::new(ww, hh, ww), mat);
+        i += 1;
+    }
+
+    let mut j: i32 = 0;
+    while j < 5 {
+        let fj = j as f64;
+        let a = fj * 1.257 + 0.7;
+        let dist = (0.42 + 0.22 * vfx_hash(j, 75)) * s;
+        let ny = pos.y + (0.45 + 0.85 * vfx_hash(j, 76)) * s;
+        let ns = (0.030 + 0.025 * vfx_hash(j, 77)) * s;
+        let mat = vfx_glow_mat(light_c, 1.10);
+        add_sphere(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + a.cos() * dist, ny, pos.z + a.sin() * dist),
+                0.0,
+                a,
+                0.0,
+            ),
+            1.0,
+            Vec3::new(ns, ns * 1.5, ns),
+            mat,
+        );
+        j += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 0.75 * s, pos.z),
+        color: light_c,
+        intensity: 1.00 + 0.15 * vfx_hash(1, 78),
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 10. Shockwave ring: expanding ground ring with emissive fade over progress
+// ---------------------------------------------------------------------------
+
+pub fn add_shockwave_ring(
+    scene: &mut Scene,
+    center: Vec3,
+    radius: f64,
+    progress: f64,
+    color: Color,
+) {
+    let r = fmax(0.20, radius);
+    let p = clamp01(progress);
+    let tau = PI * 2.0;
+    let ease = 1.0 - (1.0 - p) * (1.0 - p);
+    let ring_r = r * (0.18 + 0.82 * ease);
+    let fade = 1.0 - p;
+    let c = vfx_clamped_color(color);
+    let strength = 0.18 + 1.65 * fade;
+    let mat = PBRMaterial::new(c)
+        .with_roughness(0.30)
+        .with_metalness(0.0)
+        .with_emissive(c, strength);
+
+    let inner_c = c.mix(Color::new(1.0, 1.0, 1.0), 0.45);
+    let inner_mat = PBRMaterial::new(inner_c)
+        .with_roughness(0.30)
+        .with_metalness(0.0)
+        .with_emissive(inner_c, 0.12 + 0.55 * fade);
+    add_sphere(
+        scene,
+        xf_at(Vec3::new(center.x, center.y, center.z), 0.0, 0.0, 0.0),
+        1.0,
+        Vec3::new(
+            ring_r * 0.82,
+            fmax(0.004, r * (0.008 + 0.018 * fade)),
+            ring_r * 0.82,
+        ),
+        inner_mat,
+    );
+
+    let mut i: i32 = 0;
+    while i < 32 {
+        let fi = i as f64;
+        let a = fi / 32.0 * tau + p * 0.6;
+        let px = center.x + a.cos() * ring_r;
+        let pz = center.z + a.sin() * ring_r;
+        let py = center.y + 0.015 * r * (fi * 0.7 + p * 4.0).sin();
+        let wide = r * (0.020 + 0.040 * fade);
+        let hgt = r * (0.016 + 0.045 * fade);
+        let seg_len = wide * 1.5;
+        let xf = xf_at(Vec3::new(px, py, pz), 0.0, -(a + PI * 0.5), 0.0);
+        add_sphere(scene, xf, 1.0, Vec3::new(wide, hgt, seg_len), mat);
+        i += 1;
+    }
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + 0.20 * r, center.z),
+        color: c,
+        intensity: 0.35 + 1.65 * fade,
+    });
+}

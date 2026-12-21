@@ -1,0 +1,63 @@
+// AnimeRattle AI-Native Module: in15_pot_steaming (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_cooking_pot(scene: &mut Scene, pos: Vec3, t: f64) {
+    let copper = pbr(Color::new(0.72, 0.45, 0.20), 0.35, 0.90, 1);
+    let steel = pbr(Color::new(0.85, 0.85, 0.88), 0.25, 0.85, 2);
+    let dark_steel = pbr(Color::new(0.55, 0.55, 0.58), 0.30, 0.80, 2);
+    let lid_mat = pbr(Color::new(0.78, 0.78, 0.82), 0.20, 0.90, 3);
+    let handle_mat = pbr(Color::new(0.15, 0.12, 0.10), 0.70, 0.05, 0);
+    let knob_mat = pbr(Color::new(0.10, 0.08, 0.06), 0.80, 0.02, 0);
+
+    // Pot body: steel cylinder approximated with ellipsoid
+    let body_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, body_xf, 0.50, 0.35, 0.50, steel);
+
+    // Copper bottom disc
+    let bottom_xf = xf_at(pos.add(Vec3::new(0.0, -0.30, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bottom_xf, 0.48, 0.06, 0.48, copper);
+
+    // Copper band around lower body
+    let band_xf = xf_at(pos.add(Vec3::new(0.0, -0.18, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, band_xf, 0.52, 0.08, 0.52, copper);
+
+    // Rim at top
+    let rim_xf = xf_at(pos.add(Vec3::new(0.0, 0.32, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 0.53, 0.03, 0.53, dark_steel);
+
+    // Angled lid (slightly tilted)
+    let lid_tilt = 0.12 + 0.03 * t.sin();
+    let lid_xf = xf_at(pos.add(Vec3::new(0.0, 0.38, 0.0)), lid_tilt, 0.0, 0.0);
+    add_ellipsoid(scene, lid_xf, 0.48, 0.06, 0.48, lid_mat);
+
+    // Lid knob
+    let knob_xf = xf_at(pos.add(Vec3::new(0.0, 0.48, 0.0)), lid_tilt, 0.0, 0.0);
+    add_sphere(scene, knob_xf, 0.06, Vec3::new(1.0, 0.7, 1.0), knob_mat);
+
+    // Side handles
+    let lx = pos.add(Vec3::new(-0.55, 0.10, 0.0));
+    let lxf = xf_at(lx, 0.0, 0.0, 0.0);
+    add_box(scene, lxf, 0.12, 0.06, 0.18, handle_mat);
+
+    let rx = pos.add(Vec3::new(0.55, 0.10, 0.0));
+    let rxf = xf_at(rx, 0.0, 0.0, 0.0);
+    add_box(scene, rxf, 0.12, 0.06, 0.18, handle_mat);
+
+    // Rising steam wisps (small translucent-ish spheres)
+    let steam_mat = pbr(Color::new(0.92, 0.92, 0.95), 0.95, 0.0, 0)
+        .with_emissive(Color::new(0.3, 0.3, 0.35), 0.15);
+    let mut i = 0.0f64;
+    while i < 7.0 {
+        let phase = t * 1.8 + i * 1.1;
+        let rise = fract(phase * 0.3) * 1.2;
+        let sway_x = 0.08 * (phase * 2.3).sin();
+        let sway_z = 0.06 * (phase * 1.7).cos();
+        let sz = 0.04 + 0.03 * rise;
+        let alpha = 1.0 - rise / 1.2;
+        let steam_pos = pos.add(Vec3::new(sway_x, 0.50 + rise, sway_z));
+        let sxf = xf_at(steam_pos, 0.0, 0.0, 0.0);
+        let sm = pbr(Color::new(0.90 * alpha, 0.90 * alpha, 0.94 * alpha), 0.98, 0.0, 0);
+        add_sphere(scene, sxf, sz, Vec3::new(1.0, 1.3, 1.0), sm);
+        i += 1.0;
+    }
+}

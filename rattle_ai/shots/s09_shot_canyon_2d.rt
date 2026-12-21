@@ -1,0 +1,90 @@
+// AnimeRattle AI-Native Module: s09_shot_canyon_2d (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_canyon_2d(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // Time-of-day lighting: warm sunrise to cool midday
+    let sun_elev = 0.3 + 0.5 * t;
+    let sun_dir = Vec3::new(0.4, sun_elev, -0.6).normalize();
+    let sun_col = Color::new(1.0, 0.75 + 0.2 * t, 0.45 + 0.45 * t);
+    scene.sun = DirectionalLight { direction: sun_dir, color: sun_col, intensity: 1.8 };
+    scene.rim = DirectionalLight { direction: Vec3::new(-0.5, 0.3, 0.7).normalize(), color: Color::new(0.3, 0.4, 0.7), intensity: 0.6 };
+    scene.ambient_sky = Color::new(0.25, 0.35, 0.55).scale(0.3 + 0.15 * t);
+    scene.ambient_ground = Color::new(0.3, 0.2, 0.15).scale(0.2);
+
+    // Canyon walls - layered rock on both sides
+    let rock_mat = pbr(Color::new(0.55, 0.35, 0.22), 0.85, 0.0, 0);
+    let rock_dark = pbr(Color::new(0.35, 0.22, 0.15), 0.9, 0.0, 1);
+    let rock_light = pbr(Color::new(0.7, 0.5, 0.35), 0.8, 0.0, 2);
+    let sand_mat = pbr(Color::new(0.75, 0.6, 0.4), 0.95, 0.0, 3);
+
+    // Ground plane
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0), 40.0, 1.0, 60.0, sand_mat);
+
+    // Left canyon wall - stacked blocks with variation
+    let mut i = 0.0f64;
+    while i < 25.0 {
+        let h = 3.0 + 2.0 * fract(i * 0.37 + 0.1);
+        let w = 2.0 + 1.5 * fract(i * 0.53 + 0.7);
+        let z_off = (fract(i * 0.29) - 0.5) * 2.0;
+        let mat = if fract(i * 0.61) > 0.5 { rock_mat } else { rock_dark };
+        add_box(&mut scene, xf_at(Vec3::new(-8.0 + z_off * 0.5, h * 0.5 - 0.5, i - 10.0), 0.0, fract(i * 0.11) * 0.15, 0.0), w, h, 3.0, mat);
+        i += 2.5;
+    }
+
+    // Right canyon wall
+    i = 1.0;
+    while i < 25.0 {
+        let h = 3.5 + 2.5 * fract(i * 0.41 + 0.3);
+        let w = 2.0 + 1.2 * fract(i * 0.67 + 0.2);
+        let z_off = (fract(i * 0.33) - 0.5) * 2.0;
+        let mat = if fract(i * 0.47) > 0.5 { rock_mat } else { rock_light };
+        add_box(&mut scene, xf_at(Vec3::new(8.0 + z_off * 0.5, h * 0.5 - 0.5, i - 10.0), 0.0, fract(i * 0.13) * 0.12, 0.0), w, h, 3.0, mat);
+        i += 2.5;
+    }
+
+    // Scattered boulders on ground
+    let boulder_mat = pbr(Color::new(0.5, 0.38, 0.25), 0.88, 0.0, 4);
+    let mut j = 0usize;
+    while j < 12 {
+        let px = (rand_unit(j, 0, 0) - 0.5) * 10.0;
+        let pz = rand_unit(j, 1, 0) * 20.0 - 8.0;
+        let r = 0.3 + rand_unit(j, 2, 0) * 0.7;
+        add_ellipsoid(&mut scene, xf_at(Vec3::new(px, r * 0.4, pz), 0.0, rand_unit(j, 3, 0) * 6.28, 0.0), r, r * 0.6, r * 0.8, boulder_mat);
+        j += 1;
+    }
+
+    // 2D character silhouette in 3D - flat billboard-style figure
+    let char_x = 0.5 * (t - 0.5);
+    let char_z = -2.0 + t * 4.0;
+    let body_mat = pbr(Color::new(0.15, 0.12, 0.1), 0.7, 0.0, 0);
+    let skin_mat = pbr(Color::new(0.7, 0.5, 0.35), 0.6, 0.0, 0);
+
+    // Character body (flat box - 2D look)
+    let char_base = xf_at(Vec3::new(char_x, 0.0, char_z), 0.0, 0.3, 0.0);
+    add_box(&mut scene, xf_child(char_base, Vec3::new(0.0, 1.2, 0.0), 0.0, 0.0, 0.0), 0.6, 1.4, 0.15, body_mat);
+    // Head
+    add_ellipsoid(&mut scene, xf_child(char_base, Vec3::new(0.0, 2.2, 0.0), 0.0, 0.0, 0.0), 0.22, 0.25, 0.12, skin_mat);
+    // Legs with walk cycle
+    let leg_swing = (t * 12.0).sin() * 0.3;
+    add_box(&mut scene, xf_child(char_base, Vec3::new(-0.15, 0.25, leg_swing * 0.3), leg_swing, 0.0, 0.0), 0.18, 0.7, 0.12, body_mat);
+    add_box(&mut scene, xf_child(char_base, Vec3::new(0.15, 0.25, -leg_swing * 0.3), -leg_swing, 0.0, 0.0), 0.18, 0.7, 0.12, body_mat);
+    // Arms
+    add_box(&mut scene, xf_child(char_base, Vec3::new(-0.4, 1.5, -leg_swing * 0.2), -leg_swing * 0.7, 0.0, 0.0), 0.12, 0.8, 0.1, skin_mat);
+    add_box(&mut scene, xf_child(char_base, Vec3::new(0.4, 1.5, leg_swing * 0.2), leg_swing * 0.7, 0.0, 0.0), 0.12, 0.8, 0.1, skin_mat);
+
+    // Warm point light near character for rim/fill
+    scene.add_point_light(PointLight {
+        position: Vec3::new(char_x + 1.5, 2.5, char_z - 1.0),
+        color: Color::new(1.0, 0.8, 0.5),
+        intensity: 2.0,
+    });
+
+    // Cinematic camera - low angle tracking the character
+    let cam_eye = Vec3::new(char_x + 3.5, 1.2 + t * 0.5, char_z - 5.0);
+    let cam_target = Vec3::new(char_x, 1.5, char_z + 1.0);
+    let camera = Camera::perspective(42.0, 2.39).with_position(cam_eye).with_target(cam_target);
+
+    (scene, camera)
+}

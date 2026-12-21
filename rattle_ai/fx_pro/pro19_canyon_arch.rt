@@ -1,0 +1,117 @@
+// AnimeRattle AI-Native Module: pro19_canyon_arch (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_sandstone_arch(scene: &mut Scene, pos: Vec3) {
+    let sandstone = pbr(Color::new(0.76, 0.50, 0.28), 0.85, 0.0, 3);
+    let dark_sand = pbr(Color::new(0.60, 0.38, 0.20), 0.90, 0.0, 3);
+    let light_sand = pbr(Color::new(0.82, 0.58, 0.35), 0.80, 0.0, 3);
+
+    let base_y = pos.y;
+
+    // Left pillar - thick base tapering upward
+    let mut i = 0.0f64;
+    while i < 1.0f64 {
+        let t = i;
+        let seg_h = 0.45f64;
+        let y_off = t * 5.5f64;
+        let taper = 1.0f64 - t * 0.35f64;
+        let wobble_x = (t * 3.7f64).sin() * 0.15f64;
+        let wobble_z = (t * 2.9f64).cos() * 0.12f64;
+        let mat = if t < 0.3f64 { dark_sand } else if t < 0.7f64 { sandstone } else { light_sand };
+        add_box(
+            scene,
+            xf_at(
+                Vec3::new(pos.x - 3.2f64 + wobble_x, base_y + y_off, pos.z + wobble_z),
+                0.0f64, (t * 0.1f64).sin() * 0.05f64, 0.0f64,
+            ),
+            1.6f64 * taper, seg_h, 1.8f64 * taper, mat,
+        );
+        // Right pillar
+        add_box(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + 3.2f64 - wobble_x, base_y + y_off, pos.z - wobble_z),
+                0.0f64, (t * 0.13f64).cos() * 0.05f64, 0.0f64,
+            ),
+            1.6f64 * taper, seg_h, 1.8f64 * taper, mat,
+        );
+        i += 0.22f64;
+    }
+
+    // Arch span - curved segments from left to right
+    let arch_segs = 18.0f64;
+    let mut s = 0.0f64;
+    while s <= arch_segs {
+        let t = s / arch_segs;
+        let angle = t * PI;
+        let arc_x = (angle.cos()) * 3.2f64;
+        let arc_y = (angle.sin()) * 3.0f64 + 5.5f64;
+        let thickness = 0.9f64 + (t * PI).sin() * 0.3f64;
+        let depth = 1.4f64 + (t * PI).sin() * 0.4f64;
+        let mat = if t > 0.3f64 && t < 0.7f64 { sandstone } else { dark_sand };
+        add_box(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + arc_x, base_y + arc_y, pos.z),
+                0.0f64, 0.0f64, angle - PI * 0.5f64,
+            ),
+            thickness, 0.55f64, depth, mat,
+        );
+        s += 1.0f64;
+    }
+
+    // Erosion details - small boxes carved into the arch
+    let mut k = 0.0f64;
+    while k < 12.0f64 {
+        let t = k / 12.0f64;
+        let angle = t * PI;
+        let r = 3.0f64 + rand_unit(19, k as usize, 0) * 0.6f64;
+        let ex = (angle.cos()) * r;
+        let ey = (angle.sin()) * 2.8f64 + 5.5f64;
+        let sz = 0.2f64 + rand_unit(19, k as usize, 1) * 0.35f64;
+        add_ellipsoid(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + ex, base_y + ey, pos.z + (rand_unit(19, k as usize, 2) - 0.5f64) * 1.2f64),
+                0.0f64, 0.0f64, 0.0f64,
+            ),
+            sz, sz * 0.7f64, sz * 0.5f64, dark_sand,
+        );
+        k += 1.0f64;
+    }
+
+    // Rock debris at base
+    let mut d = 0.0f64;
+    while d < 8.0f64 {
+        let rx = (rand_unit(19, d as usize, 3) - 0.5f64) * 8.0f64;
+        let rz = (rand_unit(19, d as usize, 4) - 0.5f64) * 3.0f64;
+        let sz = 0.15f64 + rand_unit(19, d as usize, 5) * 0.4f64;
+        add_ellipsoid(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + rx, base_y + sz * 0.4f64, pos.z + rz),
+                rand_unit(19, d as usize, 6) * 0.3f64,
+                rand_unit(19, d as usize, 7) * 0.3f64,
+                0.0f64,
+            ),
+            sz, sz * 0.6f64, sz * 0.8f64, sandstone,
+        );
+        d += 1.0f64;
+    }
+
+    // Top capstone layers
+    let mut c = 0.0f64;
+    while c < 5.0f64 {
+        let t = c / 5.0f64;
+        let cx = (t - 0.5f64) * 2.0f64;
+        add_box(
+            scene,
+            xf_at(
+                Vec3::new(pos.x + cx, base_y + 8.3f64 + t * 0.3f64, pos.z),
+                0.0f64, 0.0f64, 0.0f64,
+            ),
+            1.2f64, 0.4f64, 1.6f64 - t * 0.2f64, light_sand,
+        );
+        c += 1.0f64;
+    }
+}

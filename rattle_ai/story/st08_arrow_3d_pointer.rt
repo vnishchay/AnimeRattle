@@ -1,0 +1,32 @@
+// AnimeRattle AI-Native Module: st08_arrow_3d_pointer (story)
+// Verified compiling with real bin/rattle
+
+fn add_pointer_arrow(scene: &mut Scene, target_pos: Vec3, t: f64) {
+    let bob = (t * 4.2).sin() * 0.14;
+    let yaw = t * 1.1;
+    let base = Vec3::new(target_pos.x, target_pos.y + 1.15 + bob, target_pos.z);
+    let root = xf_at(base, 0.0, yaw, 0.0);
+
+    let gold = PBRMaterial::new(Color::new(1.0, 0.80, 0.22))
+        .with_roughness(0.18)
+        .with_metalness(0.92)
+        .with_emissive(Color::new(1.0, 0.72, 0.18), 0.35);
+    let ink = pbr(Color::new(0.08, 0.07, 0.06), 0.75, 0.05, 0);
+
+    // Shaft
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.42, 0.0), 0.0, 0.0, 0.0), 0.14, 0.56, 0.14, gold);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.42, 0.0), 0.0, 0.0, 0.0), 0.165, 0.58, 0.04, ink);
+
+    // Stepped downward arrowhead
+    let mut i: usize = 0;
+    while i < 5 {
+        let fi = i as f64;
+        let w = 0.46 - fi * 0.08;
+        let y = 0.14 - fi * 0.075;
+        add_box(scene, xf_child(root, Vec3::new(0.0, y, 0.0), 0.0, 0.0, 0.0), w, 0.08, w * 0.7, gold);
+        i = i + 1;
+    }
+
+    // Subtle tip beacon
+    add_sphere(scene, xf_child(root, Vec3::new(0.0, -0.24, 0.0), 0.0, 0.0, 0.0), 0.055, Vec3::new(1.0, 1.0, 1.0), gold);
+}

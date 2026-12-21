@@ -1,0 +1,84 @@
+// AnimeRattle AI-Native Module: cin15_arch_bridge_stone (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_stone_viaduct(scene: &mut Scene, z_near: f64, z_far: f64) {
+    let span = z_far - z_near;
+    let num_arches = 5;
+    let arch_spacing = span / (num_arches as f64);
+    let pier_width = 2.2;
+    let deck_height = 14.0;
+    let deck_thickness = 1.8;
+    let deck_width = 7.0;
+    let arch_radius = arch_spacing * 0.38;
+    let arch_segments = 14;
+
+    let sandstone = pbr(Color::new(0.82, 0.72, 0.54), 0.88, 0.02, 3);
+    let sandstone_dark = pbr(Color::new(0.68, 0.58, 0.42), 0.92, 0.02, 3);
+    let sandstone_light = pbr(Color::new(0.90, 0.80, 0.62), 0.82, 0.02, 3);
+
+    // Piers
+    let mut i = 0;
+    while i <= num_arches {
+        let pz = z_near + i as f64 * arch_spacing;
+        let pier_h = deck_height + 2.0;
+        add_box(scene, xf_at(Vec3::new(0.0, pier_h * 0.5, pz), 0.0, 0.0, 0.0),
+                deck_width + 1.0, pier_h, pier_width, sandstone_dark);
+        add_box(scene, xf_at(Vec3::new(0.0, deck_height + 1.2, pz), 0.0, 0.0, 0.0),
+                deck_width + 1.6, 1.0, pier_width + 0.6, sandstone);
+        i += 1;
+    }
+
+    // Arches between piers
+    let mut a = 0;
+    while a < num_arches {
+        let az = z_near + (a as f64 + 0.5) * arch_spacing;
+        let mut seg = 0;
+        while seg < arch_segments {
+            let t0 = seg as f64 / (arch_segments as f64);
+            let t1 = (seg + 1) as f64 / (arch_segments as f64);
+            let tm = (t0 + t1) * 0.5;
+            let angm = PI * tm;
+            let block_w = arch_radius * 2.0 * PI * (t1 - t0) * 0.55;
+            let block_h = 1.4;
+            let bx = arch_radius * angm.cos();
+            let by = deck_height - 3.0 + (deck_height - 5.0) * angm.sin();
+            let rot = angm - PI * 0.5;
+            add_box(scene, xf_at(Vec3::new(bx, by, az), 0.0, 0.0, rot),
+                    block_w, block_h, pier_width + 0.3, sandstone);
+            seg += 1;
+        }
+        // Keystone at apex
+        add_box(scene, xf_at(Vec3::new(0.0, deck_height - 3.0 + (deck_height - 5.0), az), 0.0, 0.0, 0.0),
+                1.2, 1.8, pier_width + 0.5, sandstone_light);
+        a += 1;
+    }
+
+    // Deck surface
+    let deck_len = span + arch_spacing;
+    let deck_cz = z_near + span * 0.5;
+    add_box(scene, xf_at(Vec3::new(0.0, deck_height + deck_thickness * 0.5, deck_cz), 0.0, 0.0, 0.0),
+            deck_width, deck_thickness, deck_len, sandstone);
+
+    // Parapets
+    let mut p = 0;
+    while p < 2 {
+        let side = if p == 0 { -1.0 } else { 1.0 };
+        add_box(scene, xf_at(Vec3::new(side * (deck_width * 0.5 - 0.2), deck_height + deck_thickness + 0.7, deck_cz), 0.0, 0.0, 0.0),
+                0.5, 1.4, deck_len, sandstone_light);
+        p += 1;
+    }
+
+    // Decorative corbels along deck
+    let mut c = 0;
+    while c < 12 {
+        let cz = z_near - 2.0 + (deck_len / 11.0) * (c as f64);
+        let mut s = 0;
+        while s < 2 {
+            let side = if s == 0 { -1.0 } else { 1.0 };
+            add_box(scene, xf_at(Vec3::new(side * (deck_width * 0.5 + 0.3), deck_height + 0.4, cz), 0.0, 0.0, 0.0),
+                    0.6, 0.8, 0.6, sandstone_dark);
+            s += 1;
+        }
+        c += 1;
+    }
+}

@@ -1,0 +1,34 @@
+// AnimeRattle AI-Native Module: fx03_sky_studio (fx)
+// Verified compiling with real bin/rattle
+
+fn sky_studio(rd: Vec3) -> Color {
+    let t = clamp01(rd.y * 0.5 + 0.5);
+    let base = Color::new(0.063, 0.137, 0.161);
+    let zenith = Color::new(0.020, 0.055, 0.070);
+    let nadir = Color::new(0.030, 0.060, 0.075);
+
+    let col = if t > 0.5 {
+        let s = (t - 0.5) * 2.0;
+        base.mix(zenith, s)
+    } else {
+        let s = t * 2.0;
+        nadir.mix(base, s)
+    };
+
+    let sun_dir = Vec3::new(0.3, 0.85, 0.4).normalize();
+    let sun_dot = fmax(0.0, rd.dot(sun_dir));
+    let sun_glow = sun_dot * sun_dot * sun_dot * sun_dot;
+    let warm = Color::new(0.18, 0.14, 0.10);
+    let col = col.add(warm.scale(sun_glow * 0.35));
+
+    let fill_dir = Vec3::new(-0.5, 0.3, -0.6).normalize();
+    let fill_dot = fmax(0.0, rd.dot(fill_dir));
+    let fill_glow = fill_dot * fill_dot * fill_dot;
+    let cool = Color::new(0.04, 0.08, 0.10);
+    let col = col.add(cool.scale(fill_glow * 0.20));
+
+    let horizon_band = 1.0 - (rd.y * rd.y * 4.0).abs();
+    let horizon_glow = fmax(0.0, horizon_band);
+    let hz = Color::new(0.05, 0.10, 0.12);
+    col.add(hz.scale(horizon_glow * 0.15))
+}

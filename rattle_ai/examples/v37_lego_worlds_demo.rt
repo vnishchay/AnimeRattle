@@ -1,0 +1,128 @@
+#![dialect(Rust)]
+
+//! AnimeRattle v3.7 Multi-World Lego-Brick Showcase
+//! Proves that ANY world (Nature, City Dusk, Sunbeam Interior, Sci-Fi Cryo) can be
+//! snapped together in ~15 lines per shot using our output-tested Lego-Brick libraries!
+
+use director_v3::{
+    WORLD_CITY_DUSK, WORLD_INTERIOR_SUNBEAM, WORLD_MEADOW_NOON, WORLD_SCIFI_CRYO,
+    apply_world_mood, cam_orbit, cam_push_in, cam_with_handheld, eval_timeline_4,
+};
+use lego_city::{
+    lego_bridge_arch, lego_city_tower, lego_fire_hydrant, lego_newsstand, lego_park_bench,
+    lego_traffic_light,
+};
+use lego_interiors::{
+    lego_bookshelf, lego_kitchen_counter, lego_lab_bench, lego_street_lamp, lego_studio_cove,
+    lego_window_sunbeam,
+};
+use lego_nature::{
+    lego_campfire_site, lego_cloud_bank, lego_meadow_fence, lego_oak_tree, lego_pine_cluster,
+    lego_rock_arch, lego_waterfall_cliff, lego_wooden_pier,
+};
+use lego_props::{lego_gold_vault, lego_magnifying_glass};
+use lego_scifi::{
+    lego_control_console, lego_cryo_tube, lego_drone_pod, lego_energy_pylon, lego_satellite_dish,
+};
+use studio_engine::{
+    Camera, Char2D, Color, Scene, Vec3,
+    HEIGHT, MOOD_HAPPY, MOOD_SMUG, POSE_CELEBRATE, POSE_EXPLAIN, POSE_POINT, POSE_WALK,
+    WIDTH, add_round_box, pbr, render_movie, viseme_from_text_time, xf_at,
+};
+
+const DEMO_FRAMES: usize = 192; // 8.0s @ 24fps (4 crisp 2.0s world cuts)
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    scene.denoise_passes = 2;
+    scene.point_light_shadows = true;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+    let ev = eval_timeline_4(t, 2.0, 2.0, 2.0, 2.0);
+
+    if ev.shot_id == 0 {
+        // Cut 1: Nature Meadow & Waterfall (lego_nature)
+        apply_world_mood(&mut scene, WORLD_MEADOW_NOON);
+        scene.set_water(-0.12, 30.0, 30.0, -7.0, Color::new(0.08, 0.34, 0.44), 0.032);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, -0.35, -1.8), 0.0, 0.0, 0.0), 14.0, 0.7, 6.0, 0.08, pbr(Color::new(0.24, 0.48, 0.20), 0.85, 0.0, 14));
+        lego_waterfall_cliff(&mut scene, Vec3::new(0.0, -0.1, -9.2), 0.0, 1.05, t);
+        lego_rock_arch(&mut scene, Vec3::new(-4.0, -0.1, -7.5), 0.35, 0.75);
+        lego_pine_cluster(&mut scene, Vec3::new(3.2, -0.1, -6.5), -0.3, 0.95);
+        lego_oak_tree(&mut scene, Vec3::new(-2.8, 0.0, -3.8), 0.2, 0.85);
+        lego_wooden_pier(&mut scene, Vec3::new(0.0, -0.35, -5.6), 0.0, 0.72);
+        lego_campfire_site(&mut scene, Vec3::new(-1.1, 0.0, -2.8), 0.0, 0.65, t);
+        lego_meadow_fence(&mut scene, Vec3::new(2.2, 0.0, -3.4), -0.25, 0.85);
+        lego_cloud_bank(&mut scene, Vec3::new(-1.5, 5.2, -12.0), 0.0, 1.2, t);
+
+        let host = Char2D::worker(Vec3::new(0.45, 0.02, -2.4), -0.04, MOOD_HAPPY, t)
+            .with_view(-0.40)
+            .with_pose(POSE_POINT)
+            .with_viseme(viseme_from_text_time(t, 2.8));
+        scene.add_char(host);
+        let cam = cam_push_in(Vec3::new(-0.4, 1.8, 3.8), Vec3::new(0.2, 1.5, 2.2), Vec3::new(0.0, 1.3, -5.5), 54.0, 46.0, aspect, ev.u);
+        return (scene, cam_with_handheld(cam, t, 0.015));
+    }
+
+    if ev.shot_id == 1 {
+        // Cut 2: City Dusk Street (lego_city + lego_interiors street lamp)
+        apply_world_mood(&mut scene, WORLD_CITY_DUSK);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, -0.35, -7.0), 0.0, 0.0, 0.0), 18.0, 0.7, 28.0, 0.04, pbr(Color::new(0.14, 0.15, 0.19), 0.22, 0.25, 15));
+        lego_city_tower(&mut scene, Vec3::new(-3.2, 0.0, -10.0), 0.15, 0.75);
+        lego_city_tower(&mut scene, Vec3::new(3.4, 0.0, -11.0), -0.12, 0.82);
+        lego_newsstand(&mut scene, Vec3::new(-2.1, 0.0, -4.6), 0.35, 0.85);
+        lego_park_bench(&mut scene, Vec3::new(1.8, 0.0, -4.2), -0.35, 0.90);
+        lego_fire_hydrant(&mut scene, Vec3::new(-1.1, 0.0, -2.6), 0.0, 0.85);
+        lego_street_lamp(&mut scene, Vec3::new(2.2, 0.0, -5.2), 0.0, 0.95);
+        lego_traffic_light(&mut scene, Vec3::new(-2.2, 0.0, -6.2), 0.0, 0.85, t);
+
+        let mogul = Char2D::mogul(Vec3::new(0.25, 0.0, -2.8), 0.04, t)
+            .with_view(0.45)
+            .with_pose(POSE_WALK)
+            .with_viseme(viseme_from_text_time(t, 2.6));
+        scene.add_char(mogul);
+        let cam = cam_push_in(Vec3::new(0.6, 1.55, 3.6), Vec3::new(-0.2, 1.40, 1.8), Vec3::new(0.0, 1.45, -5.5), 54.0, 46.0, aspect, ev.u);
+        return (scene, cam_with_handheld(cam, t, 0.018));
+    }
+
+    if ev.shot_id == 2 {
+        // Cut 3: Sunbeam Studio & Lab Interior (lego_interiors + lego_props)
+        apply_world_mood(&mut scene, WORLD_INTERIOR_SUNBEAM);
+        lego_studio_cove(&mut scene, Vec3::new(0.0, 0.0, -5.5), 0.0, 1.35);
+        lego_window_sunbeam(&mut scene, Vec3::new(-2.4, 0.6, -5.8), 0.25, 0.95);
+        lego_bookshelf(&mut scene, Vec3::new(2.3, 0.0, -5.6), -0.30, 0.90);
+        lego_kitchen_counter(&mut scene, Vec3::new(-1.5, 0.0, -4.0), 0.20, 0.78);
+        lego_lab_bench(&mut scene, Vec3::new(1.3, 0.0, -3.8), -0.22, 0.82);
+        lego_magnifying_glass(&mut scene, Vec3::new(0.65, 0.15, -3.4), 0.35, 0.32);
+
+        let sci = Char2D::scientist(Vec3::new(-0.25, 0.0, -2.5), 0.03, MOOD_SMUG, t)
+            .with_view(0.35)
+            .with_pose(POSE_EXPLAIN)
+            .with_viseme(viseme_from_text_time(t, 3.0));
+        scene.add_char(sci);
+        let cam = cam_push_in(Vec3::new(-0.5, 1.50, 3.2), Vec3::new(0.25, 1.42, 1.8), Vec3::new(0.0, 1.15, -4.2), 50.0, 44.0, aspect, ev.u);
+        return (scene, cam_with_handheld(cam, t, 0.012));
+    }
+
+    // Cut 4: Sci-Fi Cryo Vault (lego_scifi + lego_props)
+    apply_world_mood(&mut scene, WORLD_SCIFI_CRYO);
+    add_round_box(&mut scene, xf_at(Vec3::new(0.0, -0.35, -6.0), 0.0, 0.0, 0.0), 18.0, 0.7, 22.0, 0.04, pbr(Color::new(0.09, 0.11, 0.16), 0.16, 0.45, 13));
+    lego_cryo_tube(&mut scene, Vec3::new(-1.9, 0.0, -5.2), 0.0, 0.95, t);
+    lego_cryo_tube(&mut scene, Vec3::new(1.9, 0.0, -5.2), 0.0, 0.95, t);
+    lego_energy_pylon(&mut scene, Vec3::new(0.0, 0.0, -6.8), 0.0, 1.05, t);
+    lego_control_console(&mut scene, Vec3::new(0.0, 0.0, -4.2), 0.0, 0.85, t);
+    lego_drone_pod(&mut scene, Vec3::new(-1.1, 2.2, -3.5), 0.3, 0.75, t);
+    lego_satellite_dish(&mut scene, Vec3::new(2.8, 0.0, -7.2), -0.4, 0.85, t);
+    lego_gold_vault(&mut scene, Vec3::new(1.1, 0.0, -3.1), -0.25, 0.65);
+
+    let boss = Char2D::boss(Vec3::new(-0.45, 0.0, -2.6), 0.02, 0.0, t)
+        .with_view(0.30)
+        .with_pose(POSE_CELEBRATE)
+        .with_viseme(viseme_from_text_time(t, 2.5));
+    scene.add_char(boss);
+    let cam = cam_orbit(Vec3::new(0.0, 1.35, -4.8), 7.2, 1.75, 1.42, 1.72, 52.0, aspect, ev.u);
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(DEMO_FRAMES, 8, build_frame);
+}

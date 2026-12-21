@@ -1,0 +1,50 @@
+// AnimeRattle AI-Native Module: dir12_mood_cold_fridge (director)
+// Verified compiling with real bin/rattle
+
+fn mood_cold_fridge(scene: &mut Scene) {
+    // Cold blue-white ambient — clinical fluorescent feel
+    scene.ambient_sky = Color::new(0.18, 0.22, 0.32);
+    scene.ambient_ground = Color::new(0.06, 0.08, 0.14);
+
+    // Overhead fluorescent sun — slightly cool, low intensity
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.0, -1.0, 0.15).normalize(),
+        color: Color::new(0.82, 0.88, 1.0),
+        intensity: 1.4,
+    };
+
+    // Rim light from behind — cold blue edge separation
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(0.0, 0.3, -1.0).normalize(),
+        color: Color::new(0.45, 0.60, 0.95),
+        intensity: 0.7,
+    };
+
+    // Main overhead fridge light — bright cool white
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 2.8, 0.0),
+        color: Color::new(0.90, 0.94, 1.0),
+        intensity: 3.5,
+    });
+
+    // Secondary fill from front-left — slightly warmer but still cool
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.5, 1.8, 2.0),
+        color: Color::new(0.75, 0.82, 1.0),
+        intensity: 1.8,
+    });
+
+    // Lower shelf bounce light — dim blue reflection off fridge floor
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.3, 0.5),
+        color: Color::new(0.50, 0.60, 0.85),
+        intensity: 0.9,
+    });
+
+    // Back wall subtle glow — condensation-cooled rear
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 1.5, -1.8),
+        color: Color::new(0.40, 0.55, 0.90),
+        intensity: 1.2,
+    });
+}

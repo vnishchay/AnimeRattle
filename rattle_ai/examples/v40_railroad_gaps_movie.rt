@@ -1,0 +1,268 @@
+#![dialect(Rust)]
+
+//! AnimeRattle v4.0 Flagship — "Why Do Railroad Tracks Have Gaps Every 39 Feet?"
+//! Complete 35-second (840 frames @ 24fps) 8-shot voiced & SFX-mixed RicksClips-grade Short!
+//! Uses 80/80 verified Lego-Brick libraries + v4.0 Char2D comic FX + WorldMood presets + dynamic camera juice.
+
+use director_v3::{
+    WORLD_CANYON_GOLDEN, WORLD_INTERIOR_SUNBEAM, WORLD_SCIFI_CRYO,
+    apply_world_mood, cam_crane_reveal, cam_impact_shake, cam_orbit, cam_punch_zoom,
+    cam_push_in, cam_with_handheld,
+};
+use lego_foodtech::lego_microscope_hero;
+use lego_interiors::{lego_bookshelf, lego_office_desk, lego_studio_cove, lego_window_sunbeam};
+use lego_props::lego_gold_vault;
+use lego_railroad::{
+    lego_canyon_wall, lego_desert_boulders, lego_prickly_cactus, lego_rail_corridor,
+    lego_steam_locomotive, lego_telegraph_pole,
+};
+use lego_scifi::{lego_control_console, lego_cryo_tube, lego_drone_pod, lego_energy_pylon};
+use lego_stage_props::lego_giant_thermometer;
+use lego_vehicles::lego_steam_tender;
+use studio_engine::{
+    Camera, Char2D, Color, PBRMaterial, Scene, Vec3,
+    HEIGHT, MOOD_ANGRY, MOOD_CALM, MOOD_HAPPY, MOOD_SMUG, MOOD_SURPRISED,
+    POSE_CELEBRATE, POSE_CROUCH_PRY, POSE_EXPLAIN, POSE_HANDS_ON_HIPS, POSE_POINT,
+    POSE_SHOCKED_JUMP, POSE_WALK, WIDTH, add_round_box, auto_blink, clamp01, pbr,
+    render_movie, shot_u, viseme_from_text_time, xf_at,
+};
+
+const MOVIE_FRAMES: usize = 872; // 36.33s @ 24 fps (locked to voiceover.vtt!)
+
+fn add_canyon_base(scene: &mut Scene, t: f64, with_rails: bool) {
+    apply_world_mood(scene, WORLD_CANYON_GOLDEN);
+    add_round_box(
+        scene,
+        xf_at(Vec3::new(0.0, -0.35, -14.0), 0.0, 0.0, 0.0),
+        18.0, 0.7, 46.0, 0.05,
+        pbr(Color::new(0.74, 0.38, 0.18), 0.88, 0.0, 6).with_bump(0.08),
+    );
+    if with_rails {
+        lego_rail_corridor(scene, Vec3::new(0.0, 0.0, -4.0), 0.0, 1.0, 14.0);
+        lego_rail_corridor(scene, Vec3::new(0.0, 0.0, -18.0), 0.0, 1.0, 14.0);
+    }
+    lego_canyon_wall(scene, Vec3::new(-6.4, 0.0, -7.0), 0.0, 1.15, 16.0);
+    lego_canyon_wall(scene, Vec3::new(-6.6, 0.0, -22.0), 0.0, 1.20, 16.0);
+    lego_canyon_wall(scene, Vec3::new(6.4, 0.0, -7.0), 3.14159, 1.15, 16.0);
+    lego_canyon_wall(scene, Vec3::new(6.6, 0.0, -22.0), 3.14159, 1.20, 16.0);
+    lego_telegraph_pole(scene, Vec3::new(2.35, 0.0, -4.8), 0.0, 1.0);
+    lego_telegraph_pole(scene, Vec3::new(2.35, 0.0, -13.5), 0.0, 1.0);
+    lego_telegraph_pole(scene, Vec3::new(-2.45, 0.0, -9.5), 0.0, 0.95);
+    lego_prickly_cactus(scene, Vec3::new(-2.65, 0.0, -3.2), 0.4, 0.95);
+    lego_desert_boulders(scene, Vec3::new(2.75, 0.0, -7.2), 0.2, 0.85);
+    let _ = t;
+}
+
+fn add_buckled_track(scene: &mut Scene, severity: f64) {
+    let ballast = PBRMaterial::new(Color::new(0.56, 0.44, 0.36))
+        .with_roughness(0.90).with_pattern(11).with_bump(0.32);
+    add_round_box(scene, xf_at(Vec3::new(0.0, 0.08, -7.0), 0.0, 0.0, 0.0), 4.0, 0.16, 18.0, 0.05, ballast);
+    let tie_mat = PBRMaterial::new(Color::new(0.54, 0.42, 0.32)).with_roughness(0.84).with_pattern(7);
+    let rail_web = PBRMaterial::new(Color::new(0.68, 0.30, 0.14)).with_roughness(0.55).with_metalness(0.55);
+    let rail_head = PBRMaterial::mirror(Color::new(0.90, 0.92, 0.96), 0.14);
+    let mut i = 0i32;
+    while i < 18 {
+        let z = 1.5 - (i as f64) * 0.92;
+        let kink = (z * 0.85).sin() * 0.65 * severity;
+        let yaw = (z * 0.85).cos() * 0.42 * severity;
+        add_round_box(scene, xf_at(Vec3::new(kink, 0.14, z), 0.0, yaw, 0.0), 2.5, 0.12, 0.24, 0.02, tie_mat);
+        let mut s = -1.0;
+        while s < 1.5 {
+            let rx = kink + s * 0.72;
+            add_round_box(scene, xf_at(Vec3::new(rx, 0.25, z), 0.0, yaw, 0.0), 0.075, 0.12, 0.98, 0.01, rail_web);
+            add_round_box(scene, xf_at(Vec3::new(rx, 0.32, z), 0.0, yaw, 0.0), 0.085, 0.03, 0.98, 0.01, rail_head);
+            s += 2.0;
+        }
+        i += 1;
+    }
+}
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    scene.denoise_passes = 1;
+    scene.point_light_shadows = true;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+    let blk = auto_blink(t);
+
+    if t < 3.9 {
+        // Shot 0 (0-3.9s): Hook — Crouched Worker prying rail gap, oncoming train in canyon gorge
+        let u = shot_u(t, 0.0, 3.9);
+        add_canyon_base(&mut scene, t, true);
+        lego_steam_locomotive(&mut scene, Vec3::new(0.0, 0.14, -17.5 + t * 1.45), 0.0, 0.88, t);
+        let worker = Char2D::worker(Vec3::new(-0.88, 0.08, -2.5), 0.36, MOOD_HAPPY, t)
+            .with_view(0.55)
+            .with_pose(POSE_CROUCH_PRY)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 2.8));
+        scene.add_char(worker);
+        let cam0 = cam_push_in(
+            Vec3::new(-0.26, 1.15, 2.35),
+            Vec3::new(0.02, 1.04, 1.25),
+            Vec3::new(0.0, 0.98, -6.8),
+            56.0, 46.0, aspect, u,
+        );
+        let cam1 = cam_punch_zoom(cam0, shot_u(t, 2.3, 3.1), 5.0);
+        return (scene, cam_with_handheld(cam1, t, 0.016));
+    }
+
+    if t < 6.3 {
+        // Shot 1 (3.9-6.3s): Sunlit crimson canyon cliff + crisp diagonal telegraph-pole shadow
+        let u = shot_u(t, 3.9, 6.3);
+        add_canyon_base(&mut scene, t, true);
+        let worker = Char2D::worker(Vec3::new(1.30, 0.08, -3.6), 0.04, MOOD_CALM, t)
+            .with_view(-0.45)
+            .with_pose(POSE_WALK)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 2.8));
+        scene.add_char(worker);
+        let cam = cam_push_in(
+            Vec3::new(-2.15, 1.45, -0.35),
+            Vec3::new(-1.75, 1.36, -1.10),
+            Vec3::new(2.35, 1.42, -4.6),
+            50.0, 44.0, aspect, u,
+        );
+        return (scene, cam_with_handheld(cam, t, 0.012));
+    }
+
+    if t < 10.3 {
+        // Shot 2 (6.3-10.3s): Blazing Summer Heat — Giant rising 3D Thermometer + Sweating Worker!
+        let u = shot_u(t, 6.3, 10.3);
+        add_canyon_base(&mut scene, t, true);
+        lego_giant_thermometer(&mut scene, Vec3::new(0.88, 0.10, -4.6), -0.28, 0.72, 0.25 + 0.72 * u);
+        let worker = Char2D::worker(Vec3::new(-0.56, 0.08, -3.2), 0.06, MOOD_SURPRISED, t)
+            .with_view(0.48)
+            .with_pose(POSE_HANDS_ON_HIPS)
+            .with_sweat(true)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 3.0));
+        scene.add_char(worker);
+        let cam = cam_push_in(
+            Vec3::new(0.25, 1.45, 2.40),
+            Vec3::new(0.05, 1.38, 1.10),
+            Vec3::new(0.20, 1.25, -4.0),
+            52.0, 43.0, aspect, u,
+        );
+        return (scene, cam_with_handheld(cam, t, 0.018));
+    }
+
+    if t < 15.9 {
+        // Shot 3 (10.3-15.9s): Buckled Steel Pretzel Disaster — Shocked jumping Worker + Steaming Boss!
+        let lt = t - 10.3;
+        let u = shot_u(t, 10.3, 15.9);
+        add_canyon_base(&mut scene, t, false);
+        add_buckled_track(&mut scene, clamp01(lt * 1.4));
+        let jump_y = 0.08 + 0.28 * ((lt * 4.5).sin().abs());
+        let worker = Char2D::worker(Vec3::new(-0.68, jump_y, -3.1), -0.08, MOOD_SURPRISED, t)
+            .with_view(0.50)
+            .with_pose(POSE_SHOCKED_JUMP)
+            .with_squash(0.94, 1.08)
+            .with_sweat(true)
+            .with_viseme(viseme_from_text_time(t, 3.2));
+        let boss = Char2D::boss(Vec3::new(0.72, 0.08, -3.3), 0.08, 0.85, t)
+            .with_view(-0.45)
+            .with_anger_steam(true)
+            .with_pose(POSE_POINT);
+        scene.add_char(worker);
+        scene.add_char(boss);
+        let cam0 = cam_push_in(
+            Vec3::new(0.0, 1.40, 2.35),
+            Vec3::new(0.0, 1.25, 1.20),
+            Vec3::new(0.0, 0.95, -4.2),
+            55.0, 46.0, aspect, u,
+        );
+        return (scene, cam_impact_shake(cam0, lt, 0.085, 2.2));
+    }
+
+    if t < 21.7 {
+        // Shot 4 (15.9-21.7s): 1800s Engineer Breakthrough — Sunbeam Office + Lightbulb Scientist & Mogul!
+        let u = shot_u(t, 15.9, 21.7);
+        scene.denoise_passes = 2;
+        apply_world_mood(&mut scene, WORLD_INTERIOR_SUNBEAM);
+        lego_studio_cove(&mut scene, Vec3::new(0.0, 0.0, -5.5), 0.0, 1.35);
+        lego_window_sunbeam(&mut scene, Vec3::new(-2.4, 0.6, -5.8), 0.25, 0.95);
+        lego_bookshelf(&mut scene, Vec3::new(2.3, 0.0, -5.6), -0.30, 0.90);
+        lego_office_desk(&mut scene, Vec3::new(0.0, 0.0, -4.4), 0.0, 0.92);
+        lego_gold_vault(&mut scene, Vec3::new(-1.55, 0.0, -3.6), 0.30, 0.58);
+
+        let mogul = Char2D::mogul(Vec3::new(-0.82, 0.0, -2.9), 0.04, t)
+            .with_view(0.45)
+            .with_pose(POSE_EXPLAIN)
+            .with_blink(blk);
+        let sci = Char2D::scientist(Vec3::new(0.85, 0.0, -2.9), -0.04, MOOD_HAPPY, t)
+            .with_view(-0.45)
+            .with_pose(POSE_POINT)
+            .with_lightbulb(t > 17.8)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 2.8));
+        scene.add_char(mogul);
+        scene.add_char(sci);
+        let cam = cam_push_in(
+            Vec3::new(-0.35, 1.48, 3.15),
+            Vec3::new(0.25, 1.42, 1.95),
+            Vec3::new(0.0, 1.15, -4.2),
+            52.0, 44.0, aspect, u,
+        );
+        return (scene, cam_with_handheld(cam, t, 0.012));
+    }
+
+    if t < 27.0 {
+        // Shot 5 (21.7-27.0s): The CLACK-CLACK Rhythm — Dynamic rolling Locomotive + Coal Tender!
+        let lt = t - 21.7;
+        let u = shot_u(t, 21.7, 27.0);
+        add_canyon_base(&mut scene, t, true);
+        let train_z = -12.0 + lt * 1.95;
+        lego_steam_locomotive(&mut scene, Vec3::new(0.0, 0.14, train_z), 0.0, 0.88, t);
+        lego_steam_tender(&mut scene, Vec3::new(0.0, 0.14, train_z - 4.5), 0.0, 0.85);
+        let cam = cam_push_in(
+            Vec3::new(-1.85, 1.10, train_z + 5.8),
+            Vec3::new(1.65, 1.25, train_z + 4.4),
+            Vec3::new(0.0, 1.15, train_z - 0.8),
+            50.0, 46.0, aspect, u,
+        );
+        return (scene, cam_with_handheld(cam, t, 0.022));
+    }
+
+    if t < 32.6 {
+        // Shot 6 (27.0-32.6s): Modern Continuous Welded Steel Lab (Sci-Fi Cryo Mood!)
+        let u = shot_u(t, 27.0, 32.6);
+        scene.denoise_passes = 2;
+        apply_world_mood(&mut scene, WORLD_SCIFI_CRYO);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, -0.35, -6.0), 0.0, 0.0, 0.0), 18.0, 0.7, 22.0, 0.04, pbr(Color::new(0.09, 0.11, 0.16), 0.16, 0.45, 13));
+        lego_cryo_tube(&mut scene, Vec3::new(-1.9, 0.0, -5.2), 0.0, 0.95, t);
+        lego_cryo_tube(&mut scene, Vec3::new(1.9, 0.0, -5.2), 0.0, 0.95, t);
+        lego_energy_pylon(&mut scene, Vec3::new(0.0, 0.0, -6.8), 0.0, 1.05, t);
+        lego_control_console(&mut scene, Vec3::new(0.0, 0.0, -4.3), 0.0, 0.85, t);
+        lego_drone_pod(&mut scene, Vec3::new(-1.15, 2.25, -3.6), 0.3, 0.75, t);
+        lego_microscope_hero(&mut scene, Vec3::new(1.15, 0.0, -3.4), -0.35, 0.75);
+        // Gleaming continuous welded steel rail specimen glowing hot!
+        let weld_bar = PBRMaterial::mirror(Color::new(0.92, 0.95, 1.0), 0.10);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 1.12, -3.6), 0.0, 0.0, 0.0), 2.8, 0.10, 0.12, 0.02, weld_bar);
+
+        let sci = Char2D::scientist(Vec3::new(-0.55, 0.0, -2.6), 0.03, MOOD_SMUG, t)
+            .with_view(0.40)
+            .with_pose(POSE_POINT)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 3.0));
+        scene.add_char(sci);
+        let cam = cam_orbit(Vec3::new(0.0, 1.30, -4.6), 6.8, 1.65, 1.44, 1.70, 50.0, aspect, u);
+        return (scene, cam);
+    }
+
+    // Shot 7 (32.6-36.3s): Hero Climax Pullback — Train roars through crimson gorge, Worker celebrates!
+    let u = shot_u(t, 32.6, 36.3);
+    add_canyon_base(&mut scene, t, true);
+    lego_steam_locomotive(&mut scene, Vec3::new(0.0, 0.14, -14.5 + (t - 32.6) * 1.5), 0.0, 0.90, t);
+    let worker = Char2D::worker(Vec3::new(1.15, 0.08, -2.6), -0.04, MOOD_HAPPY, t)
+        .with_view(-0.40)
+        .with_pose(POSE_CELEBRATE)
+        .with_blink(blk)
+        .with_viseme(viseme_from_text_time(t, 2.6));
+    scene.add_char(worker);
+    let cam = cam_crane_reveal(Vec3::new(0.0, 1.25, -5.5), 7.8, 1.15, 2.65, 1.54, 52.0, aspect, u);
+    (scene, cam_with_handheld(cam, t, 0.014))
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

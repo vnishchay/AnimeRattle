@@ -1,0 +1,36 @@
+// AnimeRattle AI-Native Module: sdf05_triangle (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_triangle(px: f64, py: f64, r: f64) -> f64 {
+    let v0 = Vec3::new(0.0, r, 0.0);
+    let v1 = Vec3::new(-r * (2.0 * PI / 3.0).cos(), r * (2.0 * PI / 3.0).sin(), 0.0);
+    let v2 = Vec3::new(r * (4.0 * PI / 3.0).cos(), r * (4.0 * PI / 3.0).sin(), 0.0);
+
+    let p = Vec3::new(px, py, 0.0);
+
+    let d0 = sd2_edge(p, v0, v1);
+    let d1 = sd2_edge(p, v1, v2);
+    let d2 = sd2_edge(p, v2, v0);
+
+    let d = fmin(fmin(d0, d1), d2);
+
+    let s0 = cross2d(v1.sub(v0), p.sub(v0));
+    let s1 = cross2d(v2.sub(v1), p.sub(v1));
+    let s2 = cross2d(v0.sub(v2), p.sub(v2));
+
+    let inside = (s0 > 0.0) && (s1 > 0.0) && (s2 > 0.0);
+    if inside { -d } else { d }
+}
+
+fn cross2d(a: Vec3, b: Vec3) -> f64 {
+    let c = a.cross(b);
+    c.length()
+}
+
+fn sd2_edge(p: Vec3, a: Vec3, b: Vec3) -> f64 {
+    let pa = p.sub(a);
+    let ba = b.sub(a);
+    let t = clamp01(pa.dot(ba) / ba.dot(ba));
+    let proj = a.add(ba.scale(t));
+    p.sub(proj).length()
+}

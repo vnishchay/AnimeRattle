@@ -1,0 +1,55 @@
+// AnimeRattle AI-Native Module: m20_bbox_helpers (math)
+// Verified compiling with real bin/rattle
+
+/// Returns the Y coordinate for the next item in a vertical stack.
+/// `base_y` is the bottom of the current item, `h` is its height.
+fn stack_y(base_y: f64, h: f64) -> f64 {
+    base_y + h
+}
+
+/// Returns the center Y for a box sitting on top of `base_y` with height `h`.
+fn stack_y_center(base_y: f64, h: f64) -> f64 {
+    base_y + h * 0.5
+}
+
+/// Converts a flat index to a 3D grid position.
+/// `idx` is the linear index, `cols` is the number of columns,
+/// `spacing` is the distance between cell centers.
+fn grid_pos(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    Vec3::new(
+        col * spacing,
+        0.0,
+        row * spacing,
+    )
+}
+
+/// Like `grid_pos` but centered around the origin.
+fn grid_pos_centered(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    let half = (cols - 1.0) * spacing * 0.5;
+    Vec3::new(
+        col * spacing - half,
+        0.0,
+        row * spacing - half,
+    )
+}
+
+/// Returns the Y coordinate for stacking with a gap between items.
+fn stack_y_gap(base_y: f64, h: f64, gap: f64) -> f64 {
+    base_y + h + gap
+}
+
+/// Returns the total height of `count` items stacked with a gap.
+fn stack_total_height(item_h: f64, count: f64, gap: f64) -> f64 {
+    count * item_h + (count - 1.0) * gap
+}
+
+/// Returns the number of rows needed to lay out `count` items in `cols` columns.
+fn grid_rows(count: f64, cols: f64) -> f64 {
+    let r = count / cols;
+    let floored = (r - fract(r)) as f64;
+    if r > floored { floored + 1.0 } else { floored }
+}

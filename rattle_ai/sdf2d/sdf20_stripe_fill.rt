@@ -1,0 +1,78 @@
+// AnimeRattle AI-Native Module: sdf20_stripe_fill (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn pattern_stripes_2d(px: f64, py: f64, freq: f64, col_a: Color, col_b: Color) -> Color {
+    let s = (px + py) * freq;
+    let t = fract(s);
+    if t < 0.5 {
+        col_a
+    } else {
+        col_b
+    }
+}
+
+fn pattern_stripes_2d_soft(px: f64, py: f64, freq: f64, col_a: Color, col_b: Color, edge: f64) -> Color {
+    let s = (px + py) * freq;
+    let t = fract(s);
+    let lo = 0.5 - edge;
+    let hi = 0.5 + edge;
+    let blend = clamp01((t - lo) / (hi - lo));
+    col_a.mix(col_b, blend)
+}
+
+fn pattern_stripes_radial(px: f64, py: f64, freq: f64, col_a: Color, col_b: Color) -> Color {
+    let r = (px * px + py * py).sqrt();
+    let t = fract(r * freq);
+    if t < 0.5 {
+        col_a
+    } else {
+        col_b
+    }
+}
+
+fn pattern_stripes_angular(px: f64, py: f64, freq: f64, col_a: Color, col_b: Color) -> Color {
+    let a = py.atan2(px);
+    let t = fract((a / (2.0 * PI) + 0.5) * freq);
+    if t < 0.5 {
+        col_a
+    } else {
+        col_b
+    }
+}
+
+fn pattern_polka_dots(px: f64, py: f64, freq: f64, dot_r: f64, bg: Color, fg: Color) -> Color {
+    let cx = fract(px * freq) - 0.5;
+    let cy = fract(py * freq) - 0.5;
+    let d = (cx * cx + cy * cy).sqrt();
+    if d < dot_r {
+        fg
+    } else {
+        bg
+    }
+}
+
+fn pattern_polka_dots_soft(px: f64, py: f64, freq: f64, dot_r: f64, softness: f64, bg: Color, fg: Color) -> Color {
+    let cx = fract(px * freq) - 0.5;
+    let cy = fract(py * freq) - 0.5;
+    let d = (cx * cx + cy * cy).sqrt();
+    let t = clamp01((d - dot_r) / softness);
+    fg.mix(bg, t)
+}
+
+fn pattern_checkerboard_2d(px: f64, py: f64, freq: f64, col_a: Color, col_b: Color) -> Color {
+    let ix = ((px * freq).floor()) as i32;
+    let iy = ((py * freq).floor()) as i32;
+    if (ix + iy) % 2 == 0 {
+        col_a
+    } else {
+        col_b
+    }
+}
+
+fn umbrella_cap_color(u: f64, v: f64, stripe_freq: f64, col_a: Color, col_b: Color) -> Color {
+    pattern_stripes_angular(u - 0.5, v, stripe_freq, col_a, col_b)
+}
+
+fn engineer_cap_color(u: f64, v: f64, stripe_freq: f64, col_a: Color, col_b: Color) -> Color {
+    pattern_stripes_2d(u, v, stripe_freq, col_a, col_b)
+}

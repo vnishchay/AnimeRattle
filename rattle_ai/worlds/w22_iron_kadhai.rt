@@ -1,0 +1,72 @@
+// AnimeRattle AI-Native Module: w22_iron_kadhai (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_iron_kadhai(scene: &mut Scene, pos: Vec3) {
+    // Use struct literal syntax for Color and PBRMaterial as they are not methods
+    let iron = pbr(Color { r: 0.06, g: 0.055, b: 0.05 }, 0.55, 0.85, 3);
+    let dark_iron = pbr(Color { r: 0.04, g: 0.035, b: 0.03 }, 0.6, 0.9, 3);
+    
+    // Construct PBRMaterial directly for emissive properties
+    let warm_shimmer = PBRMaterial {
+        albedo: Color { r: 0.08, g: 0.06, b: 0.04 },
+        roughness: 0.4,
+        metalness: 0.9,
+        pattern: 0,
+        emissive: Color { r: 0.12, g: 0.06, b: 0.02 },
+        emissive_strength: 1.0,
+    };
+
+    // Main bowl - wide ellipsoid, slightly flattened
+    add_ellipsoid(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.4, 0.7, 1.4, iron);
+
+    // Inner bowl cavity (darker, slightly smaller, raised)
+    add_ellipsoid(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, 0.15, 0.0)), 0.0, 0.0, 0.0),
+        1.2,
+        0.55,
+        1.2,
+        dark_iron,
+    );
+
+    // Rim - approximated by 4 boxes forming a square ring
+    let rim_y = 0.55;
+    let rim_w = 0.12;
+    let rim_r = 1.42;
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, rim_y, rim_r)), 0.0, 0.0, 0.0), 2.6, rim_w, rim_w, iron);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, rim_y, -rim_r)), 0.0, 0.0, 0.0), 2.6, rim_w, rim_w, iron);
+    add_box(scene, xf_at(pos.add(Vec3::new(rim_r, rim_y, 0.0)), 0.0, 0.0, 0.0), rim_w, rim_w, 2.6, iron);
+    add_box(scene, xf_at(pos.add(Vec3::new(-rim_r, rim_y, 0.0)), 0.0, 0.0, 0.0), rim_w, rim_w, 2.6, iron);
+
+    // Left handle - curved using 3 segments
+    let h_base = pos.add(Vec3::new(-1.5, 0.5, 0.0));
+    add_box(scene, xf_at(h_base, 0.0, 0.0, 0.25), 0.5, 0.14, 0.14, dark_iron);
+    add_box(scene, xf_at(h_base.add(Vec3::new(-0.35, 0.18, 0.0)), 0.0, 0.0, 0.0), 0.2, 0.35, 0.14, dark_iron);
+    add_box(scene, xf_at(h_base.add(Vec3::new(-0.5, 0.38, 0.0)), 0.0, 0.0, 0.0), 0.35, 0.14, 0.16, dark_iron);
+
+    // Right handle - curved using 3 segments
+    let h_base_r = pos.add(Vec3::new(1.5, 0.5, 0.0));
+    add_box(scene, xf_at(h_base_r, 0.0, 0.0, -0.25), 0.5, 0.14, 0.14, dark_iron);
+    add_box(scene, xf_at(h_base_r.add(Vec3::new(0.35, 0.18, 0.0)), 0.0, 0.0, 0.0), 0.2, 0.35, 0.14, dark_iron);
+    add_box(scene, xf_at(h_base_r.add(Vec3::new(0.5, 0.38, 0.0)), 0.0, 0.0, 0.0), 0.35, 0.14, 0.16, dark_iron);
+
+    // Warm shimmer on cooking surface (thin disc inside)
+    add_ellipsoid(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, 0.35, 0.0)), 0.0, 0.0, 0.0),
+        1.0,
+        0.05,
+        1.0,
+        warm_shimmer,
+    );
+
+    // Bottom of kadhai (rounded base)
+    add_ellipsoid(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, -0.55, 0.0)), 0.0, 0.0, 0.0),
+        0.8,
+        0.2,
+        0.8,
+        dark_iron,
+    );
+}

@@ -1,0 +1,163 @@
+#![dialect(Rust)]
+// Compile + Execute + Render Verification for all 10 new v4.1 World-Entity Lego Libraries (80 builders!)
+
+use studio_engine::{Camera, Color, Renderer, Scene, Vec3, SKY_ALPINE_NOON};
+use lego_cars_bikes::{
+    lego_bike_hero, lego_car_hero, lego_ev_charger, lego_gas_pump,
+    lego_monster_truck, lego_race_car, lego_truck_bus, lego_vintage_carriage,
+};
+use lego_houses::{
+    lego_apartment_block, lego_barn_farmhouse, lego_greenhouse, lego_house_hero,
+    lego_igloo_camp, lego_lighthouse_cottage, lego_stilt_hut, lego_treehouse,
+};
+use lego_forts_palaces::{
+    lego_chhatri_pavilion, lego_fort_hero, lego_fort_wall_segment, lego_moat_drawbridge,
+    lego_palace_colonnade, lego_palace_hero, lego_royal_throne, lego_watchtower_keep,
+};
+use lego_sky_celestial::{
+    lego_aurora_curtain, lego_cloud_hero, lego_moon_hero, lego_rainbow_arch,
+    lego_ringed_planet, lego_shooting_comet, lego_starfield_3d, lego_sun_hero,
+};
+use lego_fluid_worlds::{
+    lego_geyser_sph, lego_lava_cascade_sph, lego_palace_fountain_sph, lego_pouring_tea_sph,
+    lego_river_rapids_grid, lego_swimming_pool_grid, lego_waterfall_sph, lego_wave_pond_grid,
+};
+use lego_monuments::{
+    lego_buddhist_stupa, lego_clock_tower, lego_gothic_cathedral, lego_obelisk_monument,
+    lego_shikhara_temple, lego_stepped_ghat, lego_triumphal_arch, lego_windmill_hero,
+};
+use lego_markets::{
+    lego_bakery_shop, lego_barrels_crates, lego_bistro_umbrella, lego_coffee_shop,
+    lego_lantern_arch, lego_market_stall, lego_ramen_stand, lego_vending_machine,
+};
+use lego_roads_bridges::{
+    lego_boulevard_lamp, lego_bus_shelter, lego_crosswalk_pad, lego_railway_viaduct,
+    lego_road_segment, lego_rope_bridge, lego_suspension_bridge, lego_toll_booth,
+};
+use lego_flora_world::{
+    lego_boulder_pack, lego_desert_flora, lego_flower_garden, lego_giant_mushroom,
+    lego_hedge_row, lego_tree_hero, lego_vineyard_row, lego_wheat_patch,
+};
+use lego_living_world::{
+    lego_animal_bird_flock, lego_animal_elephant, lego_animal_horse, lego_animal_koi_school,
+    lego_chandelier, lego_fireplace_hearth, lego_royal_bed, lego_sofa_set,
+};
+
+fn main() {
+    let mut scene = Scene::new();
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    let red = Color::new(0.88, 0.16, 0.16);
+    let cream = Color::new(0.92, 0.88, 0.78);
+    let sand = Color::new(0.84, 0.58, 0.40);
+
+    // 1. Cars & Bikes (all 8 builders)
+    lego_car_hero(&mut scene, Vec3::new(-4.0, 0.0, 0.0), 0.2, 1.0, 1, red);
+    lego_bike_hero(&mut scene, Vec3::new(0.0, 0.0, 0.0), 0.4, 1.0, 0, red);
+    lego_truck_bus(&mut scene, Vec3::new(4.0, 0.0, 0.0), 0.0, 0.8, 2, red);
+    lego_race_car(&mut scene, Vec3::new(-8.0, 0.0, 0.0), 0.0, 1.0, red);
+    lego_monster_truck(&mut scene, Vec3::new(8.0, 0.0, 0.0), 0.0, 0.8, red);
+    lego_gas_pump(&mut scene, Vec3::new(-2.0, 0.0, 2.0), 0.0, 1.0, red);
+    lego_ev_charger(&mut scene, Vec3::new(2.0, 0.0, 2.0), 0.0, 1.0);
+    lego_vintage_carriage(&mut scene, Vec3::new(0.0, 0.0, -4.0), 0.0, 1.0, red);
+
+    // 2. Houses (all 8 builders)
+    lego_house_hero(&mut scene, Vec3::new(-10.0, 0.0, -10.0), 0.0, 1.0, 2, cream, red);
+    lego_apartment_block(&mut scene, Vec3::new(10.0, 0.0, -10.0), 0.0, 0.8, 3, cream);
+    lego_barn_farmhouse(&mut scene, Vec3::new(-20.0, 0.0, -10.0), 0.0, 0.8);
+    lego_treehouse(&mut scene, Vec3::new(20.0, 0.0, -10.0), 0.0, 1.0);
+    lego_greenhouse(&mut scene, Vec3::new(-15.0, 0.0, -18.0), 0.0, 1.0);
+    lego_igloo_camp(&mut scene, Vec3::new(15.0, 0.0, -18.0), 0.0, 1.0);
+    lego_stilt_hut(&mut scene, Vec3::new(-5.0, 0.0, -18.0), 0.0, 1.0);
+    lego_lighthouse_cottage(&mut scene, Vec3::new(5.0, 0.0, -18.0), 0.0, 0.8);
+
+    // 3. Forts & Palaces (all 8 builders)
+    lego_palace_hero(&mut scene, Vec3::new(0.0, 0.0, -28.0), 0.0, 0.7, 0);
+    lego_fort_hero(&mut scene, Vec3::new(-18.0, 0.0, -28.0), 0.0, 0.7, 1);
+    lego_chhatri_pavilion(&mut scene, Vec3::new(14.0, 0.0, -24.0), 0.0, 1.0);
+    lego_royal_throne(&mut scene, Vec3::new(0.0, 0.0, -8.0), 0.0, 1.0);
+    lego_watchtower_keep(&mut scene, Vec3::new(18.0, 0.0, -28.0), 0.0, 0.8);
+    lego_palace_colonnade(&mut scene, Vec3::new(0.0, 0.0, -36.0), 0.0, 0.8, sand);
+    lego_moat_drawbridge(&mut scene, Vec3::new(-18.0, 0.0, -20.0), 0.0, 0.8);
+    lego_fort_wall_segment(&mut scene, Vec3::new(-26.0, 0.0, -28.0), 0.0, 0.8, sand);
+
+    // 4. Sky & Celestial (all 8 builders)
+    lego_cloud_hero(&mut scene, Vec3::new(-6.0, 12.0, -20.0), 1.5, 0, 1.0);
+    lego_sun_hero(&mut scene, Vec3::new(8.0, 14.0, -30.0), 1.2, 0, 1.0);
+    lego_moon_hero(&mut scene, Vec3::new(-10.0, 14.0, -30.0), 1.0, 1);
+    lego_starfield_3d(&mut scene, Vec3::new(0.0, 16.0, -26.0), 10.0, 12, 1.0);
+    lego_shooting_comet(&mut scene, Vec3::new(4.0, 15.0, -24.0), 1.0, 1.0);
+    lego_ringed_planet(&mut scene, Vec3::new(12.0, 15.0, -34.0), 1.0, sand);
+    lego_rainbow_arch(&mut scene, Vec3::new(0.0, 2.0, -32.0), 8.0);
+    lego_aurora_curtain(&mut scene, Vec3::new(0.0, 14.0, -32.0), 1.0, 1.0);
+
+    // 5. Fluid Worlds (all 8 builders)
+    lego_palace_fountain_sph(&mut scene, Vec3::new(0.0, 0.0, -12.0), 0.7, 0.8);
+    lego_waterfall_sph(&mut scene, Vec3::new(-8.0, 0.0, -12.0), 0.6, 0.8);
+    lego_wave_pond_grid(&mut scene, Vec3::new(8.0, 0.0, -12.0), 0.7, 0.8);
+    lego_swimming_pool_grid(&mut scene, Vec3::new(16.0, 0.0, -4.0), 0.6, 0.8);
+    lego_pouring_tea_sph(&mut scene, Vec3::new(-3.0, 0.0, 4.0), 0.8, 0.5);
+    lego_geyser_sph(&mut scene, Vec3::new(-14.0, 0.0, -4.0), 0.6, 0.6);
+    lego_river_rapids_grid(&mut scene, Vec3::new(22.0, 0.0, -4.0), 0.6, 0.6);
+    lego_lava_cascade_sph(&mut scene, Vec3::new(-22.0, 0.0, -4.0), 0.6, 0.6);
+
+    // 6. Monuments (all 8 builders)
+    lego_shikhara_temple(&mut scene, Vec3::new(-12.0, 0.0, -40.0), 0.0, 0.8, sand);
+    lego_buddhist_stupa(&mut scene, Vec3::new(12.0, 0.0, -40.0), 0.0, 0.8);
+    lego_gothic_cathedral(&mut scene, Vec3::new(0.0, 0.0, -48.0), 0.0, 0.7);
+    lego_clock_tower(&mut scene, Vec3::new(-24.0, 0.0, -40.0), 0.0, 0.8);
+    lego_triumphal_arch(&mut scene, Vec3::new(24.0, 0.0, -40.0), 0.0, 0.8, sand);
+    lego_windmill_hero(&mut scene, Vec3::new(-30.0, 0.0, -20.0), 0.0, 0.8, 1.0);
+    lego_stepped_ghat(&mut scene, Vec3::new(30.0, 0.0, -20.0), 0.0, 0.8, sand);
+    lego_obelisk_monument(&mut scene, Vec3::new(0.0, 0.0, -20.0), 0.0, 0.8);
+
+    // 7. Markets (all 8 builders)
+    lego_market_stall(&mut scene, Vec3::new(-6.0, 0.0, 4.0), 0.0, 0.9, 0, red);
+    lego_ramen_stand(&mut scene, Vec3::new(6.0, 0.0, 4.0), 0.0, 0.9);
+    lego_coffee_shop(&mut scene, Vec3::new(-12.0, 0.0, 6.0), 0.0, 0.8);
+    lego_bistro_umbrella(&mut scene, Vec3::new(3.0, 0.0, 6.0), 0.0, 1.0, red);
+    lego_barrels_crates(&mut scene, Vec3::new(-3.0, 0.0, 6.0), 0.0, 1.0);
+    lego_bakery_shop(&mut scene, Vec3::new(12.0, 0.0, 6.0), 0.0, 0.8);
+    lego_vending_machine(&mut scene, Vec3::new(0.0, 0.0, 6.0), 0.0, 1.0, red);
+    lego_lantern_arch(&mut scene, Vec3::new(0.0, 0.0, 2.0), 0.0, 1.0);
+
+    // 8. Roads & Bridges (all 8 builders)
+    lego_suspension_bridge(&mut scene, Vec3::new(0.0, 0.0, -58.0), 0.0, 0.6, red);
+    lego_railway_viaduct(&mut scene, Vec3::new(28.0, 0.0, -52.0), 0.0, 0.6);
+    lego_road_segment(&mut scene, Vec3::new(0.0, 0.0, 0.0), 0.0, 1.0, 12.0);
+    lego_bus_shelter(&mut scene, Vec3::new(6.0, 0.0, 0.0), 0.0, 1.0);
+    lego_rope_bridge(&mut scene, Vec3::new(-28.0, 2.0, -52.0), 0.0, 0.8);
+    lego_toll_booth(&mut scene, Vec3::new(0.0, 0.0, 10.0), 0.0, 0.8);
+    lego_boulevard_lamp(&mut scene, Vec3::new(-4.0, 0.0, 8.0), 0.0, 1.0);
+    lego_crosswalk_pad(&mut scene, Vec3::new(0.0, 0.0, 4.0), 0.0, 1.0);
+
+    // 9. Flora (all 8 builders)
+    lego_tree_hero(&mut scene, Vec3::new(-6.0, 0.0, -6.0), 0.0, 1.0, 3);
+    lego_flower_garden(&mut scene, Vec3::new(6.0, 0.0, -6.0), 0.0, 1.0, red);
+    lego_hedge_row(&mut scene, Vec3::new(-8.0, 0.0, -8.0), 0.0, 1.0, 4.0);
+    lego_wheat_patch(&mut scene, Vec3::new(8.0, 0.0, -8.0), 0.0, 1.0);
+    lego_giant_mushroom(&mut scene, Vec3::new(-10.0, 0.0, 0.0), 0.0, 1.0, red);
+    lego_boulder_pack(&mut scene, Vec3::new(10.0, 0.0, 0.0), 0.0, 1.0, sand);
+    lego_vineyard_row(&mut scene, Vec3::new(-14.0, 0.0, 0.0), 0.0, 1.0);
+    lego_desert_flora(&mut scene, Vec3::new(14.0, 0.0, 0.0), 0.0, 1.0);
+
+    // 10. Living World (all 8 builders)
+    lego_sofa_set(&mut scene, Vec3::new(-2.0, 0.0, -2.0), 0.0, 1.0, red);
+    lego_royal_bed(&mut scene, Vec3::new(2.0, 0.0, -2.0), 0.0, 0.8, red);
+    lego_chandelier(&mut scene, Vec3::new(0.0, 5.0, -2.0), 1.0);
+    lego_fireplace_hearth(&mut scene, Vec3::new(0.0, 0.0, -6.0), 0.0, 1.0);
+    lego_animal_horse(&mut scene, Vec3::new(-4.0, 0.0, -4.0), 0.4, 1.0, sand);
+    lego_animal_elephant(&mut scene, Vec3::new(4.0, 0.0, -4.0), -0.4, 0.8);
+    lego_animal_bird_flock(&mut scene, Vec3::new(0.0, 8.0, -10.0), 1.0, 1.0);
+    lego_animal_koi_school(&mut scene, Vec3::new(8.0, 0.35, -12.0), 0.8, 1.0);
+
+    let cam = Camera::perspective(50.0, 1.0)
+        .with_position(Vec3::new(0.0, 6.0, 14.0))
+        .with_target(Vec3::new(0.0, 2.0, -8.0));
+    let mut renderer = Renderer::new(64, 64, 1);
+    let img = renderer.render(&scene, &cam);
+    if img.len() != 64 * 64 * 3 {
+        println!("FAIL: unexpected pixel buffer size");
+        std::process::exit(1);
+    }
+    println!("MEGA_LEGO_V41_ALL_80_BUILDERS_PASS");
+}

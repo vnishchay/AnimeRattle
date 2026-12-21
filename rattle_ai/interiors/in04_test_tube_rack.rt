@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: in04_test_tube_rack (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_test_tube_rack(scene: &mut Scene, pos: Vec3) {
+    let wood = pbr(Color::new(0.55, 0.35, 0.18), 0.7, 0.0, 1);
+    let dark_wood = pbr(Color::new(0.35, 0.20, 0.10), 0.75, 0.0, 1);
+    let glass = pbr(Color::new(0.85, 0.90, 0.92), 0.05, 0.0, 0);
+
+    let tube_colors = [
+        PBRMaterial::new(Color::new(0.90, 0.65, 0.10)).with_emissive(Color::new(1.0, 0.70, 0.15), 0.6),
+        PBRMaterial::new(Color::new(0.10, 0.75, 0.30)).with_emissive(Color::new(0.15, 0.90, 0.35), 0.6),
+        PBRMaterial::new(Color::new(0.75, 0.10, 0.15)).with_emissive(Color::new(0.90, 0.15, 0.20), 0.6),
+        PBRMaterial::new(Color::new(0.90, 0.65, 0.10)).with_emissive(Color::new(1.0, 0.70, 0.15), 0.5),
+        PBRMaterial::new(Color::new(0.10, 0.75, 0.30)).with_emissive(Color::new(0.15, 0.90, 0.35), 0.5),
+    ];
+
+    // Base block
+    add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.6, 0.12, 0.5, wood);
+
+    // Top rail with holes (two thin bars front and back)
+    let rail_y = 0.55;
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, rail_y, -0.15)), 0.0, 0.0, 0.0), 1.6, 0.08, 0.12, dark_wood);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, rail_y, 0.15)), 0.0, 0.0, 0.0), 1.6, 0.08, 0.12, dark_wood);
+
+    // Side supports
+    add_box(scene, xf_at(pos.add(Vec3::new(-0.75, 0.30, 0.0)), 0.0, 0.0, 0.0), 0.08, 0.55, 0.42, dark_wood);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.75, 0.30, 0.0)), 0.0, 0.0, 0.0), 0.08, 0.55, 0.42, dark_wood);
+
+    // 5 test tubes
+    let spacing = 0.30;
+    let start_x = -0.60;
+    let mut i = 0;
+    while i < 5 {
+        let tx = start_x + (i as f64) * spacing;
+        let tube_pos = pos.add(Vec3::new(tx, 0.06, 0.0));
+
+        // Glass tube body (elongated ellipsoid)
+        add_ellipsoid(scene, xf_at(tube_pos.add(Vec3::new(0.0, 0.42, 0.0)), 0.0, 0.0, 0.0), 0.06, 0.38, 0.06, glass);
+
+        // Liquid inside (slightly smaller, lower portion)
+        add_ellipsoid(scene, xf_at(tube_pos.add(Vec3::new(0.0, 0.30, 0.0)), 0.0, 0.0, 0.0), 0.048, 0.26, 0.048, tube_colors[i]);
+
+        // Rounded bottom cap
+        add_sphere(scene, xf_at(tube_pos.add(Vec3::new(0.0, 0.06, 0.0)), 0.0, 0.0, 0.0), 0.06, Vec3::new(1.0, 1.0, 1.0), glass);
+
+        // Rim at top
+        add_sphere(scene, xf_at(tube_pos.add(Vec3::new(0.0, 0.80, 0.0)), 0.0, 0.0, 0.0), 0.065, Vec3::new(1.0, 0.3, 1.0), dark_wood);
+
+        i += 1;
+    }
+
+    // Small point lights near tubes for glow effect
+    let mut j = 0;
+    while j < 5 {
+        let tx = start_x + (j as f64) * spacing;
+        let light_pos = pos.add(Vec3::new(tx, 0.40, 0.0));
+        let lc = match j % 3 {
+            0 => Color::new(1.0, 0.70, 0.15),
+            1 => Color::new(0.15, 0.90, 0.35),
+            _ => Color::new(0.90, 0.15, 0.20),
+        };
+        scene.add_point_light(PointLight { position: light_pos, color: lc, intensity: 0.3 });
+        j += 1;
+    }
+}

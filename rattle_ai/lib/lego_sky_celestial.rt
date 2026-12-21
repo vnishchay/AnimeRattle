@@ -1,0 +1,201 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Sky, Clouds, Sun, Moon, Stars, Planets & Weather Entities
+// ============================================================================
+// Volumetric billowing clouds, radiant suns with corona rays, cratered full &
+// crescent moons, 3D starfields, shooting comets, ringed planets, rainbows,
+// and lightning storm cells.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn s_hash(n: usize) -> f64 {
+    let x = ((n as f64) * 12.9898 + 78.233).sin() * 43758.5453;
+    x - x.floor()
+}
+
+/// Parametric 3D Volumetric Cloud:
+/// style: 0=Fluffy Cumulus, 1=Golden Sunset Cloud, 2=Storm Anvil Cloud, 3=Wispy Pastel Anime Cloud
+pub fn lego_cloud_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    scale: f64,
+    style: i32,
+    time: f64,
+) {
+    let drift = Vec3::new((time * 0.25).sin() * 0.35 * scale, 0.0, 0.0);
+    let base = pos.add(drift);
+    let col = if style == 1 {
+        Color::new(1.0, 0.80, 0.58)
+    } else if style == 2 {
+        Color::new(0.28, 0.32, 0.40)
+    } else if style == 3 {
+        Color::new(1.0, 0.88, 0.94)
+    } else {
+        Color::new(0.96, 0.98, 1.0)
+    };
+    let mat = PBRMaterial::volumetric(col, 0.78, 1.35);
+
+    add_sphere(scene, xf_at(base, 0.0, 0.0, 0.0), 1.45 * scale, Vec3::new(1.35, 0.85, 1.0), mat);
+    add_sphere(scene, xf_at(base.add(Vec3::new(-1.35 * scale, -0.15 * scale, 0.15 * scale)), 0.0, 0.0, 0.0), 1.10 * scale, Vec3::new(1.2, 0.8, 1.0), mat);
+    add_sphere(scene, xf_at(base.add(Vec3::new(1.40 * scale, -0.10 * scale, -0.10 * scale)), 0.0, 0.0, 0.0), 1.15 * scale, Vec3::new(1.25, 0.82, 1.0), mat);
+    add_sphere(scene, xf_at(base.add(Vec3::new(-0.45 * scale, 0.75 * scale, 0.0)), 0.0, 0.0, 0.0), 1.05 * scale, Vec3::new(1.1, 0.95, 0.95), mat);
+    add_sphere(scene, xf_at(base.add(Vec3::new(0.65 * scale, 0.60 * scale, 0.20 * scale)), 0.0, 0.0, 0.0), 0.92 * scale, Vec3::new(1.0, 0.9, 0.95), mat);
+
+    if style == 2 {
+        // Anvil storm top + electric flash core
+        add_sphere(scene, xf_at(base.add(Vec3::new(0.0, 1.45 * scale, 0.0)), 0.0, 0.0, 0.0), 1.65 * scale, Vec3::new(1.8, 0.55, 1.1), mat);
+        let flash = 0.5 + 0.5 * (time * 9.0).sin();
+        if flash > 0.72 {
+            let bolt = PBRMaterial::glow_volume(Color::new(0.70, 0.88, 1.0), 5.5, 1.2);
+            add_cylinder(scene, xf_at(base.add(Vec3::new(0.2 * scale, -2.2 * scale, 0.0)), 0.0, 0.0, 0.18), 0.12 * scale, 3.2 * scale, bolt);
+        }
+    }
+}
+
+/// Parametric Radiant Sun:
+/// style: 0=Bright Golden Noon Sun, 1=Deep Sunset Orb, 2=Solar Eclipse Corona
+pub fn lego_sun_hero(scene: &mut Scene, pos: Vec3, scale: f64, style: i32, time: f64) {
+    let pulse = 1.0 + 0.04 * (time * 2.4).sin();
+    let core_col = if style == 1 {
+        Color::new(1.0, 0.48, 0.16)
+    } else if style == 2 {
+        Color::new(0.04, 0.04, 0.06)
+    } else {
+        Color::new(1.0, 0.94, 0.65)
+    };
+    let halo_col = if style == 1 {
+        Color::new(1.0, 0.56, 0.20)
+    } else if style == 2 {
+        Color::new(1.0, 0.72, 0.30)
+    } else {
+        Color::new(1.0, 0.86, 0.42)
+    };
+    let core_mat = if style == 2 {
+        pbr(core_col, 0.9, 0.0, 0)
+    } else {
+        PBRMaterial::new(core_col).with_emissive(core_col, 6.5)
+    };
+    let halo_mat = PBRMaterial::glow_volume(halo_col, 3.2, 1.6);
+
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.45 * scale, Vec3::new(1.0, 1.0, 1.0), core_mat);
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 2.35 * scale * pulse, Vec3::new(1.0, 1.0, 1.0), halo_mat);
+}
+
+/// Parametric 3D Moon:
+/// style: 0=Silver Full Moon, 1=Glowing Crescent Moon, 2=Blood Moon, 3=Harvest Gold Moon
+pub fn lego_moon_hero(scene: &mut Scene, pos: Vec3, scale: f64, style: i32) {
+    let col = if style == 2 {
+        Color::new(0.88, 0.22, 0.14)
+    } else if style == 3 {
+        Color::new(1.0, 0.78, 0.40)
+    } else {
+        Color::new(0.92, 0.94, 0.98)
+    };
+    let moon_mat = PBRMaterial::new(col).with_emissive(col, 2.2).with_pattern(4);
+    let halo = PBRMaterial::glow_volume(col, 1.4, 1.8);
+
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.35 * scale, Vec3::new(1.0, 1.0, 1.0), moon_mat);
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.95 * scale, Vec3::new(1.0, 1.0, 1.0), halo);
+    if style == 1 {
+        // Dark shadow occluder sphere forming a crisp crescent silhouette
+        let dark = pbr(Color::new(0.02, 0.03, 0.06), 0.95, 0.0, 0);
+        add_sphere(scene, xf_at(pos.add(Vec3::new(0.58 * scale, 0.18 * scale, 0.52 * scale)), 0.0, 0.0, 0.0), 1.24 * scale, Vec3::new(1.0, 1.0, 1.0), dark);
+    } else {
+        // Subtle crater discs
+        let crater = pbr(Color::new(col.r * 0.72, col.g * 0.72, col.b * 0.76), 0.85, 0.0, 0);
+        add_sphere(scene, xf_at(pos.add(Vec3::new(-0.42 * scale, 0.35 * scale, 1.18 * scale)), 0.0, 0.0, 0.0), 0.28 * scale, Vec3::new(1.0, 1.0, 0.35), crater);
+        add_sphere(scene, xf_at(pos.add(Vec3::new(0.45 * scale, -0.28 * scale, 1.18 * scale)), 0.0, 0.0, 0.0), 0.22 * scale, Vec3::new(1.0, 1.0, 0.35), crater);
+    }
+}
+
+/// Twinkling 3D Starfield Cluster
+pub fn lego_starfield_3d(scene: &mut Scene, center: Vec3, spread: f64, count: i32, time: f64) {
+    let n = if count < 4 { 4 } else if count > 48 { 48 } else { count };
+    let mut i: usize = 0;
+    while i < (n as usize) {
+        let sx = (s_hash(i * 3 + 1) - 0.5) * 2.0 * spread;
+        let sy = (s_hash(i * 3 + 2) - 0.5) * spread;
+        let sz = (s_hash(i * 3 + 3) - 0.5) * 0.6 * spread;
+        let tw = 0.65 + 0.35 * (time * 3.8 + (i as f64) * 1.7).sin();
+        let tint = if i % 4 == 0 {
+            Color::new(0.75, 0.88, 1.0)
+        } else if i % 4 == 1 {
+            Color::new(1.0, 0.92, 0.74)
+        } else {
+            Color::new(0.98, 0.98, 1.0)
+        };
+        let mat = PBRMaterial::new(tint).with_emissive(tint, 4.5 * tw);
+        let r = (0.045 + s_hash(i * 5 + 9) * 0.055) * (0.7 + 0.3 * tw);
+        add_sphere(scene, xf_at(center.add(Vec3::new(sx, sy, sz)), 0.0, 0.0, 0.0), r, Vec3::new(1.0, 1.0, 1.0), mat);
+        i += 1;
+    }
+}
+
+/// Animated Shooting Comet with Glowing Tail
+pub fn lego_shooting_comet(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let head = PBRMaterial::new(Color::new(0.90, 0.98, 1.0)).with_emissive(Color::new(0.75, 0.95, 1.0), 7.0);
+    let tail = PBRMaterial::glow_volume(Color::new(0.35, 0.78, 1.0), 3.0, 1.4);
+    let p = pos.add(Vec3::new((time * 1.6).sin() * 0.4 * scale, 0.0, 0.0));
+    add_sphere(scene, xf_at(p, 0.0, 0.0, 0.0), 0.24 * scale, Vec3::new(1.0, 1.0, 1.0), head);
+    let mut k = 1;
+    while k <= 5 {
+        let kf = k as f64;
+        let tp = p.add(Vec3::new(-kf * 0.42 * scale, kf * 0.16 * scale, 0.0));
+        add_sphere(scene, xf_at(tp, 0.0, 0.0, 0.0), (0.22 - kf * 0.028) * scale, Vec3::new(1.5, 0.7, 0.7), tail);
+        k += 1;
+    }
+}
+
+/// Saturn-Style Ringed Planet
+pub fn lego_ringed_planet(scene: &mut Scene, pos: Vec3, scale: f64, planet_col: Color) {
+    let p_mat = pbr(planet_col, 0.55, 0.0, 12);
+    let r_mat = PBRMaterial::translucent(Color::new(0.92, 0.84, 0.68), 0.65);
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 1.35 * scale, Vec3::new(1.0, 1.0, 1.0), p_mat);
+    add_cylinder(scene, xf_at(pos, 0.35, 0.0, 0.28), 2.65 * scale, 0.05 * scale, r_mat);
+}
+
+/// Volumetric 7-Band Rainbow Arch
+pub fn lego_rainbow_arch(scene: &mut Scene, pos: Vec3, radius: f64) {
+    let mut b = 0;
+    while b < 5 {
+        let col = if b == 0 {
+            Color::new(1.0, 0.22, 0.20)
+        } else if b == 1 {
+            Color::new(1.0, 0.76, 0.18)
+        } else if b == 2 {
+            Color::new(0.24, 0.90, 0.42)
+        } else if b == 3 {
+            Color::new(0.22, 0.66, 1.0)
+        } else {
+            Color::new(0.64, 0.32, 0.98)
+        };
+        let mat = PBRMaterial::glow_volume(col, 1.35, 1.4);
+        let r = radius - (b as f64) * 0.22;
+        let mut s = 0;
+        while s < 13 {
+            let a = (s as f64) * 0.2618; // 0..pi
+            let p = pos.add(Vec3::new(a.cos() * r, a.sin() * r, 0.0));
+            add_sphere(scene, xf_at(p, 0.0, 0.0, 0.0), 0.26, Vec3::new(1.0, 1.0, 0.5), mat);
+            s += 1;
+        }
+        b += 1;
+    }
+}
+
+/// Stylized Glowing Sky Aurora Curtain
+pub fn lego_aurora_curtain(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let green = PBRMaterial::glow_volume(Color::new(0.16, 0.96, 0.62), 2.2, 1.3);
+    let violet = PBRMaterial::glow_volume(Color::new(0.55, 0.26, 0.96), 1.8, 1.4);
+    let mut i = -4;
+    while i <= 4 {
+        let x = (i as f64) * 1.1 * scale;
+        let z = ((i as f64) * 0.6 + time * 1.2).sin() * 0.85 * scale;
+        let m = if i % 2 == 0 { green } else { violet };
+        add_round_box(scene, xf_at(pos.add(Vec3::new(x, 0.0, z)), 0.0, 0.0, 0.0), 0.95 * scale, 3.6 * scale, 0.28 * scale, 0.12 * scale, m);
+        i += 1;
+    }
+}

@@ -1,0 +1,652 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Civic, School, Stadium, Carnival & Plaza Lego Assets
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn cv_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn cv_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(cv_rot(local.scale(scale), yaw))
+}
+
+/// 1. Animated Ferris Wheel with glowing gondolas, twin A-frame towers, and ticket kiosk
+pub fn lego_ferris_wheel(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let base_mat = pbr(Color::new(0.32, 0.34, 0.38), 0.72, 0.05, 0);
+    let trim_mat = pbr(Color::new(0.86, 0.18, 0.22), 0.48, 0.08, 0);
+    let steel = pbr(Color::new(0.76, 0.78, 0.82), 0.34, 0.75, 0);
+    let dark_steel = pbr(Color::new(0.24, 0.28, 0.34), 0.40, 0.72, 0);
+    let gold = pbr(Color::new(0.96, 0.74, 0.20), 0.28, 0.82, 0);
+    let bulb_warm = PBRMaterial::new(Color::new(1.0, 0.90, 0.56)).with_emissive(Color::new(1.0, 0.86, 0.42), 3.6);
+    let win_glow = PBRMaterial::new(Color::new(1.0, 0.92, 0.66)).with_emissive(Color::new(1.0, 0.82, 0.40), 2.8);
+
+    // Stepped platform base
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.18, 0.0)), 0.0, yaw, 0.0), 6.4 * scale, 0.36 * scale, 4.0 * scale, 0.05 * scale, base_mat);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.44, 0.0)), 0.0, yaw, 0.0), 5.4 * scale, 0.18 * scale, 3.2 * scale, 0.04 * scale, trim_mat);
+
+    // Entry steps
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.14, 2.18)), 0.0, yaw, 0.0), 1.8 * scale, 0.28 * scale, 0.45 * scale, base_mat);
+
+    // Small ticket booth kiosk beside base
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.45, 0.92, 1.38)), 0.0, yaw, 0.0), 0.95 * scale, 1.15 * scale, 0.82 * scale, 0.03 * scale, trim_mat);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.45, 1.02, 1.80)), 0.0, yaw, 0.0), 0.62 * scale, 0.46 * scale, 0.06 * scale, win_glow);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.45, 1.56, 1.38)), 0.0, yaw, 0.0), 1.16 * scale, 0.18 * scale, 1.02 * scale, 0.04 * scale, gold);
+
+    // Hub coordinates
+    let hub_y = 4.35;
+    let wheel_r = 2.95;
+    let rim_z = 0.68;
+
+    // Twin A-frame support towers (front and back)
+    let mut tz = -1.0;
+    while tz <= 1.0 {
+        let z_off = tz * 1.12;
+        let mut sx = -1.0;
+        while sx <= 1.0 {
+            let x_mid = sx * 1.02;
+            let tilt = sx * 0.43;
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(x_mid, 2.42, z_off)), 0.0, yaw, tilt), 0.13 * scale, 4.30 * scale, steel);
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx * 1.98, 0.62, z_off)), 0.0, yaw, 0.0), 0.56 * scale, 0.24 * scale, 0.56 * scale, 0.03 * scale, dark_steel);
+            sx = sx + 2.0;
+        }
+        // Horizontal cross braces on A-frame
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.85, z_off)), 0.0, yaw, 0.0), 2.55 * scale, 0.12 * scale, 0.14 * scale, dark_steel);
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, z_off)), 0.0, yaw, 0.0), 1.42 * scale, 0.10 * scale, 0.12 * scale, dark_steel);
+        tz = tz + 2.0;
+    }
+
+    // Central axle and hub caps
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, hub_y, 0.0)), 1.5707963, yaw, 0.0), 0.24 * scale, 2.75 * scale, dark_steel);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, hub_y, 1.26)), 1.5707963, yaw, 0.0), 0.44 * scale, 0.18 * scale, gold);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, hub_y, -1.26)), 1.5707963, yaw, 0.0), 0.44 * scale, 0.18 * scale, gold);
+    add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, hub_y, 1.38)), 0.0, yaw, 0.0), 0.18 * scale, Vec3::new(1.0, 1.0, 0.7), bulb_warm);
+
+    // Animated rotating wheel (12 spokes, dual rims, 12 upright glowing gondolas)
+    let count = 12;
+    let step = 6.2831853 / (count as f64);
+    let omega = time * 0.42;
+    let seg_len = 2.0 * wheel_r * (step * 0.5).sin();
+
+    let mut i = 0;
+    while i < count {
+        let ang = omega + (i as f64) * step;
+        let ca = ang.cos();
+        let sa = ang.sin();
+        let gx = ca * wheel_r;
+        let gy = hub_y + sa * wheel_r;
+
+        // Spoke midpoint (front and back rims)
+        let mx = ca * (wheel_r * 0.5);
+        let my = hub_y + sa * (wheel_r * 0.5);
+        let spoke_rz = ang - 1.5707963;
+
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(mx, my, rim_z)), 0.0, yaw, spoke_rz), 0.045 * scale, wheel_r * scale, steel);
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(mx, my, -rim_z)), 0.0, yaw, spoke_rz), 0.045 * scale, wheel_r * scale, steel);
+
+        // Rim chord segment between spoke i and spoke i+1
+        let ang_next = ang + step;
+        let ang_mid = ang + step * 0.5;
+        let chord_r = wheel_r * (step * 0.5).cos();
+        let rx = ang_mid.cos() * chord_r;
+        let ry = hub_y + ang_mid.sin() * chord_r;
+        let rim_rz = ang_mid;
+
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(rx, ry, rim_z)), 0.0, yaw, rim_rz), 0.09 * scale, (seg_len + 0.08) * scale, 0.11 * scale, trim_mat);
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(rx, ry, -rim_z)), 0.0, yaw, rim_rz), 0.09 * scale, (seg_len + 0.08) * scale, 0.11 * scale, trim_mat);
+
+        // Fairy light bulbs on rim joints
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy, rim_z + 0.10)), 0.0, yaw, 0.0), 0.075 * scale, Vec3::new(1.0, 1.0, 1.0), bulb_warm);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy, -(rim_z + 0.10))), 0.0, yaw, 0.0), 0.075 * scale, Vec3::new(1.0, 1.0, 1.0), bulb_warm);
+
+        // Pivot crossbar connecting front & back rims
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy, 0.0)), 1.5707963, yaw, 0.0), 0.05 * scale, (rim_z * 2.0 + 0.12) * scale, dark_steel);
+
+        // Gondola colors cycling through festive palette
+        let m_idx = i % 4;
+        let g_col = if m_idx == 0 {
+            Color::new(0.92, 0.22, 0.24)
+        } else if m_idx == 1 {
+            Color::new(0.18, 0.62, 0.90)
+        } else if m_idx == 2 {
+            Color::new(0.98, 0.72, 0.16)
+        } else {
+            Color::new(0.24, 0.76, 0.44)
+        };
+        let g_mat = pbr(g_col, 0.42, 0.12, 0);
+
+        // Hanging upright gondola cabin (gravity-stabilized, no wheel tilt)
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy - 0.18, 0.0)), 0.0, yaw, 0.0), 0.035 * scale, 0.34 * scale, steel);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy - 0.62, 0.0)), 0.0, yaw, 0.0), 0.66 * scale, 0.38 * scale, 0.68 * scale, 0.04 * scale, g_mat);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy - 0.38, 0.0)), 0.0, yaw, 0.0), 0.56 * scale, 0.22 * scale, 0.58 * scale, 0.02 * scale, win_glow);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(gx, gy - 0.24, 0.0)), 0.0, yaw, 0.0), 0.72 * scale, 0.10 * scale, 0.74 * scale, 0.03 * scale, g_mat);
+
+        // Use ang_next only for subtle cross-rim bar to avoid unused binding
+        let nx = ang_next.cos() * wheel_r;
+        let ny = hub_y + ang_next.sin() * wheel_r;
+        if i % 2 == 0 {
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new((gx + nx) * 0.5, (gy + ny) * 0.5, 0.0)), 1.5707963, yaw, 0.0), 0.03 * scale, (rim_z * 2.0) * scale, gold);
+        }
+
+        i += 1;
+    }
+}
+
+/// 2. Animated Carousel Ride with striped conical canopy, gold pillar, and bobbing horses
+pub fn lego_carousel_ride(scene: &mut Scene, pos: Vec3, scale: f64, tent_col: Color, time: f64) {
+    let deck_wood = pbr(Color::new(0.58, 0.38, 0.20), 0.62, 0.0, 2);
+    let step_stone = pbr(Color::new(0.76, 0.72, 0.66), 0.74, 0.0, 0);
+    let cream = pbr(Color::new(0.96, 0.93, 0.86), 0.52, 0.0, 0);
+    let tent = pbr(tent_col, 0.50, 0.05, 0);
+    let gold = pbr(Color::new(0.96, 0.76, 0.22), 0.26, 0.85, 0);
+    let bulb = PBRMaterial::new(Color::new(1.0, 0.92, 0.58)).with_emissive(Color::new(1.0, 0.84, 0.38), 3.4);
+
+    // Circular stepped platform deck
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 0.14, 0.0)), 0.0, 0.0, 0.0), 2.85 * scale, 0.28 * scale, step_stone);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 0.36, 0.0)), 0.0, 0.0, 0.0), 2.55 * scale, 0.18 * scale, deck_wood);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 0.46, 0.0)), 0.0, 0.0, 0.0), 2.60 * scale, 0.06 * scale, gold);
+
+    // Central ornate column
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 1.85, 0.0)), 0.0, 0.0, 0.0), 0.62 * scale, 2.80 * scale, cream);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 0.68, 0.0)), 0.0, 0.0, 0.0), 0.72 * scale, 0.24 * scale, gold);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 1.85, 0.0)), 0.0, 0.0, 0.0), 0.68 * scale, 0.14 * scale, tent);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 3.05, 0.0)), 0.0, 0.0, 0.0), 0.74 * scale, 0.22 * scale, gold);
+
+    // Canopy valance skirt & conical roof
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 3.22, 0.0)), 0.0, 0.0, 0.0), 2.68 * scale, 0.34 * scale, tent);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 3.06, 0.0)), 0.0, 0.0, 0.0), 2.72 * scale, 0.08 * scale, gold);
+    add_cone(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 4.18, 0.0)), 0.0, 0.0, 0.0), 2.78 * scale, 1.65 * scale, cream);
+
+    // Finial crown & pole
+    add_sphere(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 5.05, 0.0)), 0.0, 0.0, 0.0), 0.24 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+    add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.0, 5.45, 0.0)), 0.0, 0.0, 0.0), 0.05 * scale, 0.75 * scale, gold);
+    add_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(0.28, 5.68, 0.0)), 0.0, time * 0.4, 0.0), 0.52 * scale, 0.26 * scale, 0.04 * scale, tent);
+
+    // Radial tent stripes & canopy rim bulbs
+    let stripes = 12;
+    let s_step = 6.2831853 / (stripes as f64);
+    let mut k = 0;
+    while k < stripes {
+        let sa = time * 0.35 + (k as f64) * s_step;
+        let sx = sa.cos() * 1.38;
+        let sz = sa.sin() * 1.38;
+        let s_mat = if k % 2 == 0 { tent } else { cream };
+        add_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(sx, 4.16, sz)), 0.0, -sa, -0.52), 2.86 * scale, 0.14 * scale, 0.56 * scale, s_mat);
+        add_sphere(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(sa.cos() * 2.68, 3.04, sa.sin() * 2.68)), 0.0, 0.0, 0.0), 0.075 * scale, Vec3::new(1.0, 1.0, 1.0), bulb);
+        k += 1;
+    }
+
+    // 8 rotating horses on brass poles with vertical bobbing motion
+    let horses = 8;
+    let h_step = 6.2831853 / (horses as f64);
+    let orbit_r = 1.92;
+    let mut i = 0;
+    while i < horses {
+        let ang = time * 0.90 + (i as f64) * h_step;
+        let hx = ang.cos() * orbit_r;
+        let hz = ang.sin() * orbit_r;
+        let bob = (time * 2.2 + (i as f64) * 1.15).sin() * 0.24;
+        let hy = 1.48 + bob;
+        let face_yaw = -ang;
+
+        // Vertical brass pole from deck to canopy
+        add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx, 1.80, hz)), 0.0, 0.0, 0.0), 0.045 * scale, 2.72 * scale, gold);
+
+        let h_col = if i % 4 == 0 {
+            Color::new(0.95, 0.92, 0.88)
+        } else if i % 4 == 1 {
+            Color::new(0.62, 0.36, 0.20)
+        } else if i % 4 == 2 {
+            Color::new(0.92, 0.72, 0.42)
+        } else {
+            Color::new(0.32, 0.24, 0.20)
+        };
+        let horse_mat = pbr(h_col, 0.44, 0.0, 0);
+        let saddle_mat = pbr(if i % 2 == 0 { tent_col } else { Color::new(0.18, 0.48, 0.84) }, 0.50, 0.0, 0);
+
+        // Horse body, saddle, neck, head, tail
+        add_round_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx, hy, hz)), 0.0, face_yaw, 0.0), 0.30 * scale, 0.32 * scale, 0.78 * scale, 0.06 * scale, horse_mat);
+        add_round_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx, hy + 0.16, hz)), 0.0, face_yaw, 0.0), 0.34 * scale, 0.12 * scale, 0.34 * scale, 0.03 * scale, saddle_mat);
+
+        // Forward/back vectors tangent to orbit
+        let fwd_x = -ang.sin();
+        let fwd_z = ang.cos();
+        add_round_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx + fwd_x * 0.34, hy + 0.26, hz + fwd_z * 0.34)), 0.52, face_yaw, 0.0), 0.18 * scale, 0.42 * scale, 0.22 * scale, 0.04 * scale, horse_mat);
+        add_round_box(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx + fwd_x * 0.48, hy + 0.44, hz + fwd_z * 0.48)), 0.28, face_yaw, 0.0), 0.17 * scale, 0.18 * scale, 0.34 * scale, 0.04 * scale, horse_mat);
+        add_sphere(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx - fwd_x * 0.44, hy + 0.02, hz - fwd_z * 0.44)), 0.0, face_yaw, 0.0), 0.10 * scale, Vec3::new(0.8, 1.5, 0.8), gold);
+
+        // Legs
+        add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx + fwd_x * 0.24, hy - 0.30, hz + fwd_z * 0.24)), 0.32, face_yaw, 0.0), 0.055 * scale, 0.38 * scale, horse_mat);
+        add_cylinder(scene, xf_at(cv_pos(pos, 0.0, scale, Vec3::new(hx - fwd_x * 0.24, hy - 0.30, hz - fwd_z * 0.24)), -0.32, face_yaw, 0.0), 0.055 * scale, 0.38 * scale, horse_mat);
+
+        i += 1;
+    }
+}
+
+/// 3. Grand Circus Big-Top Tent with striped panels, marquee entrance, and pennant flagpole
+pub fn lego_circus_tent(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, stripe_col: Color) {
+    let cream = pbr(Color::new(0.96, 0.92, 0.84), 0.62, 0.0, 0);
+    let stripe = pbr(stripe_col, 0.58, 0.0, 0);
+    let gold = pbr(Color::new(0.96, 0.76, 0.20), 0.30, 0.80, 0);
+    let wood = pbr(Color::new(0.46, 0.28, 0.14), 0.70, 0.0, 2);
+    let base = pbr(Color::new(0.68, 0.56, 0.40), 0.84, 0.0, 0);
+    let interior_dark = pbr(Color::new(0.14, 0.10, 0.12), 0.90, 0.0, 0);
+    let bulb = PBRMaterial::new(Color::new(1.0, 0.90, 0.52)).with_emissive(Color::new(1.0, 0.82, 0.36), 3.4);
+
+    // Ring base pad
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.10, 0.0)), 0.0, yaw, 0.0), 4.15 * scale, 0.20 * scale, base);
+
+    // Cylindrical main drum & shadow recess
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.32, 0.0)), 0.0, yaw, 0.0), 3.55 * scale, 2.28 * scale, cream);
+
+    // 16 alternating vertical wall stripes and tent roof ribs
+    let panels = 16;
+    let p_step = 6.2831853 / (panels as f64);
+    let mut i = 0;
+    while i < panels {
+        let ang = (i as f64) * p_step;
+        let wx = ang.cos() * 3.56;
+        let wz = ang.sin() * 3.56;
+        let p_mat = if i % 2 == 0 { stripe } else { cream };
+
+        // Leave opening facing +Z (around ang ~ pi/2)
+        let is_door = ang > 1.25 && ang < 1.88;
+        if !is_door {
+            add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(wx, 1.32, wz)), 0.0, yaw - ang, 0.0), 0.14 * scale, 2.28 * scale, 1.36 * scale, p_mat);
+        }
+
+        // Conical roof stripe ridge
+        let rx = ang.cos() * 1.92;
+        let rz = ang.sin() * 1.92;
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(rx, 3.68, rz)), 0.0, yaw - ang, -0.58), 4.46 * scale, 0.16 * scale, 0.72 * scale, p_mat);
+
+        // Perimeter anchor stakes
+        if i % 2 == 0 {
+            let sx = ang.cos() * 4.02;
+            let sz = ang.sin() * 4.02;
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 0.42, sz)), 0.0, yaw, 0.0), 0.05 * scale, 0.72 * scale, wood);
+            add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(wx, 2.48, wz)), 0.0, yaw, 0.0), 0.08 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+        }
+        i += 1;
+    }
+
+    // Core conical roof shell & scalloped eave trim
+    add_cone(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 3.74, 0.0)), 0.0, yaw, 0.0), 3.88 * scale, 2.65 * scale, stripe);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 0.0)), 0.0, yaw, 0.0), 3.76 * scale, 0.24 * scale, stripe);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.38, 0.0)), 0.0, yaw, 0.0), 3.80 * scale, 0.07 * scale, gold);
+
+    // Upper cupola turret & flagpole with pennant
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 4.92, 0.0)), 0.0, yaw, 0.0), 0.78 * scale, 0.48 * scale, cream);
+    add_cone(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 5.56, 0.0)), 0.0, yaw, 0.0), 0.96 * scale, 0.88 * scale, gold);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 6.45, 0.0)), 0.0, yaw, 0.0), 0.055 * scale, 1.35 * scale, gold);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.46, 6.86, 0.0)), 0.0, yaw, 0.0), 0.86 * scale, 0.34 * scale, 0.05 * scale, stripe);
+
+    // Front marquee entrance archway & parted curtains
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 3.44)), 0.0, yaw, 0.0), 1.64 * scale, 1.92 * scale, 0.42 * scale, interior_dark);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.98, 1.18, 3.74)), 0.0, yaw, 0.0), 0.36 * scale, 2.04 * scale, 0.44 * scale, 0.04 * scale, stripe);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.98, 1.18, 3.74)), 0.0, yaw, 0.0), 0.36 * scale, 2.04 * scale, 0.44 * scale, 0.04 * scale, stripe);
+    // Parted curtain drapes
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.62, 1.18, 3.68)), 0.0, yaw, -0.22), 0.42 * scale, 1.78 * scale, 0.14 * scale, 0.03 * scale, stripe);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.62, 1.18, 3.68)), 0.0, yaw, 0.22), 0.42 * scale, 1.78 * scale, 0.14 * scale, 0.03 * scale, stripe);
+    // Marquee signboard & bulbs
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.28, 3.92)), 0.0, yaw, 0.0), 2.52 * scale, 0.62 * scale, 0.24 * scale, 0.04 * scale, gold);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.28, 4.05)), 0.0, yaw, 0.0), 2.24 * scale, 0.40 * scale, 0.06 * scale, stripe);
+    let mut b = -3;
+    while b <= 3 {
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new((b as f64) * 0.34, 2.60, 4.04)), 0.0, yaw, 0.0), 0.065 * scale, Vec3::new(1.0, 1.0, 1.0), bulb);
+        b += 1;
+    }
+}
+
+/// 4. School Classroom Diorama with green chalkboard, teacher desk, clock, and 2x3 student desks
+pub fn lego_school_classroom(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let floor_wood = pbr(Color::new(0.72, 0.56, 0.36), 0.62, 0.0, 2);
+    let wall_cream = pbr(Color::new(0.92, 0.90, 0.82), 0.78, 0.0, 0);
+    let dado_green = pbr(Color::new(0.46, 0.58, 0.48), 0.72, 0.0, 0);
+    let frame_wood = pbr(Color::new(0.46, 0.28, 0.14), 0.60, 0.0, 2);
+    let board_green = pbr(Color::new(0.12, 0.30, 0.20), 0.86, 0.0, 0);
+    let desk_top = pbr(Color::new(0.84, 0.68, 0.44), 0.52, 0.0, 2);
+    let metal = pbr(Color::new(0.32, 0.36, 0.42), 0.38, 0.70, 0);
+    let chair_blue = pbr(Color::new(0.24, 0.48, 0.78), 0.48, 0.0, 0);
+    let apple_red = pbr(Color::new(0.90, 0.18, 0.16), 0.30, 0.0, 0);
+    let chalk = pbr(Color::new(0.96, 0.96, 0.94), 0.90, 0.0, 0);
+    let win_glow = PBRMaterial::new(Color::new(0.86, 0.94, 1.0)).with_emissive(Color::new(0.80, 0.90, 1.0), 1.6);
+
+    // Floor slab
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.12, 0.0)), 0.0, yaw, 0.0), 6.2 * scale, 0.24 * scale, 5.2 * scale, 0.03 * scale, floor_wood);
+
+    // Back wall & dado wainscoting
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.82, -2.52)), 0.0, yaw, 0.0), 6.2 * scale, 3.2 * scale, 0.18 * scale, wall_cream);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.68, -2.42)), 0.0, yaw, 0.0), 6.2 * scale, 0.92 * scale, 0.06 * scale, dado_green);
+
+    // Left wall with recessed daylight window
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-3.02, 1.82, 0.0)), 0.0, yaw, 0.0), 0.18 * scale, 3.2 * scale, 5.2 * scale, wall_cream);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.90, 1.98, 0.15)), 0.0, yaw, 0.0), 0.08 * scale, 1.56 * scale, 2.86 * scale, win_glow);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.86, 1.98, 0.15)), 0.0, yaw, 0.0), 0.06 * scale, 1.56 * scale, 0.08 * scale, frame_wood);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-2.86, 1.98, 0.15)), 0.0, yaw, 0.0), 0.06 * scale, 0.08 * scale, 2.86 * scale, frame_wood);
+
+    // Framed green chalkboard on back wall
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.20, 1.92, -2.38)), 0.0, yaw, 0.0), 3.68 * scale, 1.62 * scale, 0.10 * scale, 0.02 * scale, frame_wood);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.20, 1.92, -2.32)), 0.0, yaw, 0.0), 3.44 * scale, 1.38 * scale, 0.04 * scale, board_green);
+    // Chalk tray & chalk sticks
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.20, 1.12, -2.26)), 0.0, yaw, 0.0), 3.52 * scale, 0.08 * scale, 0.18 * scale, frame_wood);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-1.10, 1.18, -2.24)), 0.0, yaw, 1.5707963), 0.025 * scale, 0.22 * scale, chalk);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.85, 1.19, -2.24)), 0.0, yaw, 0.0), 0.20 * scale, 0.06 * scale, 0.09 * scale, frame_wood);
+    // Chalk writing line hints
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.85, 2.28, -2.29)), 0.0, yaw, 0.0), 1.35 * scale, 0.05 * scale, 0.02 * scale, chalk);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.62, 2.02, -2.29)), 0.0, yaw, 0.0), 1.82 * scale, 0.04 * scale, 0.02 * scale, chalk);
+
+    // Wall clock above chalkboard
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.20, 2.98, -2.38)), 1.5707963, yaw, 0.0), 0.26 * scale, 0.08 * scale, frame_wood);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-0.20, 2.98, -2.34)), 1.5707963, yaw, 0.0), 0.21 * scale, 0.04 * scale, chalk);
+
+    // Bookshelf in back-right corner
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.38, 1.05, -2.18)), 0.0, yaw, 0.0), 1.05 * scale, 1.62 * scale, 0.44 * scale, 0.02 * scale, frame_wood);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.15, 1.48, -2.08)), 0.0, yaw, 0.0), 0.20 * scale, 0.36 * scale, 0.26 * scale, apple_red);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.42, 1.46, -2.08)), 0.0, yaw, 0.0), 0.22 * scale, 0.32 * scale, 0.26 * scale, chair_blue);
+
+    // Teacher's desk at front-right
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(1.58, 0.94, -1.25)), 0.0, yaw, 0.0), 1.55 * scale, 0.10 * scale, 0.82 * scale, 0.02 * scale, frame_wood);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(1.18, 0.56, -1.25)), 0.0, yaw, 0.0), 0.62 * scale, 0.66 * scale, 0.72 * scale, desk_top);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.22, 0.56, -1.25)), 0.0, yaw, 0.0), 0.10 * scale, 0.66 * scale, 0.72 * scale, frame_wood);
+    add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(1.12, 1.07, -1.16)), 0.0, yaw, 0.0), 0.08 * scale, Vec3::new(1.0, 0.92, 1.0), apple_red);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(1.78, 1.04, -1.24)), 0.0, yaw, 0.0), 0.42 * scale, 0.10 * scale, 0.30 * scale, chair_blue);
+
+    // 2x3 grid of student desks and chairs
+    let mut row = 0;
+    while row < 2 {
+        let dz = 0.28 + (row as f64) * 1.48;
+        let mut col = 0;
+        while col < 3 {
+            let dx = -1.62 + (col as f64) * 1.62;
+            // Desk top & cubby
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx, 0.86, dz)), 0.0, yaw, 0.0), 1.08 * scale, 0.07 * scale, 0.64 * scale, 0.02 * scale, desk_top);
+            add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx, 0.74, dz)), 0.0, yaw, 0.0), 0.94 * scale, 0.16 * scale, 0.52 * scale, metal);
+            // Open notebook on desk
+            add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx - 0.10, 0.91, dz + 0.02)), 0.0, yaw + 0.08, 0.0), 0.42 * scale, 0.03 * scale, 0.28 * scale, chalk);
+
+            // 4 metal desk legs
+            let mut lx = -1.0;
+            while lx <= 1.0 {
+                let mut lz = -1.0;
+                while lz <= 1.0 {
+                    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx + lx * 0.46, 0.54, dz + lz * 0.24)), 0.0, yaw, 0.0), 0.03 * scale, 0.62 * scale, metal);
+                    lz = lz + 2.0;
+                }
+                lx = lx + 2.0;
+            }
+
+            // Student chair behind desk
+            let cz = dz + 0.58;
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx, 0.56, cz)), 0.0, yaw, 0.0), 0.48 * scale, 0.06 * scale, 0.44 * scale, 0.02 * scale, chair_blue);
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx, 0.86, cz + 0.20)), 0.0, yaw, 0.0), 0.48 * scale, 0.34 * scale, 0.06 * scale, 0.02 * scale, chair_blue);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx - 0.19, 0.38, cz - 0.16)), 0.0, yaw, 0.0), 0.025 * scale, 0.36 * scale, metal);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx + 0.19, 0.38, cz - 0.16)), 0.0, yaw, 0.0), 0.025 * scale, 0.36 * scale, metal);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx - 0.19, 0.54, cz + 0.18)), 0.0, yaw, 0.0), 0.025 * scale, 0.68 * scale, metal);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(dx + 0.19, 0.54, cz + 0.18)), 0.0, yaw, 0.0), 0.025 * scale, 0.68 * scale, metal);
+
+            col += 1;
+        }
+        row += 1;
+    }
+}
+
+/// 5. Stadium Bleachers with 5 stepped seating tiers, center stair aisle, railings & floodlights
+pub fn lego_stadium_bleachers(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, seat_col: Color) {
+    let concrete = pbr(Color::new(0.68, 0.69, 0.72), 0.82, 0.0, 0);
+    let steel = pbr(Color::new(0.32, 0.35, 0.40), 0.38, 0.74, 0);
+    let seat_mat = pbr(seat_col, 0.44, 0.0, 0);
+    let safety_yellow = pbr(Color::new(0.96, 0.76, 0.12), 0.45, 0.0, 0);
+    let lamp_glow = PBRMaterial::new(Color::new(1.0, 0.96, 0.84)).with_emissive(Color::new(1.0, 0.94, 0.80), 4.0);
+
+    // Concrete foundation slab
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.10, 0.0)), 0.0, yaw, 0.0), 7.8 * scale, 0.20 * scale, 4.6 * scale, concrete);
+
+    // 5 stepped concrete tiers + left/right seating wings + central stair aisle
+    let tiers = 5;
+    let mut t = 0;
+    while t < tiers {
+        let tf = t as f64;
+        let ty = 0.42 + tf * 0.52;
+        let tz = 1.65 - tf * 0.82;
+        let riser_h = ty - 0.10;
+
+        // Concrete deck riser
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.10 + riser_h * 0.5, tz)), 0.0, yaw, 0.0), 7.4 * scale, riser_h * scale, 0.80 * scale, concrete);
+
+        // Central walkway yellow safety nosing step
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, ty + 0.02, tz + 0.35)), 0.0, yaw, 0.0), 1.05 * scale, 0.06 * scale, 0.12 * scale, safety_yellow);
+
+        // Left & right seat bench rows with backrests
+        let mut wing = -1.0;
+        while wing <= 1.0 {
+            let wx = wing * 2.12;
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(wx, ty + 0.16, tz + 0.06)), 0.0, yaw, 0.0), 2.86 * scale, 0.14 * scale, 0.46 * scale, 0.03 * scale, seat_mat);
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(wx, ty + 0.44, tz - 0.18)), 0.0, yaw, 0.0), 2.86 * scale, 0.38 * scale, 0.10 * scale, 0.02 * scale, seat_mat);
+            wing = wing + 2.0;
+        }
+        t += 1;
+    }
+
+    // Side & rear steel guardrails
+    let mut s = -1.0;
+    while s <= 1.0 {
+        let sx = s * 3.66;
+        // Front corner post
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 0.82, 2.02)), 0.0, yaw, 0.0), 0.045 * scale, 1.24 * scale, steel);
+        // Back corner post
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 3.16, -2.02)), 0.0, yaw, 0.0), 0.045 * scale, 1.18 * scale, steel);
+        // Angled side safety rail
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 2.12, 0.0)), 0.56, yaw, 0.0), 0.06 * scale, 0.06 * scale, 4.78 * scale, safety_yellow);
+
+        // Tall stadium floodlight mast at back corners
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 4.45, -2.08)), 0.0, yaw, 0.0), 0.11 * scale, 3.60 * scale, steel);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 6.26, -1.96)), 0.28, yaw, 0.0), 1.18 * scale, 0.52 * scale, 0.22 * scale, 0.03 * scale, steel);
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 6.26, -1.84)), 0.28, yaw, 0.0), 0.98 * scale, 0.34 * scale, 0.06 * scale, lamp_glow);
+        s = s + 2.0;
+    }
+    // Rear top guardrail bar
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 3.62, -2.02)), 0.0, yaw, 0.0), 7.38 * scale, 0.07 * scale, 0.07 * scale, safety_yellow);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 3.16, -2.02)), 0.0, yaw, 0.0), 7.38 * scale, 0.05 * scale, 0.05 * scale, steel);
+}
+
+/// 6. Playground Set with elevated playhouse tower, chute slide, climbing ladder, and swing frame
+pub fn lego_playground_set(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let mulch = pbr(Color::new(0.54, 0.38, 0.22), 0.92, 0.0, 0);
+    let timber = pbr(Color::new(0.68, 0.44, 0.22), 0.68, 0.0, 2);
+    let roof_red = pbr(Color::new(0.86, 0.20, 0.18), 0.48, 0.0, 0);
+    let slide_yel = pbr(Color::new(0.98, 0.72, 0.14), 0.30, 0.0, 0);
+    let blue_trim = pbr(Color::new(0.18, 0.56, 0.88), 0.46, 0.0, 0);
+    let steel = pbr(Color::new(0.72, 0.75, 0.80), 0.30, 0.82, 0);
+
+    // Safety mulch pad with timber border
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.09, 0.0)), 0.0, yaw, 0.0), 6.4 * scale, 0.18 * scale, 4.2 * scale, 0.05 * scale, mulch);
+
+    // Tower centered at x = -1.65
+    let tx = -1.65;
+    let mut px = -1.0;
+    while px <= 1.0 {
+        let mut pz = -1.0;
+        while pz <= 1.0 {
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx + px * 0.72, 1.54, pz * 0.72)), 0.0, yaw, 0.0), 0.16 * scale, 2.74 * scale, 0.16 * scale, 0.02 * scale, timber);
+            pz = pz + 2.0;
+        }
+        px = px + 2.0;
+    }
+
+    // Elevated deck platform & guardrails
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx, 1.48, 0.0)), 0.0, yaw, 0.0), 1.66 * scale, 0.16 * scale, 1.66 * scale, 0.03 * scale, timber);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx - 0.78, 1.98, 0.0)), 0.0, yaw, 0.0), 0.10 * scale, 0.82 * scale, 1.48 * scale, blue_trim);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx, 1.98, -0.78)), 0.0, yaw, 0.0), 1.48 * scale, 0.82 * scale, 0.10 * scale, blue_trim);
+
+    // Pyramid playhouse roof
+    add_cone(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx, 3.22, 0.0)), 0.0, yaw + 0.785398, 0.0), 1.52 * scale, 1.02 * scale, roof_red);
+    add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx, 3.74, 0.0)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 1.0, 1.0), slide_yel);
+
+    // Front chute slide coming toward +Z
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx, 0.82, 1.56)), 0.68, yaw, 0.0), 0.72 * scale, 0.10 * scale, 2.15 * scale, 0.03 * scale, slide_yel);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx - 0.34, 0.92, 1.56)), 0.68, yaw, 0.0), 0.08 * scale, 0.22 * scale, 2.12 * scale, slide_yel);
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx + 0.34, 0.92, 1.56)), 0.68, yaw, 0.0), 0.08 * scale, 0.22 * scale, 2.12 * scale, slide_yel);
+
+    // Climbing ladder on left side (-X)
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx - 1.16, 0.82, -0.32)), 0.0, yaw, -0.46), 0.045 * scale, 1.72 * scale, steel);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx - 1.16, 0.82, 0.32)), 0.0, yaw, -0.46), 0.045 * scale, 1.72 * scale, steel);
+    let mut r = 0;
+    while r < 4 {
+        let rf = r as f64;
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(tx - 1.42 + rf * 0.18, 0.38 + rf * 0.34, 0.0)), 1.5707963, yaw, 0.0), 0.035 * scale, 0.66 * scale, slide_yel);
+        r += 1;
+    }
+
+    // Swing A-frame extending to +X
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.84, 2.52, 0.0)), 0.0, yaw, 1.5707963), 0.08 * scale, 3.38 * scale, steel);
+    // Right A-frame legs
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.44, 1.32, -0.58)), 0.40, yaw, 0.0), 0.065 * scale, 2.68 * scale, timber);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(2.44, 1.32, 0.58)), -0.40, yaw, 0.0), 0.065 * scale, 2.68 * scale, timber);
+
+    // 2 hanging swings with chains and molded seats
+    let mut sw = 0;
+    while sw < 2 {
+        let swx = 0.28 + (sw as f64) * 1.18;
+        let tilt = if sw == 0 { 0.12 } else { -0.04 };
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(swx - 0.24, 1.58, 0.0)), tilt, yaw, 0.0), 0.018 * scale, 1.88 * scale, steel);
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(swx + 0.24, 1.58, 0.0)), tilt, yaw, 0.0), 0.018 * scale, 1.88 * scale, steel);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(swx, 0.68, if sw == 0 { 0.12 } else { -0.04 })), tilt, yaw, 0.0), 0.58 * scale, 0.07 * scale, 0.28 * scale, 0.02 * scale, if sw == 0 { roof_red } else { blue_trim });
+        sw += 1;
+    }
+}
+
+/// 7. Formal Dining Banquet Table with draped cloth, 8 chairs, plates, goblets & glowing candelabra
+pub fn lego_dining_banquet(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, cloth_col: Color) {
+    let cloth = pbr(cloth_col, 0.72, 0.0, 0);
+    let runner_gold = pbr(Color::new(0.94, 0.74, 0.22), 0.34, 0.62, 0);
+    let wood_dark = pbr(Color::new(0.30, 0.18, 0.10), 0.52, 0.0, 2);
+    let porcelain = pbr(Color::new(0.96, 0.96, 0.94), 0.22, 0.0, 0);
+    let brass = pbr(Color::new(0.92, 0.72, 0.24), 0.24, 0.88, 0);
+    let candle_wax = pbr(Color::new(0.98, 0.94, 0.84), 0.65, 0.0, 0);
+    let flame = PBRMaterial::new(Color::new(1.0, 0.88, 0.36)).with_emissive(Color::new(1.0, 0.68, 0.18), 4.2);
+    let cushion = pbr(Color::new(0.68, 0.16, 0.20), 0.72, 0.0, 0);
+
+    // Table pedestal base & draped tablecloth body
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(-1.8, 0.42, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, 0.84 * scale, 1.18 * scale, 0.03 * scale, wood_dark);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(1.8, 0.42, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, 0.84 * scale, 1.18 * scale, 0.03 * scale, wood_dark);
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 0.0)), 0.0, yaw, 0.0), 5.20 * scale, 0.12 * scale, 1.88 * scale, 0.04 * scale, cloth);
+    // Draped skirt overhang around edges
+    add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.62, 0.0)), 0.0, yaw, 0.0), 5.14 * scale, 0.44 * scale, 1.82 * scale, 0.04 * scale, cloth);
+    // Gold center runner strip
+    add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.93, 0.0)), 0.0, yaw, 0.0), 5.22 * scale, 0.03 * scale, 0.48 * scale, runner_gold);
+
+    // 3 centerpiece brass candelabra with glowing flames
+    let mut c = -1;
+    while c <= 1 {
+        let cx = (c as f64) * 1.48;
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(cx, 0.97, 0.0)), 0.0, yaw, 0.0), 0.14 * scale, 0.06 * scale, brass);
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(cx, 1.18, 0.0)), 0.0, yaw, 0.0), 0.04 * scale, 0.38 * scale, brass);
+        add_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(cx, 1.32, 0.0)), 0.0, yaw, 0.0), 0.05 * scale, 0.05 * scale, 0.38 * scale, brass);
+        // 3 candles per candelabra
+        let mut t = -1;
+        while t <= 1 {
+            let cz = (t as f64) * 0.16;
+            let ch = if t == 0 { 0.24 } else { 0.18 };
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(cx, 1.35 + ch * 0.5, cz)), 0.0, yaw, 0.0), 0.028 * scale, ch * scale, candle_wax);
+            add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(cx, 1.38 + ch, cz)), 0.0, yaw, 0.0), 0.038 * scale, Vec3::new(0.8, 1.5, 0.8), flame);
+            t += 1;
+        }
+        c += 1;
+    }
+
+    // 8 high-back banquet chairs (4 per side) with matching table settings
+    let mut side = -1.0;
+    while side <= 1.0 {
+        let mut i = 0;
+        while i < 4 {
+            let sx = -1.72 + (i as f64) * 1.15;
+            // Place setting: dinner plate & golden goblet
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 0.94, side * 0.58)), 0.0, yaw, 0.0), 0.19 * scale, 0.03 * scale, porcelain);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx + 0.24, 1.01, side * 0.42)), 0.0, yaw, 0.0), 0.05 * scale, 0.14 * scale, brass);
+
+            // Chair seat, backrest & 4 legs
+            let cz = side * 1.24;
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 0.52, cz)), 0.0, yaw, 0.0), 0.54 * scale, 0.09 * scale, 0.52 * scale, 0.02 * scale, cushion);
+            add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx, 0.92, cz + side * 0.22)), 0.0, yaw, 0.0), 0.52 * scale, 0.72 * scale, 0.09 * scale, 0.02 * scale, cushion);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx - 0.22, 0.26, cz - side * 0.20)), 0.0, yaw, 0.0), 0.035 * scale, 0.52 * scale, wood_dark);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx + 0.22, 0.26, cz - side * 0.20)), 0.0, yaw, 0.0), 0.035 * scale, 0.52 * scale, wood_dark);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx - 0.22, 0.62, cz + side * 0.22)), 0.0, yaw, 0.0), 0.035 * scale, 1.24 * scale, wood_dark);
+            add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(sx + 0.22, 0.62, cz + side * 0.22)), 0.0, yaw, 0.0), 0.035 * scale, 1.24 * scale, wood_dark);
+            i += 1;
+        }
+        side = side + 2.0;
+    }
+}
+
+/// 8. Town Plaza Fountain with two flanking benches, globe streetlamps, and flower planters
+pub fn lego_fountain_plaza_bench(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let plaza_stone = pbr(Color::new(0.76, 0.74, 0.70), 0.80, 0.0, 0);
+    let fountain_stone = pbr(Color::new(0.84, 0.82, 0.78), 0.66, 0.0, 0);
+    let water = PBRMaterial::new(Color::new(0.20, 0.68, 0.92)).with_emissive(Color::new(0.14, 0.48, 0.78), 0.8);
+    let spray = PBRMaterial::new(Color::new(0.82, 0.95, 1.0)).with_emissive(Color::new(0.70, 0.90, 1.0), 1.4);
+    let iron = pbr(Color::new(0.18, 0.20, 0.24), 0.36, 0.78, 0);
+    let bench_wood = pbr(Color::new(0.54, 0.34, 0.18), 0.64, 0.0, 2);
+    let lamp_globe = PBRMaterial::new(Color::new(1.0, 0.92, 0.66)).with_emissive(Color::new(1.0, 0.84, 0.42), 3.4);
+    let foliage = pbr(Color::new(0.22, 0.58, 0.24), 0.76, 0.0, 0);
+    let bloom = pbr(Color::new(0.96, 0.34, 0.54), 0.56, 0.0, 0);
+
+    // Circular cobblestone plaza pad
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.08, 0.0)), 0.0, yaw, 0.0), 4.10 * scale, 0.16 * scale, plaza_stone);
+
+    // Multi-tier stone fountain at center
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.38, 0.0)), 0.0, yaw, 0.0), 1.78 * scale, 0.48 * scale, fountain_stone);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.56, 0.0)), 0.0, yaw, 0.0), 1.56 * scale, 0.20 * scale, water);
+    // Rim segments for crisp carved lip
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 0.64, 0.0)), 0.0, yaw, 0.0), 1.84 * scale, 0.08 * scale, fountain_stone);
+
+    // Central pedestal & upper bowl
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.08, 0.0)), 0.0, yaw, 0.0), 0.32 * scale, 1.06 * scale, fountain_stone);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, 0.0)), 0.0, yaw, 0.0), 0.86 * scale, 0.22 * scale, fountain_stone);
+    add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 1.74, 0.0)), 0.0, yaw, 0.0), 0.72 * scale, 0.10 * scale, water);
+    // Top spire jet
+    add_cone(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.58 * scale, fountain_stone);
+    add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 0.0)), 0.0, yaw, 0.0), 0.14 * scale, Vec3::new(0.7, 1.8, 0.7), spray);
+
+    // Water jet droplet arcs around upper bowl
+    let mut j = 0;
+    while j < 8 {
+        let ang = (j as f64) * 0.785398;
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(ang.cos() * 0.42, 2.34, ang.sin() * 0.42)), 0.0, yaw, 0.0), 0.065 * scale, Vec3::new(1.0, 1.0, 1.0), spray);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(ang.cos() * 0.94, 1.48, ang.sin() * 0.94)), 0.0, yaw, 0.0), 0.065 * scale, Vec3::new(1.0, 1.2, 1.0), spray);
+        j += 1;
+    }
+
+    // Two flanking park benches (left and right facing fountain)
+    let mut s = -1.0;
+    while s <= 1.0 {
+        let bx = s * 2.86;
+        let b_yaw = yaw + (if s < 0.0 { 1.5707963 } else { -1.5707963 });
+        // Bench seat & backrest slats
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.52, 0.0)), 0.0, b_yaw, 0.0), 1.62 * scale, 0.09 * scale, 0.50 * scale, 0.02 * scale, bench_wood);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx + s * 0.22, 0.88, 0.0)), -0.18, b_yaw, 0.0), 1.62 * scale, 0.44 * scale, 0.08 * scale, 0.02 * scale, bench_wood);
+        // Iron frame legs & armrests
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.42, -0.68)), 0.0, b_yaw, 0.0), 0.09 * scale, 0.62 * scale, 0.52 * scale, 0.02 * scale, iron);
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.42, 0.68)), 0.0, b_yaw, 0.0), 0.09 * scale, 0.62 * scale, 0.52 * scale, 0.02 * scale, iron);
+
+        // Plaza globe streetlamp beside each bench
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.24, -1.68)), 0.0, yaw, 0.0), 0.20 * scale, 0.34 * scale, iron);
+        add_cylinder(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 1.80, -1.68)), 0.0, yaw, 0.0), 0.075 * scale, 2.86 * scale, iron);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 3.38, -1.68)), 0.0, yaw, 0.0), 0.26 * scale, Vec3::new(1.0, 1.0, 1.0), lamp_globe);
+
+        // Small flower planter on opposite end of bench
+        add_round_box(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.38, 1.56)), 0.0, yaw, 0.0), 0.68 * scale, 0.48 * scale, 0.68 * scale, 0.03 * scale, fountain_stone);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx, 0.78, 1.56)), 0.0, yaw, 0.0), 0.34 * scale, Vec3::new(1.0, 0.78, 1.0), foliage);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx - 0.14, 0.94, 1.62)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 1.0, 1.0), bloom);
+        add_sphere(scene, xf_at(cv_pos(pos, yaw, scale, Vec3::new(bx + 0.16, 0.90, 1.48)), 0.0, yaw, 0.0), 0.09 * scale, Vec3::new(1.0, 1.0, 1.0), bloom);
+
+        s = s + 2.0;
+    }
+}

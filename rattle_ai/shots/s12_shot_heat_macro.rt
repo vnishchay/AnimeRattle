@@ -1,0 +1,186 @@
+// AnimeRattle AI-Native Module: s12_shot_heat_macro (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_heat_macro(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // Animate thermal expansion factor
+    let heat = 0.5 + 0.5 * (t * 2.0 * PI).sin();
+    let expansion = 1.0 + heat * 0.08;
+
+    // Rail material: dark steel base
+    let rail_mat = pbr(Color::new(0.15, 0.14, 0.13), 0.35, 0.9, 0);
+
+    // Glowing hot material: emissive orange-red that intensifies with heat
+    let glow_strength = 2.0 + heat * 6.0;
+    let hot_mat = PBRMaterial::new(Color::new(0.9, 0.25, 0.05))
+        .with_roughness(0.6)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(1.0, 0.35, 0.05), glow_strength)
+        .with_pattern(1);
+
+    // Secondary glow: yellow-white core
+    let core_mat = PBRMaterial::new(Color::new(1.0, 0.7, 0.2))
+        .with_roughness(0.4)
+        .with_metalness(0.1)
+        .with_emissive(Color::new(1.0, 0.8, 0.3), glow_strength * 1.5)
+        .with_pattern(2);
+
+    // Cooling zone: blue-ish tint
+    let cool_mat = PBRMaterial::new(Color::new(0.12, 0.13, 0.18))
+        .with_roughness(0.5)
+        .with_metalness(0.85)
+        .with_pattern(0);
+
+    // Main rail segments along X axis
+    let seg_count = 7;
+    let seg_len = 1.8;
+    let gap = 0.12 * expansion;
+    let rail_y = 0.0;
+    let rail_z = 0.0;
+
+    let mut i = 0.0;
+    let mut idx = 0;
+    while i < seg_count as f64 {
+        let x_off = (i - (seg_count as f64 - 1.0) * 0.5) * (seg_len + gap);
+
+        // Expansion displacement: segments push outward from center
+        let expand_x = x_off * (1.0 + heat * 0.04);
+
+        // Heat gradient: center segments hotter
+        let center_dist = (i - (seg_count as f64 - 1.0) * 0.5).abs() / ((seg_count as f64 - 1.0) * 0.5);
+        let local_heat = heat * (1.0 - center_dist * 0.6);
+
+        // Rail body
+        let xf = xf_at(Vec3::new(expand_x, rail_y, rail_z), 0.0, 0.0, 0.0);
+        add_box(&mut scene, xf, seg_len * expansion, 0.35, 0.5, rail_mat);
+
+        // Hot top surface strip
+        if local_heat > 0.2 {
+            let xf_top = xf_at(Vec3::new(expand_x, 0.18, rail_z), 0.0, 0.0, 0.0);
+            let hot_blend = PBRMaterial::new(Color::new(0.9, 0.25 + local_heat * 0.3, 0.05))
+                .with_roughness(0.5)
+                .with_metalness(0.4)
+                .with_emissive(
+                    Color::new(1.0, 0.2 + local_heat * 0.5, 0.02),
+                    local_heat * glow_strength
+                )
+                .with_pattern(1);
+            add_box(&mut scene, xf_top, seg_len * expansion * 0.9, 0.04, 0.45, hot_blend);
+        }
+
+        // Core glow line on hottest segments
+        if local_heat > 0.55 {
+            let xf_core = xf_at(Vec3::new(expand_x, 0.21, rail_z), 0.0, 0.0, 0.0);
+            add_box(&mut scene, xf_core, seg_len * expansion * 0.6, 0.02, 0.15, core_mat);
+        }
+
+        // Cooling end caps on outer segments
+        if center_dist > 0.5 {
+            let xf_cool = xf_at(Vec3::new(expand_x, rail_y, rail_z), 0.0, 0.0, 0.0);
+            add_box(&mut scene, xf_cool, seg_len * expansion * 0.15, 0.36, 0.52, cool_mat);
+        }
+
+        // Expansion gap glow: molten light in gaps between segments
+        if idx < seg_count - 1 && local_heat > 0.3 {
+            let gap_x = expand_x + seg_len * expansion * 0.5 + gap * 0.5;
+            let xf_gap = xf_at(Vec3::new(gap_x, 0.0, rail_z), 0.0, 0.0, 0.0);
+            let gap_mat = PBRMaterial::new(Color::new(1.0, 0.4, 0.05))
+                .with_roughness(0.8)
+                .with_metalness(0.0)
+                .with_emissive(Color::new(1.0, 0.5, 0.1), local_heat * 3.0)
+                .with_pattern(3);
+            add_box(&mut scene, xf_gap, gap * 0.8, 0.2, 0.4, gap_mat);
+        }
+
+        // Mounting bolts / rivets
+        let bolt_xf = xf_at(Vec3::new(expand_x, -0.2, 0.0), 0.0, 0.0, 0.0);
+        let bolt_mat = pbr(Color::new(0.25, 0.22, 0.2), 0.6, 0.8, 0);
+        add_sphere(&mut scene, bolt_xf, 0.06, Vec3::new(1.0, 1.0, 1.0), bolt_mat);
+
+        // Heat shimmer spheres above hot segments
+        if local_heat > 0.4 {
+            let shimmer_xf = xf_at(Vec3::new(expand_x, 0.5 + local_heat * 0.3, 0.0), 0.0, 0.0, 0.0);
+            let shimmer_mat = PBRMaterial::new(Color::new(1.0, 0.6, 0.1))
+                .with_roughness(0.9)
+                .with_metalness(0.0)
+                .with_emissive(Color::new(1.0, 0.5, 0.05), local_heat * 1.5)
+                .with_pattern(4);
+            add_ellipsoid(&mut scene, shimmer_xf, 0.3, 0.15, 0.2, shimmer_mat);
+        }
+
+        i += 1.0;
+        idx += 1;
+    }
+
+    // Support beam underneath
+    let beam_mat = pbr(Color::new(0.1, 0.1, 0.1), 0.7, 0.6, 0);
+    let beam_xf = xf_at(Vec3::new(0.0, -0.45, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, beam_xf, seg_count as f64 * (seg_len + gap) * expansion, 0.15, 0.6, beam_mat);
+
+    // Cross braces
+    let brace_mat = pbr(Color::new(0.18, 0.16, 0.14), 0.5, 0.7, 0);
+    let mut bx = -3.0;
+    while bx < 3.5 {
+        let brace_xf = xf_at(Vec3::new(bx, -0.6, 0.0), 0.0, 0.0, 0.0);
+        add_box(&mut scene, brace_xf, 0.08, 0.25, 0.5, brace_mat);
+        bx += 1.5;
+    }
+
+    // Ground plane
+    let ground_mat = pbr(Color::new(0.06, 0.05, 0.05), 0.9, 0.2, 0);
+    let ground_xf = xf_at(Vec3::new(0.0, -1.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, ground_xf, 20.0, 0.1, 8.0, ground_mat);
+
+    // Lighting: warm key light from above
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -1.0, 0.5).normalize(),
+        color: Color::new(1.0, 0.85, 0.7),
+        intensity: 1.8,
+    };
+
+    // Rim light: cool blue from behind
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.4, -0.3, -1.0).normalize(),
+        color: Color::new(0.3, 0.4, 0.7),
+        intensity: 0.9,
+    };
+
+    // Point lights for heat glow
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.8, 0.5),
+        color: Color::new(1.0, 0.4, 0.1),
+        intensity: 3.0 * heat,
+    });
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-2.0, 0.5, 0.3),
+        color: Color::new(1.0, 0.3, 0.05),
+        intensity: 1.5 * heat,
+    });
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(2.0, 0.5, 0.3),
+        color: Color::new(1.0, 0.3, 0.05),
+        intensity: 1.5 * heat,
+    });
+
+    // Ambient: dark warm sky, cool ground
+    scene.ambient_sky = Color::new(0.08, 0.06, 0.05);
+    scene.ambient_ground = Color::new(0.02, 0.02, 0.04);
+
+    // Camera: macro close-up, slight angle
+    let cam_angle = t * 0.3;
+    let eye = Vec3::new(
+        1.5 * cam_angle.sin(),
+        1.2 + 0.3 * cam_angle.cos(),
+        3.5 + 0.5 * cam_angle.sin()
+    );
+    let target = Vec3::new(0.0, 0.1, 0.0);
+
+    let camera = Camera::perspective(40.0, 16.0 / 9.0)
+        .with_position(eye)
+        .with_target(target);
+
+    (scene, camera)
+}

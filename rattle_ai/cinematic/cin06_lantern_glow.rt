@@ -1,0 +1,76 @@
+// AnimeRattle AI-Native Module: cin06_lantern_glow (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_rail_lantern(scene: &mut Scene, pos: Vec3, t: f64) {
+    let brass = pbr(Color::new(0.72, 0.55, 0.22), 0.35, 0.85, 1);
+    let dark_brass = pbr(Color::new(0.45, 0.35, 0.12), 0.45, 0.80, 2);
+    let glass_mat = PBRMaterial::new(Color::new(0.95, 0.85, 0.60))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.7, 0.25), 0.6);
+
+    // Base platform
+    let base_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 0.24, 0.04, 0.24, dark_brass);
+
+    // Fuel tank (wider bottom section)
+    let tank_xf = xf_child(base_xf, Vec3::new(0.0, 0.06, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tank_xf, 0.10, 0.08, 0.10, brass);
+
+    // Glass globe (middle)
+    let globe_xf = xf_child(tank_xf, Vec3::new(0.0, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, globe_xf, 0.09, 0.16, 0.09, glass_mat);
+
+    // Wire guard - vertical ribs
+    let guard_mat = pbr(Color::new(0.3, 0.28, 0.2), 0.5, 0.7, 0);
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let a = i * PI * 0.5;
+        let gx = a.cos() * 0.085;
+        let gz = a.sin() * 0.085;
+        let rib_xf = xf_child(globe_xf, Vec3::new(gx, 0.0, gz), 0.0, 0.0, 0.0);
+        add_box(scene, rib_xf, 0.008, 0.16, 0.008, guard_mat);
+        i = i + 1.0;
+    }
+
+    // Top vent cap
+    let cap_xf = xf_child(globe_xf, Vec3::new(0.0, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cap_xf, 0.22, 0.03, 0.22, brass);
+
+    // Chimney/vent on top
+    let chimney_xf = xf_child(cap_xf, Vec3::new(0.0, 0.04, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, chimney_xf, 0.05, 0.06, 0.05, dark_brass);
+
+    // Chimney cowl
+    let cowl_xf = xf_child(chimney_xf, Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cowl_xf, 0.07, 0.02, 0.07, brass);
+
+    // Handle (arch on top)
+    let handle_mat = pbr(Color::new(0.25, 0.22, 0.18), 0.6, 0.6, 0);
+    let h1 = xf_child(cowl_xf, Vec3::new(-0.06, 0.06, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h1, 0.008, 0.10, 0.008, handle_mat);
+    let h2 = xf_child(cowl_xf, Vec3::new(0.06, 0.06, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h2, 0.008, 0.10, 0.008, handle_mat);
+    let h3 = xf_child(cowl_xf, Vec3::new(0.0, 0.11, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h3, 0.12, 0.008, 0.008, handle_mat);
+
+    // Flickering flame light
+    let flicker = 0.85 + 0.15 * (t * 7.3).sin() * (t * 11.1).cos() + 0.08 * (t * 23.7).sin();
+    let flame_intensity = 3.5 * fmax(0.5, flicker);
+    let flame_color = Color::new(1.0, 0.65, 0.18);
+    let light_pos = pos.add(Vec3::new(0.0, 0.20, 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: flame_color,
+        intensity: flame_intensity,
+    });
+
+    // Small emissive flame sphere inside globe
+    let flame_mat = PBRMaterial::new(Color::new(1.0, 0.8, 0.3))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.6, 0.15), 2.5 * flicker);
+    let flame_xf = xf_child(globe_xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    let flame_scale = 0.02 + 0.005 * flicker;
+    add_sphere(scene, flame_xf, flame_scale, Vec3::new(1.0, 1.4, 1.0), flame_mat);
+}

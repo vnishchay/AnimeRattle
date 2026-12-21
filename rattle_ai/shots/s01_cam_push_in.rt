@@ -1,0 +1,10 @@
+// AnimeRattle AI-Native Module: s01_cam_push_in (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_hero_push_in(start: Vec3, end: Vec3, target: Vec3, fov: f64, t: f64) -> Camera {
+    let tc = clamp01(t);
+    let inv = 1.0 - tc;
+    let ease = 1.0 - inv * inv * inv;
+    let eye = start.add(end.sub(start).scale(ease));
+    Camera::perspective(fov, 1.7777777777777777).with_position(eye).with_target(target)
+}

@@ -1,0 +1,91 @@
+// AnimeRattle AI-Native Module: w14_explosion_fx (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_explosion_fx(scene: &mut Scene, center: Vec3, progress: f64) {
+    let p = clamp01(progress);
+    if p < 0.001 || p > 0.999 { return; }
+
+    // Core fireball: white-hot center expanding outward
+    let core_r = 0.3 + p * 2.5;
+    let core_bright = 1.0 - p * 0.6;
+    let core_mat = PBRMaterial::new(Color::new(core_bright, core_bright * 0.95, core_bright * 0.7))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.95, 0.8), 8.0 * (1.0 - p));
+    add_sphere(scene, xf_at(center, 0.0, 0.0, 0.0), core_r, Vec3::zero(), core_mat);
+
+    // Inner yellow-orange layer
+    let inner_r = 0.5 + p * 3.5;
+    let inner_mat = PBRMaterial::new(Color::new(1.0, 0.75, 0.15))
+        .with_roughness(0.85)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.6, 0.1), 5.0 * (1.0 - p));
+    add_sphere(scene, xf_at(center, 0.0, 0.0, 0.0), inner_r, Vec3::zero(), inner_mat);
+
+    // Outer orange-red expanding shell
+    let outer_r = 0.8 + p * 5.0;
+    let outer_mat = PBRMaterial::new(Color::new(0.9, 0.3, 0.05))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.9, 0.2, 0.02), 3.0 * (1.0 - p));
+    add_sphere(scene, xf_at(center, 0.0, 0.0, 0.0), outer_r, Vec3::zero(), outer_mat);
+
+    // Shockwave ring: flattened ellipsoid expanding rapidly
+    let ring_r = 1.0 + p * 8.0;
+    let ring_thin = 0.15 + p * 0.4;
+    let ring_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.5))
+        .with_roughness(0.7)
+        .with_metalness(0.2)
+        .with_emissive(Color::new(1.0, 0.7, 0.3), 4.0 * (1.0 - p * p));
+    add_ellipsoid(scene, xf_at(center, 0.0, 0.0, 0.0), ring_r, ring_thin, ring_r, ring_mat);
+
+    // Secondary shockwave ring (tilted)
+    let ring2_r = 0.5 + p * 6.5;
+    let ring2_thin = 0.1 + p * 0.3;
+    let ring2_mat = PBRMaterial::new(Color::new(1.0, 0.5, 0.1))
+        .with_roughness(0.8)
+        .with_metalness(0.1)
+        .with_emissive(Color::new(1.0, 0.4, 0.05), 3.0 * (1.0 - p));
+    add_ellipsoid(scene, xf_at(center, 0.5, 0.3, 0.0), ring2_r, ring2_thin, ring2_r, ring2_mat);
+
+    // Debris fragments flying outward
+    let debris_count = 12;
+    let mut i = 0;
+    while i < debris_count {
+        let fi = i as f64;
+        let theta = fi * 2.547 + p * 0.5;
+        let phi = fi * 1.832 + 0.3;
+        let dist = p * (3.0 + rand_unit(i, 0, 0) * 4.0);
+        let dx = theta.cos() * phi.sin() * dist;
+        let dy = phi.cos() * dist * 0.6 + p * 1.5;
+        let dz = theta.sin() * phi.sin() * dist;
+        let dpos = center.add(Vec3::new(dx, dy, dz));
+        let sz = 0.08 + rand_unit(i, 1, 0) * 0.15;
+        let fade = 1.0 - p;
+        let dmat = PBRMaterial::new(Color::new(0.8, 0.3, 0.05))
+            .with_roughness(0.9)
+            .with_metalness(0.3)
+            .with_emissive(Color::new(1.0, 0.4, 0.1), 2.0 * fade);
+        add_box(scene, xf_at(dpos, fi, fi * 0.7, 0.0), sz, sz, sz, dmat);
+        i += 1;
+    }
+
+    // Smoke/dark outer shell (appears later in explosion)
+    if p > 0.3 {
+        let smoke_p = (p - 0.3) / 0.7;
+        let smoke_r = 2.0 + smoke_p * 6.0;
+        let smoke_mat = PBRMaterial::new(Color::new(0.15, 0.12, 0.1))
+            .with_roughness(1.0)
+            .with_metalness(0.0);
+        add_sphere(scene, xf_at(center, 0.0, 0.0, 0.0), smoke_r, Vec3::new(1.0, 0.7, 1.0), smoke_mat);
+    }
+
+    // Bright point light at center
+    let light_intensity = 15.0 * (1.0 - p) * (1.0 - p);
+    let light_color = Color::new(1.0, 0.8 - p * 0.3, 0.3 - p * 0.2);
+    scene.add_point_light(PointLight {
+        position: center,
+        color: light_color,
+        intensity: light_intensity,
+    });
+}

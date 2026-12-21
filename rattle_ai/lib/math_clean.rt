@@ -1,0 +1,1402 @@
+// AnimeRattle consolidated math library — math_clean.rt
+// Requires base_engine.rt (Vec3, Color, PBRMaterial, pbr, clamp01, fract,
+// fmin, fmax, PI). No `fn main()`; safe to concatenate below base_engine.rt.
+//
+// Conventions:
+//   * All easings clamp t and return exactly 0 at t=0 and 1 at t=1.
+//   * Coordinates are Y-up, +Z forward, radians for all angles.
+//   * Palettes are pure data (colors + PBR materials), prefixed pal_<scene>_.
+//   * Keyframes accept sorted time keys; add_key insertion-sorts as a guard.
+
+use std::f64::consts::PI;
+use studio_engine::{
+    clamp01, fract, fmax, fmin, pbr, xf_at, Camera, Color, PBRMaterial, Vec3, Xform,
+};
+
+// ===========================================================================
+// 1. Easings (clamped, exact endpoints)
+// ===========================================================================
+
+pub fn ease_in_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c
+}
+
+pub fn ease_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = 1.0 - c;
+    1.0 - inv * inv
+}
+
+pub fn ease_in_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        2.0 * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * 0.5
+    }
+}
+
+pub fn ease_in_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * c
+}
+
+pub fn ease_out_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = 1.0 - c;
+    1.0 - inv * inv * inv
+}
+
+pub fn ease_in_out_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        4.0 * c * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * inv * 0.5
+    }
+}
+
+pub fn ease_in_out_quint(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        16.0 * c * c * c * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * inv * inv * inv * 0.5
+    }
+}
+
+pub fn smoothstep(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * (3.0 - 2.0 * c)
+}
+
+pub fn smootherstep(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * c * (c * (c * 6.0 - 15.0) + 10.0)
+}
+
+// GLSL-style smoothstep over an arbitrary range [edge0, edge1].
+pub fn smoothstep_range(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let span = edge1 - edge0;
+    if span == 0.0 {
+        return if x < edge0 { 0.0 } else { 1.0 };
+    }
+    smoothstep((x - edge0) / span)
+}
+
+pub const BACK_OVERSHOOT: f64 = 1.70158;
+
+pub fn ease_out_back(t: f64) -> f64 {
+    ease_out_back_custom(t, BACK_OVERSHOOT)
+}
+
+pub fn ease_out_back_custom(t: f64, overshoot: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = c - 1.0;
+    1.0 + inv * inv * ((overshoot + 1.0) * inv + overshoot)
+}
+
+pub fn ease_in_back(t: f64) -> f64 {
+    ease_in_back_custom(t, BACK_OVERSHOOT)
+}
+
+pub fn ease_in_back_custom(t: f64, overshoot: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * ((overshoot + 1.0) * c - overshoot)
+}
+
+pub fn ease_in_out_back(t: f64) -> f64 {
+    let c = clamp01(t);
+    let s = BACK_OVERSHOOT * 1.525;
+    if c < 0.5 {
+        let t2 = 2.0 * c;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 - s))
+    } else {
+        let t2 = 2.0 * c - 2.0;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0)
+    }
+}
+
+// Elastic ease-out with explicit amplitude/period.
+// For amplitude < 1.0 the standard amplitude 1.0 is used, matching the
+// canonical Penner formulation; s = period/(2*PI) * asin(1/amplitude) keeps
+// the curve anchored at 0 for t=0.
+pub fn ease_out_elastic_params(t: f64, amplitude: f64, period: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let mut a = amplitude;
+    let mut p = period;
+    if p <= 0.0 {
+        p = 0.3;
+    }
+    if a < 1.0 {
+        a = 1.0;
+    }
+    let s = if a == 1.0 {
+        p * 0.25
+    } else {
+        (p / (2.0 * PI)) * (1.0 / a).asin()
+    };
+    let decay = (-6.931471805599453 * t).exp(); // 2^(-10 t)
+    a * decay * ((t - s) * (2.0 * PI) / p).sin() + 1.0
+}
+
+pub fn ease_out_elastic(t: f64) -> f64 {
+    ease_out_elastic_params(t, 1.0, 0.3)
+}
+
+pub fn ease_in_elastic(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    1.0 - ease_out_elastic(1.0 - t)
+}
+
+pub fn ease_in_out_elastic(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    if t < 0.5 {
+        0.5 * ease_in_elastic(2.0 * t)
+    } else {
+        0.5 * ease_out_elastic(2.0 * t - 1.0) + 0.5
+    }
+}
+
+pub fn ease_out_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    let n1 = 7.5625;
+    let d1 = 2.75;
+    if c < 1.0 / d1 {
+        n1 * c * c
+    } else if c < 2.0 / d1 {
+        let t2 = c - 1.5 / d1;
+        n1 * t2 * t2 + 0.75
+    } else if c < 2.5 / d1 {
+        let t2 = c - 2.25 / d1;
+        n1 * t2 * t2 + 0.9375
+    } else {
+        let t2 = c - 2.625 / d1;
+        n1 * t2 * t2 + 0.984375
+    }
+}
+
+pub fn ease_in_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    1.0 - ease_out_bounce(1.0 - c)
+}
+
+pub fn ease_in_out_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        ease_in_bounce(2.0 * c) * 0.5
+    } else {
+        ease_out_bounce(2.0 * c - 1.0) * 0.5 + 0.5
+    }
+}
+
+pub fn ease_out_bounce_velocity(t: f64) -> f64 {
+    let dt = 0.001;
+    (ease_out_bounce(t + dt) - ease_out_bounce(t - dt)) / (2.0 * dt)
+}
+
+pub fn bounce_height(t: f64, num_bounces: f64, damping: f64) -> f64 {
+    if num_bounces <= 0.0 || damping <= 0.0 {
+        return clamp01(t);
+    }
+    let scaled = clamp01(t) * num_bounces;
+    let bounce_idx = scaled.floor();
+    let local_t = scaled - bounce_idx;
+    let amplitude = damping.powf(bounce_idx);
+    let bounce_val = ease_out_bounce(local_t) * amplitude;
+    bounce_val / damping.powf(num_bounces - 1.0)
+}
+
+pub fn bounce_position_y(drop_height: f64, t: f64, num_bounces: f64, damping: f64) -> f64 {
+    let normalized = bounce_height(t, num_bounces, damping);
+    drop_height * (1.0 - normalized)
+}
+
+pub fn landing_squash(t: f64, intensity: f64) -> f64 {
+    let squash_phase = ease_out_bounce(clamp01(t));
+    let recovery = 1.0 - squash_phase;
+    1.0 - recovery * (1.0 - intensity)
+}
+
+pub fn multi_bounce_offset(t: f64, bounces: f64, decay: f64) -> f64 {
+    let ct = clamp01(t);
+    if bounces <= 0.0 {
+        return 0.0;
+    }
+    let raw = ct * bounces;
+    let seg = raw.floor();
+    let local = raw - seg;
+    let amp = decay.powf(seg);
+    let bounce = 4.0 * local * (1.0 - local);
+    amp * bounce
+}
+
+pub fn triangle_wave(t: f64) -> f64 {
+    let f = fract(t);
+    if f < 0.5 {
+        f * 2.0
+    } else {
+        2.0 - f * 2.0
+    }
+}
+
+pub fn sawtooth(t: f64) -> f64 {
+    fract(t)
+}
+
+pub fn ease_cubic_remap(t: f64, a: f64, b: f64) -> f64 {
+    if b == a {
+        return a;
+    }
+    let normalized = (t - a) / (b - a);
+    a + (b - a) * ease_in_out_cubic(normalized)
+}
+
+pub fn smooth_mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * smoothstep(t)
+}
+
+pub fn smoother_mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * smootherstep(t)
+}
+
+pub fn overshoot_lerp(current: f64, target: f64, t: f64, overshoot: f64) -> f64 {
+    let eased = ease_out_back_custom(t, overshoot);
+    current + (target - current) * eased
+}
+
+pub fn smooth_damp(current: f64, target: f64, velocity: &mut f64, smooth_time: f64, dt: f64) -> f64 {
+    let omega = 2.0 / smooth_time;
+    let x = omega * dt;
+    let exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    let change = current - target;
+    let temp = (*velocity + omega * change) * dt;
+    *velocity = (*velocity - omega * temp) * exp;
+    let output = target + (change + temp) * exp;
+    if (target - current > 0.0) == (output > target) {
+        *velocity = (output - target) / dt;
+        return target;
+    }
+    output
+}
+
+pub fn spring_step(pos: f64, vel: &mut f64, target: f64, stiffness: f64, damping: f64, dt: f64) -> f64 {
+    let displacement = pos - target;
+    let spring_force = -stiffness * displacement;
+    let damp_force = -damping * *vel;
+    let accel = spring_force + damp_force;
+    *vel += accel * dt;
+    pos + *vel * dt
+}
+
+pub fn damped_spring(t: f64, frequency: f64, damping: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let omega = 2.0 * PI * frequency;
+    let decay = (-damping * omega * t).exp();
+    let oscillation = (omega * t).cos();
+    decay * oscillation
+}
+
+pub fn spring_pop(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    1.0 - (-8.0 * t).exp() * (6.0 * PI * t).cos()
+}
+
+pub fn character_squash_stretch(t: f64) -> f64 {
+    if t <= 0.0 || t >= 1.0 {
+        return 1.0;
+    }
+    let phase = t * PI * 2.0;
+    1.0 + 0.3 * phase.sin() * (-4.0 * t).exp()
+}
+
+pub fn wobble(t: f64, cycles: f64, decay: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let envelope = (-decay * t).exp();
+    envelope * (cycles * 2.0 * PI * t).sin()
+}
+
+pub fn spring_chain(t: f64, links: i32, stiffness: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    if links <= 0 {
+        return 1.0;
+    }
+    let count = links as f64;
+    let mut result = 0.0;
+    let mut i = 0;
+    while i < links {
+        let fi = i as f64;
+        let delay = fi * 0.05;
+        let denom = 1.0 - delay * (count - 1.0);
+        let safe_denom = if denom <= 0.05 { 0.05 } else { denom };
+        let local_t = fmax(0.0, t - delay) / safe_denom;
+        let clamped = fmin(1.0, local_t);
+        let freq = stiffness * (1.0 + fi * 0.5);
+        result += damped_spring(clamped, freq, 3.0) / (fi + 1.0);
+        i += 1;
+    }
+    let mut w = 0.0;
+    let mut j = 0;
+    while j < links {
+        w += 1.0 / (j as f64 + 1.0);
+        j += 1;
+    }
+    if w > 0.0 {
+        result /= w;
+    }
+    1.0 - result
+}
+
+// ===========================================================================
+// 2. Scalar / Vec3 / Color interpolation
+// ===========================================================================
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+pub fn lerp_vec3(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    Vec3::new(
+        lerp(a.x, b.x, t),
+        lerp(a.y, b.y, t),
+        lerp(a.z, b.z, t),
+    )
+}
+
+pub fn lerp_color(a: Color, b: Color, t: f64) -> Color {
+    Color::new(
+        lerp(a.r, b.r, t),
+        lerp(a.g, b.g, t),
+        lerp(a.b, b.b, t),
+    )
+}
+
+pub fn lerp_vec3_clamped(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    lerp_vec3(a, b, clamp01(t))
+}
+
+pub fn lerp_color_clamped(a: Color, b: Color, t: f64) -> Color {
+    lerp_color(a, b, clamp01(t))
+}
+
+pub fn inverse_lerp(a: f64, b: f64, x: f64) -> f64 {
+    let span = b - a;
+    if span == 0.0 {
+        return 0.0;
+    }
+    (x - a) / span
+}
+
+pub fn remap(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    lerp(c, d, inverse_lerp(a, b, x))
+}
+
+pub fn remap_clamped(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    lerp(c, d, clamp01(inverse_lerp(a, b, x)))
+}
+
+// Triangular ping-pong of x into [lo, hi] with period 2*(hi-lo).
+pub fn ping_pong(x: f64, lo: f64, hi: f64) -> f64 {
+    let range = hi - lo;
+    if range <= 0.0 {
+        return lo;
+    }
+    let period = 2.0 * range;
+    let mut v = (x - lo) % period;
+    if v < 0.0 {
+        v += period;
+    }
+    if v > range {
+        v = period - v;
+    }
+    lo + v
+}
+
+// Standard 0..1 ping-pong (period 2 in input): 0 -> 0, 0.5 -> 0.5, 1 -> 1.
+pub fn ping_pong01(t: f64) -> f64 {
+    ping_pong(t, 0.0, 1.0)
+}
+
+pub fn mix_by_distance(a: Vec3, b: Vec3, point: Vec3, max_dist: f64) -> Vec3 {
+    let diff = point.sub(a);
+    let dist = (diff.x * diff.x + diff.y * diff.y + diff.z * diff.z).sqrt();
+    if max_dist <= 0.0 {
+        return a;
+    }
+    lerp_vec3(a, b, clamp01(dist / max_dist))
+}
+
+// ===========================================================================
+// 3. Splines: Catmull-Rom (uniform) and cubic Bezier
+// ===========================================================================
+
+// Uniform Catmull-Rom segment: passes through p1 at t=0 and p2 at t=1.
+pub fn catmull_rom_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+
+    let a = p0.scale(-0.5)
+        .add(p1.scale(1.5))
+        .add(p2.scale(-1.5))
+        .add(p3.scale(0.5));
+    let b = p0
+        .add(p1.scale(-2.5))
+        .add(p2.scale(2.0))
+        .add(p3.scale(-0.5));
+    let c = p0.scale(-0.5).add(p2.scale(0.5));
+    let d = p1;
+
+    a.scale(t3).add(b.scale(t2)).add(c.scale(t)).add(d)
+}
+
+pub fn catmull_rom_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+
+    let a = p0.scale(-0.5)
+        .add(p1.scale(1.5))
+        .add(p2.scale(-1.5))
+        .add(p3.scale(0.5));
+    let b = p0
+        .add(p1.scale(-2.5))
+        .add(p2.scale(2.0))
+        .add(p3.scale(-0.5));
+    let c = p0.scale(-0.5).add(p2.scale(0.5));
+
+    a.scale(3.0 * t2).add(b.scale(2.0 * t)).add(c)
+}
+
+pub fn catmull_rom_chain(points: &Vec<Vec3>, t: f64) -> Vec3 {
+    let n = points.len();
+    if n < 2 {
+        return Vec3::zero();
+    }
+    if n == 2 {
+        return lerp_vec3(points[0], points[1], clamp01(t));
+    }
+
+    let ct = clamp01(t);
+    let seg_f = ct * (n as f64 - 1.0);
+    let mut seg = seg_f as i32;
+    if seg > n as i32 - 2 {
+        seg = n as i32 - 2;
+    }
+    let local_t = seg_f - (seg as f64);
+
+    let mut i0 = seg - 1;
+    if i0 < 0 {
+        i0 = 0;
+    }
+    let i1 = seg;
+    let mut i2 = seg + 1;
+    if i2 > n as i32 - 1 {
+        i2 = n as i32 - 1;
+    }
+    let mut i3 = seg + 2;
+    if i3 > n as i32 - 1 {
+        i3 = n as i32 - 1;
+    }
+
+    catmull_rom_vec3(
+        points[i0 as usize],
+        points[i1 as usize],
+        points[i2 as usize],
+        points[i3 as usize],
+        local_t,
+    )
+}
+
+pub fn catmull_rom_sample_curve(points: &Vec<Vec3>, steps: i32) -> Vec<Vec3> {
+    let n = points.len();
+    let mut result: Vec<Vec3> = Vec::new();
+    if n < 2 || steps <= 0 {
+        return result;
+    }
+    let total = steps * (n as i32 - 1);
+    let mut i = 0;
+    while i <= total {
+        let t = (i as f64) / (total as f64);
+        result.push(catmull_rom_chain(points, t));
+        i += 1;
+    }
+    result
+}
+
+pub fn bezier3_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let uu = u * u;
+    let tt = t * t;
+    let b0 = uu * u;
+    let b1 = 3.0 * uu * t;
+    let b2 = 3.0 * u * tt;
+    let b3 = tt * t;
+    p0.scale(b0).add(p1.scale(b1)).add(p2.scale(b2)).add(p3.scale(b3))
+}
+
+pub fn bezier3_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let d0 = 3.0 * u * u;
+    let d1 = 6.0 * u * t;
+    let d2 = 3.0 * t * t;
+    p1.sub(p0).scale(d0)
+        .add(p2.sub(p1).scale(d1))
+        .add(p3.sub(p2).scale(d2))
+}
+
+pub fn bezier3_second_derivative(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let a = p2.add(p1.scale(-2.0)).add(p0);
+    let b = p3.add(p2.scale(-2.0)).add(p1);
+    a.scale(6.0 * (1.0 - t)).add(b.scale(6.0 * t))
+}
+
+// Curvature kappa = |v x a| / |v|^3.
+pub fn bezier3_curvature(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> f64 {
+    let v = bezier3_tangent(p0, p1, p2, p3, t);
+    let a = bezier3_second_derivative(p0, p1, p2, p3, t);
+    let cross = v.cross(a);
+    let v2 = v.dot(v);
+    if v2 < 1.0e-12 {
+        return 0.0;
+    }
+    let cross_len = cross.dot(cross).sqrt();
+    cross_len / (v2 * v2.sqrt())
+}
+
+pub fn bezier3_arc_length_approx(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, steps: i32) -> f64 {
+    if steps <= 0 {
+        return 0.0;
+    }
+    let mut total = 0.0;
+    let mut i = 0;
+    while i < steps {
+        let t0 = (i as f64) / (steps as f64);
+        let t1 = ((i + 1) as f64) / (steps as f64);
+        let a = bezier3_vec3(p0, p1, p2, p3, t0);
+        let b = bezier3_vec3(p0, p1, p2, p3, t1);
+        let d = b.sub(a);
+        total += d.length();
+        i += 1;
+    }
+    total
+}
+
+// De Casteljau split; returns (p0, q0, r0, s, s, r1, q2, p3) where s is the
+// point on the curve at t.
+pub fn bezier3_split(
+    p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64,
+) -> (Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3) {
+    let q0 = lerp_vec3(p0, p1, t);
+    let q1 = lerp_vec3(p1, p2, t);
+    let q2 = lerp_vec3(p2, p3, t);
+    let r0 = lerp_vec3(q0, q1, t);
+    let r1 = lerp_vec3(q1, q2, t);
+    let s = lerp_vec3(r0, r1, t);
+    (p0, q0, r0, s, s, r1, q2, p3)
+}
+
+pub fn bezier3_sample_uniform(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if count <= 0 {
+        return pts;
+    }
+    let mut i = 0;
+    while i <= count {
+        let t = (i as f64) / (count as f64);
+        pts.push(bezier3_vec3(p0, p1, p2, p3, t));
+        i += 1;
+    }
+    pts
+}
+
+// Returns (position, unit normal) pairs along the curve.
+pub fn bezier3_normals(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<(Vec3, Vec3)> {
+    let mut frames: Vec<(Vec3, Vec3)> = Vec::new();
+    if count <= 0 {
+        return frames;
+    }
+    let mut i = 0;
+    while i <= count {
+        let t = (i as f64) / (count as f64);
+        let pos = bezier3_vec3(p0, p1, p2, p3, t);
+        let tan = bezier3_tangent(p0, p1, p2, p3, t);
+        let tan_len = tan.length();
+        let tan_n = if tan_len > 1.0e-9 { tan.scale(1.0 / tan_len) } else { tan };
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let mut normal = tan_n.cross(up);
+        if normal.length() < 1.0e-4 {
+            normal = tan_n.cross(Vec3::new(1.0, 0.0, 0.0));
+        }
+        normal = normal.normalize();
+        frames.push((pos, normal));
+        i += 1;
+    }
+    frames
+}
+
+// ===========================================================================
+// 4. Orbit / camera math
+// ===========================================================================
+
+// Spherical orbit position around center. Radius is preserved exactly:
+// x = r cos(elev) cos(azim), y = r sin(elev), z = r cos(elev) sin(azim).
+pub fn orbit_pos(center: Vec3, radius: f64, azim_rad: f64, elev_rad: f64) -> Vec3 {
+    let cos_e = elev_rad.cos();
+    let sin_e = elev_rad.sin();
+    let x = radius * cos_e * azim_rad.cos();
+    let y = radius * sin_e;
+    let z = radius * cos_e * azim_rad.sin();
+    center.add(Vec3::new(x, y, z))
+}
+
+// Tangent of the azimuth circle at (azim, elev) scaled by speed.
+pub fn orbit_velocity(azim_rad: f64, elev_rad: f64, speed: f64) -> Vec3 {
+    let cos_e = elev_rad.cos();
+    let vx = -speed * cos_e * azim_rad.sin();
+    let vy = 0.0;
+    let vz = speed * cos_e * azim_rad.cos();
+    Vec3::new(vx, vy, vz)
+}
+
+// Camera/object transform at eye looking toward target (local +Z = forward).
+pub fn orbit_look_at(eye: Vec3, target: Vec3) -> Xform {
+    let dir = target.sub(eye);
+    let len = dir.length();
+    if len < 1.0e-12 {
+        return xf_at(eye, 0.0, 0.0, 0.0);
+    }
+    let dx = dir.x / len;
+    let dy = dir.y / len;
+    let dz = dir.z / len;
+    let ry = dx.atan2(dz);
+    let ny = fmin(fmax(dy, -1.0), 1.0);
+    let rx = 0.0 - ny.asin();
+    xf_at(eye, rx, ry, 0.0)
+}
+
+pub fn orbit_points(center: Vec3, radius: f64, count: i32, azim_offset: f64) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if count <= 0 {
+        return pts;
+    }
+    let cn = count as f64;
+    let mut i = 0;
+    while i < count {
+        let angle = azim_offset + (2.0 * PI * (i as f64) / cn);
+        pts.push(orbit_pos(center, radius, angle, 0.0));
+        i += 1;
+    }
+    pts
+}
+
+pub fn orbit_arc(
+    center: Vec3, radius: f64, azim_start: f64, azim_end: f64, elev: f64, segments: i32,
+) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if segments <= 0 {
+        return pts;
+    }
+    let sn = segments as f64;
+    let mut i = 0;
+    while i <= segments {
+        let t = (i as f64) / sn;
+        let azim = azim_start + t * (azim_end - azim_start);
+        pts.push(orbit_pos(center, radius, azim, elev));
+        i += 1;
+    }
+    pts
+}
+
+// Deterministic camera shake from summed sinusoids; components bounded by amp.
+pub fn cam_shake(t: f64, freq: f64, amp: f64) -> Vec3 {
+    let sx = (t * freq * 1.0).sin() * 0.7
+        + (t * freq * 2.3 + 1.1).sin() * 0.3;
+    let sy = (t * freq * 1.1 + 2.7).sin() * 0.6
+        + (t * freq * 3.1 + 0.5).sin() * 0.4;
+    let sz = (t * freq * 0.9 + 4.3).sin() * 0.5
+        + (t * freq * 2.7 + 3.2).sin() * 0.5;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+pub fn cam_shake_smooth(t: f64, freq: f64, amp: f64, seed: f64) -> Vec3 {
+    let phase = seed * 17.31;
+    let sx = (t * freq + phase).sin() * 0.5
+        + (t * freq * 1.7 + phase + 1.0).sin() * 0.3
+        + (t * freq * 3.1 + phase + 2.5).sin() * 0.2;
+    let sy = (t * freq * 1.1 + phase + 0.5).sin() * 0.5
+        + (t * freq * 2.1 + phase + 1.7).sin() * 0.3
+        + (t * freq * 3.7 + phase + 3.1).sin() * 0.2;
+    let sz = (t * freq * 0.9 + phase + 1.3).sin() * 0.5
+        + (t * freq * 2.5 + phase + 2.3).sin() * 0.3
+        + (t * freq * 4.1 + phase + 0.7).sin() * 0.2;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+pub fn cam_shake_decay(t: f64, freq: f64, amp: f64, duration: f64) -> Vec3 {
+    if t < 0.0 || t > duration || duration <= 0.0 {
+        return Vec3::zero();
+    }
+    let progress = t / duration;
+    let envelope = (1.0 - progress) * (1.0 - progress);
+    return cam_shake(t, freq, amp * envelope)
+}
+
+pub fn cam_shake_impulse(t: f64, freq: f64, amp: f64, impulse_time: f64) -> Vec3 {
+    let dt = t - impulse_time;
+    if dt < 0.0 {
+        return Vec3::zero();
+    }
+    let decay = (-dt * 8.0).exp();
+    let sx = (dt * freq * 1.0).sin() * 0.8
+        + (dt * freq * 2.5 + 0.9).sin() * 0.2;
+    let sy = (dt * freq * 1.2 + 1.5).sin() * 0.7
+        + (dt * freq * 3.0 + 2.1).sin() * 0.3;
+    let sz = (dt * freq * 0.8 + 3.0).sin() * 0.6
+        + (dt * freq * 2.2 + 1.4).sin() * 0.4;
+    Vec3::new(sx * amp * decay, sy * amp * decay, sz * amp * decay)
+}
+
+pub fn cam_shake_octaves(t: f64, freq: f64, amp: f64, octaves: i32) -> Vec3 {
+    let mut result = Vec3::zero();
+    let mut amplitude = amp;
+    let mut current_freq = freq;
+    let mut i = 0;
+    while i < octaves {
+        let fi = i as f64;
+        let ox = (t * current_freq + fi * 1.3).sin()
+            + (t * current_freq * 1.9 + fi * 2.7).sin() * 0.5;
+        let oy = (t * current_freq * 1.1 + fi * 0.7 + 2.1).sin()
+            + (t * current_freq * 2.3 + fi * 1.5 + 0.3).sin() * 0.5;
+        let oz = (t * current_freq * 0.9 + fi * 1.9 + 3.5).sin()
+            + (t * current_freq * 1.7 + fi * 0.4 + 1.8).sin() * 0.5;
+        result = result.add(Vec3::new(ox * amplitude, oy * amplitude, oz * amplitude));
+        amplitude = amplitude * 0.5;
+        current_freq = current_freq * 2.0;
+        i += 1;
+    }
+    result
+}
+
+// ===========================================================================
+// 5. Deterministic value noise + HSV color
+// ===========================================================================
+
+pub fn hash2(ix: i32, iy: i32) -> f64 {
+    let mut h = ix.wrapping_mul(73856093) ^ iy.wrapping_mul(19349663);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4294967296.0
+}
+
+pub fn noise2(x: f64, y: f64) -> f64 {
+    let xf = x.floor();
+    let yf = y.floor();
+    let ix = xf as i32;
+    let iy = yf as i32;
+    let u = smoothstep(x - xf);
+    let v = smoothstep(y - yf);
+    let a = hash2(ix, iy);
+    let b = hash2(ix + 1, iy);
+    let c = hash2(ix, iy + 1);
+    let d = hash2(ix + 1, iy + 1);
+    lerp(lerp(a, b, u), lerp(c, d, u), v)
+}
+
+pub fn fbm2(x: f64, y: f64) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 0.5;
+    let mut max_amp = 0.0;
+    let mut freq_x = x;
+    let mut freq_y = y;
+    let mut i = 0;
+    while i < 4 {
+        value += amplitude * noise2(freq_x, freq_y);
+        max_amp += amplitude;
+        freq_x *= 2.0;
+        freq_y *= 2.0;
+        amplitude *= 0.5;
+        i += 1;
+    }
+    if max_amp > 0.0 { value / max_amp } else { 0.0 }
+}
+
+pub fn hash3f(ix: i32, iy: i32, iz: i32) -> f64 {
+    let mut h = ix.wrapping_mul(374761393)
+        ^ iy.wrapping_mul(1103515245)
+        ^ iz.wrapping_mul(668265263);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4294967296.0
+}
+
+pub fn noise3(p: Vec3) -> f64 {
+    let px = p.x.floor();
+    let py = p.y.floor();
+    let pz = p.z.floor();
+    let ix = px as i32;
+    let iy = py as i32;
+    let iz = pz as i32;
+    let ux = smoothstep(p.x - px);
+    let uy = smoothstep(p.y - py);
+    let uz = smoothstep(p.z - pz);
+
+    let n000 = hash3f(ix, iy, iz);
+    let n100 = hash3f(ix + 1, iy, iz);
+    let n010 = hash3f(ix, iy + 1, iz);
+    let n110 = hash3f(ix + 1, iy + 1, iz);
+    let n001 = hash3f(ix, iy, iz + 1);
+    let n101 = hash3f(ix + 1, iy, iz + 1);
+    let n011 = hash3f(ix, iy + 1, iz + 1);
+    let n111 = hash3f(ix + 1, iy + 1, iz + 1);
+
+    let nx00 = lerp(n000, n100, ux);
+    let nx10 = lerp(n010, n110, ux);
+    let nx01 = lerp(n001, n101, ux);
+    let nx11 = lerp(n011, n111, ux);
+    let nxy0 = lerp(nx00, nx10, uy);
+    let nxy1 = lerp(nx01, nx11, uy);
+    lerp(nxy0, nxy1, uz)
+}
+
+pub fn fbm3(p: Vec3) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 1.0;
+    let mut max_amp = 0.0;
+    let mut frequency = 1.0;
+    let mut i = 0;
+    while i < 4 {
+        value += amplitude * noise3(p.scale(frequency));
+        max_amp += amplitude;
+        amplitude *= 0.5;
+        frequency *= 2.0;
+        i += 1;
+    }
+    if max_amp > 0.0 { value / max_amp } else { 0.0 }
+}
+
+pub fn color_from_hsv(h: f64, s: f64, v: f64) -> Color {
+    let hh = fract(h) * 6.0;
+    let sat = clamp01(s);
+    let val = clamp01(v);
+    let c = val * sat;
+    let x = c * (1.0 - (hh % 2.0 - 1.0).abs());
+    let m = val - c;
+    let (r, g, b) = if hh < 1.0 {
+        (c, x, 0.0)
+    } else if hh < 2.0 {
+        (x, c, 0.0)
+    } else if hh < 3.0 {
+        (0.0, c, x)
+    } else if hh < 4.0 {
+        (0.0, x, c)
+    } else if hh < 5.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    Color::new(r + m, g + m, b + m)
+}
+
+pub fn color_warmth(c: Color, shift: f64) -> Color {
+    let warm = Color::new(1.0 + shift * 0.3, 1.0, 1.0 - shift * 0.3);
+    let cool = Color::new(1.0 - shift * 0.3, 1.0, 1.0 + shift * 0.3);
+    if shift >= 0.0 {
+        c.mul(warm)
+    } else {
+        c.mul(cool)
+    }
+}
+
+// ===========================================================================
+// 6. Keyframes: unified sorted-key evaluation for scalar and Vec3
+// ===========================================================================
+
+// Ease selector for keyframe segments.
+pub const KF_EASE_SMOOTH: i32 = 0; // smoothstep (C1-continuous, default)
+pub const KF_EASE_LINEAR: i32 = 1;
+pub const KF_EASE_CUBIC: i32 = 2; // ease_in_out_cubic
+
+pub fn kf_ease(u: f64, ease: i32) -> f64 {
+    let c = clamp01(u);
+    if ease == KF_EASE_LINEAR {
+        c
+    } else if ease == KF_EASE_CUBIC {
+        ease_in_out_cubic(c)
+    } else {
+        smoothstep(c)
+    }
+}
+
+pub struct KfScalar {
+    keys: Vec<(f64, f64)>,
+}
+
+impl KfScalar {
+    pub fn new() -> KfScalar {
+        KfScalar { keys: Vec::new() }
+    }
+
+    pub fn add_key(&mut self, time: f64, value: f64) {
+        self.keys.push((time, value));
+        let mut i = self.keys.len() - 1;
+        while i > 0 && self.keys[i].0 < self.keys[i - 1].0 {
+            let tmp = self.keys[i];
+            self.keys[i] = self.keys[i - 1];
+            self.keys[i - 1] = tmp;
+            i = i - 1;
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> f64 {
+        eval_kf_scalar(&self.keys, t)
+    }
+
+    pub fn eval_eased(&self, t: f64, ease: i32) -> f64 {
+        eval_kf_scalar_eased(&self.keys, t, ease)
+    }
+
+    pub fn len(&self) -> f64 {
+        self.keys.len() as f64
+    }
+}
+
+pub fn eval_kf_scalar_eased(keys: &Vec<(f64, f64)>, t: f64, ease: i32) -> f64 {
+    let n = keys.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n == 1 {
+        return keys[0].1;
+    }
+    if t <= keys[0].0 {
+        return keys[0].1;
+    }
+    if t >= keys[n - 1].0 {
+        return keys[n - 1].1;
+    }
+    let mut lo = 0usize;
+    let mut hi = n - 1;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if keys[mid].0 <= t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t0 = keys[lo].0;
+    let t1 = keys[hi].0;
+    let span = t1 - t0;
+    if span <= 0.0 {
+        return keys[hi].1;
+    }
+    let u = (t - t0) / span;
+    let e = kf_ease(u, ease);
+    keys[lo].1 + (keys[hi].1 - keys[lo].1) * e
+}
+
+pub fn eval_kf_scalar(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    eval_kf_scalar_eased(keys, t, KF_EASE_SMOOTH)
+}
+
+pub fn eval_kf_scalar_linear(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    eval_kf_scalar_eased(keys, t, KF_EASE_LINEAR)
+}
+
+pub struct KfVec3 {
+    times: Vec<f64>,
+    vals: Vec<Vec3>,
+}
+
+impl KfVec3 {
+    pub fn new() -> KfVec3 {
+        KfVec3 { times: Vec::new(), vals: Vec::new() }
+    }
+
+    pub fn add_key(&mut self, time: f64, value: Vec3) {
+        self.times.push(time);
+        self.vals.push(value);
+        let mut i = self.times.len() - 1;
+        while i > 0 && self.times[i] < self.times[i - 1] {
+            let tt = self.times[i];
+            self.times[i] = self.times[i - 1];
+            self.times[i - 1] = tt;
+            let vv = self.vals[i];
+            self.vals[i] = self.vals[i - 1];
+            self.vals[i - 1] = vv;
+            i = i - 1;
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> Vec3 {
+        eval_kf_vec3(&self.times, &self.vals, t)
+    }
+
+    pub fn eval_eased(&self, t: f64, ease: i32) -> Vec3 {
+        eval_kf_vec3_eased(&self.times, &self.vals, t, ease)
+    }
+
+    pub fn len(&self) -> f64 {
+        self.times.len() as f64
+    }
+}
+
+pub fn eval_kf_vec3_eased(
+    times: &Vec<f64>, vals: &Vec<Vec3>, t: f64, ease: i32,
+) -> Vec3 {
+    let n_t = times.len();
+    let n_v = vals.len();
+    let n = if n_t < n_v { n_t } else { n_v };
+    if n == 0 {
+        return Vec3::zero();
+    }
+    if n == 1 || t <= times[0] {
+        return vals[0];
+    }
+    if t >= times[n - 1] {
+        return vals[n - 1];
+    }
+    let mut lo = 0usize;
+    let mut hi = n - 1;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] <= t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t0 = times[lo];
+    let t1 = times[hi];
+    let span = t1 - t0;
+    if span <= 0.0 {
+        return vals[hi];
+    }
+    let u = (t - t0) / span;
+    let e = kf_ease(u, ease);
+    lerp_vec3(vals[lo], vals[hi], e)
+}
+
+pub fn eval_kf_vec3(times: &Vec<f64>, vals: &Vec<Vec3>, t: f64) -> Vec3 {
+    eval_kf_vec3_eased(times, vals, t, KF_EASE_SMOOTH)
+}
+
+// ===========================================================================
+// 7. Shot timing + beat clock
+// ===========================================================================
+
+pub fn shot_local_t(global_t: f64, start: f64, end: f64) -> f64 {
+    let duration = end - start;
+    if duration <= 0.0 {
+        return 0.0;
+    }
+    clamp01((global_t - start) / duration)
+}
+
+pub fn beat_pulse(t: f64, bpm: f64) -> f64 {
+    if bpm <= 0.0 {
+        return 0.0;
+    }
+    let beat_duration = 60.0 / bpm;
+    let phase = fract(t / beat_duration);
+    let envelope = 1.0 - phase;
+    envelope * envelope * envelope
+}
+
+// ===========================================================================
+// 8. Palette: Canyon / Western
+// ===========================================================================
+
+pub fn pal_canyon_terracotta() -> Color {
+    Color::new(0.80, 0.36, 0.22)
+}
+pub fn pal_canyon_ochre() -> Color {
+    Color::new(0.82, 0.62, 0.18)
+}
+pub fn pal_canyon_rust() -> Color {
+    Color::new(0.65, 0.28, 0.12)
+}
+pub fn pal_canyon_sage() -> Color {
+    Color::new(0.48, 0.58, 0.38)
+}
+pub fn pal_canyon_brass() -> Color {
+    Color::new(0.78, 0.62, 0.22)
+}
+pub fn pal_canyon_weathered_wood() -> Color {
+    Color::new(0.52, 0.40, 0.28)
+}
+pub fn pal_canyon_sandstone() -> Color {
+    Color::new(0.85, 0.72, 0.52)
+}
+pub fn pal_canyon_dried_mud() -> Color {
+    Color::new(0.72, 0.58, 0.40)
+}
+pub fn pal_canyon_iron_stain() -> Color {
+    Color::new(0.55, 0.22, 0.10)
+}
+pub fn pal_canyon_dusty_rose() -> Color {
+    Color::new(0.72, 0.45, 0.38)
+}
+pub fn pal_canyon_shadow() -> Color {
+    Color::new(0.28, 0.18, 0.14)
+}
+pub fn pal_canyon_sun_bleached() -> Color {
+    Color::new(0.90, 0.84, 0.70)
+}
+pub fn pal_canyon_lantern_glow() -> Color {
+    Color::new(0.95, 0.80, 0.40)
+}
+pub fn pal_canyon_wrought_iron() -> Color {
+    Color::new(0.20, 0.18, 0.16)
+}
+pub fn pal_canyon_copper_patina() -> Color {
+    Color::new(0.30, 0.55, 0.45)
+}
+
+pub fn pal_canyon_mat_terracotta() -> PBRMaterial {
+    pbr(pal_canyon_terracotta(), 0.75, 0.0, 0)
+}
+pub fn pal_canyon_mat_ochre() -> PBRMaterial {
+    pbr(pal_canyon_ochre(), 0.70, 0.0, 0)
+}
+pub fn pal_canyon_mat_rust() -> PBRMaterial {
+    pbr(pal_canyon_rust(), 0.85, 0.15, 0)
+}
+pub fn pal_canyon_mat_sage() -> PBRMaterial {
+    pbr(pal_canyon_sage(), 0.65, 0.0, 0)
+}
+pub fn pal_canyon_mat_brass() -> PBRMaterial {
+    pbr(pal_canyon_brass(), 0.35, 0.90, 0)
+}
+pub fn pal_canyon_mat_weathered_wood() -> PBRMaterial {
+    pbr(pal_canyon_weathered_wood(), 0.90, 0.0, 0)
+}
+pub fn pal_canyon_mat_sandstone() -> PBRMaterial {
+    pbr(pal_canyon_sandstone(), 0.80, 0.0, 0)
+}
+pub fn pal_canyon_mat_dried_mud() -> PBRMaterial {
+    pbr(pal_canyon_dried_mud(), 0.85, 0.0, 0)
+}
+pub fn pal_canyon_mat_iron_stain() -> PBRMaterial {
+    pbr(pal_canyon_iron_stain(), 0.80, 0.20, 0)
+}
+pub fn pal_canyon_mat_dusty_rose() -> PBRMaterial {
+    pbr(pal_canyon_dusty_rose(), 0.70, 0.0, 0)
+}
+pub fn pal_canyon_mat_shadow() -> PBRMaterial {
+    pbr(pal_canyon_shadow(), 0.90, 0.0, 0)
+}
+pub fn pal_canyon_mat_sun_bleached() -> PBRMaterial {
+    pbr(pal_canyon_sun_bleached(), 0.75, 0.0, 0)
+}
+pub fn pal_canyon_mat_lantern_glow() -> PBRMaterial {
+    pbr(pal_canyon_lantern_glow(), 0.30, 0.0, 0)
+}
+pub fn pal_canyon_mat_wrought_iron() -> PBRMaterial {
+    pbr(pal_canyon_wrought_iron(), 0.60, 0.85, 0)
+}
+pub fn pal_canyon_mat_copper_patina() -> PBRMaterial {
+    pbr(pal_canyon_copper_patina(), 0.70, 0.30, 0)
+}
+
+// ===========================================================================
+// 9. Palette: Kitchen
+// ===========================================================================
+
+pub fn pal_kitchen_warm_marble() -> Color {
+    Color::new(0.92, 0.88, 0.82)
+}
+pub fn pal_kitchen_ceramic_cream() -> Color {
+    Color::new(0.96, 0.93, 0.85)
+}
+pub fn pal_kitchen_cast_iron() -> Color {
+    Color::new(0.18, 0.17, 0.16)
+}
+pub fn pal_kitchen_emerald_glass() -> Color {
+    Color::new(0.12, 0.55, 0.38)
+}
+pub fn pal_kitchen_golden_oil() -> Color {
+    Color::new(0.88, 0.72, 0.22)
+}
+pub fn pal_kitchen_curd_white() -> Color {
+    Color::new(0.98, 0.97, 0.94)
+}
+pub fn pal_kitchen_walnut_wood() -> Color {
+    Color::new(0.45, 0.30, 0.18)
+}
+pub fn pal_kitchen_copper_accent() -> Color {
+    Color::new(0.78, 0.42, 0.25)
+}
+
+pub fn pal_kitchen_mat_warm_marble() -> PBRMaterial {
+    pbr(pal_kitchen_warm_marble(), 0.25, 0.0, 1)
+}
+pub fn pal_kitchen_mat_ceramic_cream() -> PBRMaterial {
+    pbr(pal_kitchen_ceramic_cream(), 0.35, 0.0, 2)
+}
+pub fn pal_kitchen_mat_cast_iron() -> PBRMaterial {
+    pbr(pal_kitchen_cast_iron(), 0.65, 0.85, 0)
+}
+pub fn pal_kitchen_mat_emerald_glass() -> PBRMaterial {
+    PBRMaterial::new(pal_kitchen_emerald_glass())
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(pal_kitchen_emerald_glass(), 0.15)
+        .with_pattern(3)
+}
+pub fn pal_kitchen_mat_golden_oil() -> PBRMaterial {
+    PBRMaterial::new(pal_kitchen_golden_oil())
+        .with_roughness(0.10)
+        .with_metalness(0.30)
+        .with_emissive(pal_kitchen_golden_oil(), 0.08)
+        .with_pattern(4)
+}
+pub fn pal_kitchen_mat_curd_white() -> PBRMaterial {
+    pbr(pal_kitchen_curd_white(), 0.55, 0.0, 5)
+}
+pub fn pal_kitchen_mat_walnut_wood() -> PBRMaterial {
+    pbr(pal_kitchen_walnut_wood(), 0.50, 0.0, 2)
+}
+pub fn pal_kitchen_mat_copper_accent() -> PBRMaterial {
+    pbr(pal_kitchen_copper_accent(), 0.30, 0.90, 0)
+}
+
+// ===========================================================================
+// 10. Palette: Studio
+// ===========================================================================
+
+pub fn pal_studio_teal_dark() -> Color {
+    Color::new(0.063, 0.137, 0.161)
+}
+pub fn pal_studio_gold() -> Color {
+    Color::new(1.0, 0.816, 0.392)
+}
+pub fn pal_studio_jade() -> Color {
+    Color::new(0.208, 0.816, 0.498)
+}
+pub fn pal_studio_alert_red() -> Color {
+    Color::new(1.0, 0.302, 0.310)
+}
+pub fn pal_studio_chrome() -> Color {
+    Color::new(0.82, 0.84, 0.86)
+}
+pub fn pal_studio_chrome_dark() -> Color {
+    Color::new(0.38, 0.40, 0.42)
+}
+pub fn pal_studio_ambient_sky() -> Color {
+    Color::new(0.04, 0.08, 0.10)
+}
+pub fn pal_studio_ambient_ground() -> Color {
+    Color::new(0.02, 0.03, 0.04)
+}
+
+pub fn pal_studio_mat_teal_dark() -> PBRMaterial {
+    pbr(pal_studio_teal_dark(), 0.70, 0.02, 0)
+}
+pub fn pal_studio_mat_gold() -> PBRMaterial {
+    pbr(pal_studio_gold(), 0.25, 0.95, 0)
+}
+pub fn pal_studio_mat_jade() -> PBRMaterial {
+    pbr(pal_studio_jade(), 0.35, 0.10, 0)
+}
+pub fn pal_studio_mat_alert_red() -> PBRMaterial {
+    PBRMaterial::new(pal_studio_alert_red())
+        .with_roughness(0.30)
+        .with_metalness(0.05)
+        .with_emissive(pal_studio_alert_red(), 0.60)
+        .with_pattern(0)
+}
+pub fn pal_studio_mat_chrome() -> PBRMaterial {
+    pbr(pal_studio_chrome(), 0.08, 1.0, 0)
+}
+pub fn pal_studio_mat_chrome_dark() -> PBRMaterial {
+    pbr(pal_studio_chrome_dark(), 0.15, 0.90, 0)
+}
+
+// ===========================================================================
+// 11. Layout helpers
+// ===========================================================================
+
+pub fn stack_y(base_y: f64, h: f64) -> f64 {
+    base_y + h
+}
+
+pub fn stack_y_center(base_y: f64, h: f64) -> f64 {
+    base_y + h * 0.5
+}
+
+pub fn stack_y_gap(base_y: f64, h: f64, gap: f64) -> f64 {
+    base_y + h + gap
+}
+
+pub fn stack_total_height(item_h: f64, count: f64, gap: f64) -> f64 {
+    if count <= 0.0 {
+        return 0.0;
+    }
+    count * item_h + (count - 1.0) * gap
+}
+
+// X/Z plane grid position (3D layout).
+pub fn grid_pos(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    Vec3::new(col * spacing, 0.0, row * spacing)
+}
+
+pub fn grid_pos_centered(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    let half = (cols - 1.0) * spacing * 0.5;
+    Vec3::new(col * spacing - half, 0.0, row * spacing - half)
+}
+
+// X/Y plane grid position (2D layout).
+pub fn grid_pos_xy(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    Vec3::new(col * spacing, row * spacing, 0.0)
+}
+
+pub fn grid_rows(count: f64, cols: f64) -> f64 {
+    if cols <= 0.0 {
+        return 0.0;
+    }
+    let r = count / cols;
+    let floored = r.floor();
+    if r > floored { floored + 1.0 } else { floored }
+}

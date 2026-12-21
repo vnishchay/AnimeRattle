@@ -1,0 +1,815 @@
+{
+  "version": 1,
+  "render": {
+    "width": 540,
+    "height": 540,
+    "fps": 30,
+    "frames": 60,
+    "spp": 24,
+    "bounces": 6,
+    "denoise": true,
+    "exposure": 1.08
+  },
+  "camera": {
+    "type": "perspective",
+    "fov": 40.0,
+    "position": [
+      0.0,
+      2.4,
+      6.4
+    ],
+    "target": [
+      0.0,
+      1.5,
+      0.0
+    ],
+    "aperture": 0.03,
+    "focus_dist": 6.46
+  },
+  "environment": {
+    "sky_top": [
+      0.043137,
+      0.062745,
+      0.12549
+    ],
+    "sky_bottom": [
+      0.109804,
+      0.078431,
+      0.141176
+    ]
+  },
+  "lights": [
+    {
+      "type": "rect_area",
+      "position": [
+        -4.0,
+        5.0,
+        3.5
+      ],
+      "target": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.835294,
+        0.658824
+      ],
+      "intensity": 18.0,
+      "width": 2.6,
+      "height": 2.6,
+      "radius": 0.2
+    },
+    {
+      "type": "rect_area",
+      "position": [
+        4.2,
+        3.6,
+        -3.8
+      ],
+      "target": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "color": [
+        0.517647,
+        0.74902,
+        1.0
+      ],
+      "intensity": 14.0,
+      "width": 2.2,
+      "height": 3.2,
+      "radius": 0.18
+    }
+  ],
+  "materials": [
+    {
+      "name": "stage_obsidian",
+      "color": [
+        0.105882,
+        0.121569,
+        0.168627
+      ],
+      "roughness": 0.32,
+      "metalness": 0.25,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.6,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.05
+    },
+    {
+      "name": "carbon_black",
+      "color": [
+        0.078431,
+        0.086275,
+        0.121569
+      ],
+      "roughness": 0.4,
+      "metalness": 0.35,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.25,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "titanium_arm",
+      "color": [
+        0.560784,
+        0.607843,
+        0.701961
+      ],
+      "roughness": 0.28,
+      "metalness": 0.9,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.15,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.07
+    },
+    {
+      "name": "gold_ring",
+      "color": [
+        0.94902,
+        0.768627,
+        0.427451
+      ],
+      "roughness": 0.2,
+      "metalness": 1.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.1,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.06
+    },
+    {
+      "name": "amber_glow",
+      "color": [
+        1.0,
+        0.760784,
+        0.4
+      ],
+      "roughness": 0.2,
+      "metalness": 0.0,
+      "emissive": [
+        1.0,
+        0.603922,
+        0.168627
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.4,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "cyan_glow",
+      "color": [
+        0.545098,
+        0.901961,
+        1.0
+      ],
+      "roughness": 0.2,
+      "metalness": 0.0,
+      "emissive": [
+        0.207843,
+        0.784314,
+        1.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.4,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "violet_glow",
+      "color": [
+        0.784314,
+        0.658824,
+        1.0
+      ],
+      "roughness": 0.25,
+      "metalness": 0.0,
+      "emissive": [
+        0.541176,
+        0.392157,
+        1.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.4,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    }
+  ],
+  "objects": [
+    {
+      "name": "stage_floor",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 18.0,
+        "height": 0.2,
+        "depth": 18.0
+      },
+      "material": "stage_obsidian",
+      "position": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "stage_ring",
+      "parent": null,
+      "geometry": {
+        "type": "torus",
+        "radius": 1.75,
+        "tube": 0.05,
+        "radial_segments": 96,
+        "tubular_segments": 48
+      },
+      "material": "cyan_glow",
+      "position": [
+        0.0,
+        0.06,
+        0.0
+      ],
+      "rotation": [
+        1.5708,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "kinetic_base",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.4,
+        "height": 0.22,
+        "depth": 2.4
+      },
+      "material": "carbon_black",
+      "position": [
+        0.0,
+        0.11,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hub_joint",
+      "parent": "kinetic_base",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.26,
+        "width_segments": 48,
+        "height_segments": 32
+      },
+      "material": "titanium_arm",
+      "position": [
+        0.0,
+        0.24,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tilted_arm",
+      "parent": "kinetic_base",
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 2.1,
+        "depth": 0.2
+      },
+      "material": "titanium_arm",
+      "position": [
+        0.0,
+        1.25,
+        0.0
+      ],
+      "rotation": [
+        0.34,
+        0.0,
+        0.28
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spinning_torus",
+      "parent": "tilted_arm",
+      "geometry": {
+        "type": "torus",
+        "radius": 0.9,
+        "tube": 0.17,
+        "radial_segments": 96,
+        "tubular_segments": 48
+      },
+      "material": "gold_ring",
+      "position": [
+        0.0,
+        1.15,
+        0.0
+      ],
+      "rotation": [
+        1.2,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "reactor_core",
+      "parent": "tilted_arm",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.26,
+        "width_segments": 48,
+        "height_segments": 32
+      },
+      "material": "amber_glow",
+      "position": [
+        0.0,
+        1.15,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "satellite_amber",
+      "parent": "spinning_torus",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.19,
+        "width_segments": 40,
+        "height_segments": 28
+      },
+      "material": "amber_glow",
+      "position": [
+        0.9,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "satellite_cyan",
+      "parent": "spinning_torus",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.16,
+        "width_segments": 36,
+        "height_segments": 24
+      },
+      "material": "cyan_glow",
+      "position": [
+        -0.45,
+        0.7794,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "satellite_violet",
+      "parent": "spinning_torus",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.14,
+        "width_segments": 36,
+        "height_segments": 24
+      },
+      "material": "violet_glow",
+      "position": [
+        -0.45,
+        -0.7794,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "target": "kinetic_base",
+      "property": "rotation",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "values": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.570796,
+          0.0
+        ],
+        [
+          0.0,
+          3.141593,
+          0.0
+        ],
+        [
+          0.0,
+          4.712389,
+          0.0
+        ],
+        [
+          0.0,
+          6.283185,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "tilted_arm",
+      "property": "rotation",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "values": [
+        [
+          0.34,
+          0.0,
+          0.28
+        ],
+        [
+          0.38,
+          0.0,
+          0.3
+        ],
+        [
+          0.34,
+          0.0,
+          0.28
+        ],
+        [
+          0.3,
+          0.0,
+          0.26
+        ],
+        [
+          0.34,
+          0.0,
+          0.28
+        ]
+      ]
+    },
+    {
+      "target": "spinning_torus",
+      "property": "rotation",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "values": [
+        [
+          1.2,
+          0.0,
+          0.0
+        ],
+        [
+          1.2,
+          3.141593,
+          0.0
+        ],
+        [
+          1.2,
+          6.283185,
+          0.0
+        ],
+        [
+          1.2,
+          9.424778,
+          0.0
+        ],
+        [
+          1.2,
+          12.566371,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "reactor_core",
+      "property": "scale",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        1.0,
+        2.0
+      ],
+      "values": [
+        [
+          1.0,
+          1.0,
+          1.0
+        ],
+        [
+          1.14,
+          1.14,
+          1.14
+        ],
+        [
+          1.0,
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "target": "satellite_amber",
+      "property": "scale",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "values": [
+        [
+          1.0,
+          1.0,
+          1.0
+        ],
+        [
+          1.18,
+          1.18,
+          1.18
+        ],
+        [
+          1.0,
+          1.0,
+          1.0
+        ],
+        [
+          0.9,
+          0.9,
+          0.9
+        ],
+        [
+          1.0,
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "target": "satellite_cyan",
+      "property": "scale",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "values": [
+        [
+          1.1,
+          1.1,
+          1.1
+        ],
+        [
+          0.92,
+          0.92,
+          0.92
+        ],
+        [
+          1.08,
+          1.08,
+          1.08
+        ],
+        [
+          1.16,
+          1.16,
+          1.16
+        ],
+        [
+          1.1,
+          1.1,
+          1.1
+        ]
+      ]
+    },
+    {
+      "target": "camera",
+      "property": "camera_pos",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.25,
+        1.5,
+        1.75,
+        2.0
+      ],
+      "values": [
+        [
+          0.0,
+          2.4,
+          6.4
+        ],
+        [
+          4.525483,
+          2.65,
+          4.525483
+        ],
+        [
+          6.4,
+          2.4,
+          0.0
+        ],
+        [
+          4.525483,
+          2.15,
+          -4.525483
+        ],
+        [
+          0.0,
+          2.4,
+          -6.4
+        ],
+        [
+          -4.525483,
+          2.65,
+          -4.525483
+        ],
+        [
+          -6.4,
+          2.4,
+          0.0
+        ],
+        [
+          -4.525483,
+          2.15,
+          4.525483
+        ],
+        [
+          0.0,
+          2.4,
+          6.4
+        ]
+      ]
+    }
+  ]
+}

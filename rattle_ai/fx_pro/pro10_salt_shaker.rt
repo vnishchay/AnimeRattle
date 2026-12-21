@@ -1,0 +1,75 @@
+// AnimeRattle AI-Native Module: pro10_salt_shaker (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_salt_shaker(scene: &mut Scene, pos: Vec3, t: f64) {
+    let glass = PBRMaterial::new(Color::new(0.92, 0.95, 0.97))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_pattern(1u32);
+
+    let chrome = PBRMaterial::new(Color::new(0.85, 0.85, 0.88))
+        .with_roughness(0.25)
+        .with_metalness(0.95)
+        .with_pattern(2u32);
+
+    let salt_mat = PBRMaterial::new(Color::new(0.98, 0.98, 0.96))
+        .with_roughness(0.6)
+        .with_metalness(0.0);
+
+    // Faceted glass body - octagonal prism approximated with ellipsoid
+    let body_xf = xf_at(pos, 0.0, t * 0.1, 0.0);
+    add_ellipsoid(scene, body_xf, 0.35, 0.55, 0.35, glass);
+
+    // Slight taper at top of body
+    let neck_xf = xf_child(body_xf, Vec3::new(0.0, 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, neck_xf, 0.2, 0.15, 0.2, glass);
+
+    // Chrome cap
+    let cap_xf = xf_child(body_xf, Vec3::new(0.0, 0.65, 0.0), 0.0, t * 0.3, 0.0);
+    add_ellipsoid(scene, cap_xf, 0.22, 0.12, 0.22, chrome);
+
+    // Cap top knob
+    let knob_xf = xf_child(cap_xf, Vec3::new(0.0, 0.1, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, knob_xf, 0.06, 0.04, 0.06, chrome);
+
+    // Holes in cap (small dark spheres to suggest holes)
+    let hole_mat = PBRMaterial::new(Color::new(0.1, 0.1, 0.1)).with_roughness(0.9);
+    let mut i = 0usize;
+    while i < 5 {
+        let fi = i as f64;
+        let ang = fi * 2.0 * PI / 5.0;
+        let r = 0.08;
+        let hx = r * f64::cos(ang);
+        let hz = r * f64::sin(ang);
+        let hole_xf = xf_child(cap_xf, Vec3::new(hx, 0.12, hz), 0.0, 0.0, 0.0);
+        add_sphere(scene, hole_xf, 0.02, Vec3::new(1.0, 0.5, 1.0), hole_mat);
+        i += 1;
+    }
+
+    // Falling salt grains
+    let mut j = 0usize;
+    while j < 18 {
+        let fj = j as f64;
+        let seed_x = rand_unit(j, 0, 0) - 0.5;
+        let seed_z = rand_unit(j, 1, 0) - 0.5;
+        let seed_phase = rand_unit(j, 2, 0);
+
+        // Animate falling
+        let fall_speed = 1.2;
+        let cycle = fract(t * fall_speed + seed_phase);
+        let fall_y = 0.75 - cycle * 1.4;
+
+        // Slight spread as they fall
+        let spread = 1.0 + cycle * 0.6;
+        let gx = pos.add(Vec3::new(seed_x * 0.15 * spread, fall_y, seed_z * 0.15 * spread));
+
+        let grain_xf = xf_at(gx, 0.0, 0.0, 0.0);
+        let grain_size = 0.012 + rand_unit(j, 3, 0) * 0.008;
+        add_sphere(scene, grain_xf, grain_size, Vec3::new(1.0, 1.0, 1.0), salt_mat);
+        j += 1;
+    }
+
+    // Salt pile at base
+    let pile_xf = xf_at(pos.add(Vec3::new(0.0, -0.55, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, pile_xf, 0.25, 0.04, 0.25, salt_mat);
+}

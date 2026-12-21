@@ -1,0 +1,624 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_hot_air_balloon(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Envelope — vibrant red ellipsoid with painted canyon stripes
+    let envelope_mat = pbr(Color::new(0.92, 0.12, 0.08), 0.45, 0.0, 12);
+    let env_y = 2.8 * s;
+    let env_rx = 1.1 * s;
+    let env_ry = 1.1 * s;
+    let env_rz = 1.5 * s;
+    let env_xf = xf_child(root, Vec3::new(0.0, env_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, env_xf, env_rx, env_ry, env_rz, envelope_mat);
+
+    // Envelope skirt (narrower bottom cone shape via small ellipsoid)
+    let skirt_mat = pbr(Color::new(0.95, 0.85, 0.10), 0.50, 0.0, 12);
+    let skirt_xf = xf_child(root, Vec3::new(0.0, 1.55 * s, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, skirt_xf, 0.45 * s, 0.45 * s, 0.60 * s, skirt_mat);
+
+    // Burner flame — pulsing glow volume
+    let flicker = 0.7 + 0.3 * fract(time * 3.7);
+    let flame_mat = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.55, 0.05),
+        2.5 * flicker,
+        0.6,
+    );
+    let flame_xf = xf_child(root, Vec3::new(0.0, 1.25 * s, 0.0), 0.0, 0.0, 0.0);
+    let flame_scale = 0.12 * s * flicker;
+    add_ellipsoid(scene, flame_xf, flame_scale, flame_scale * 1.8, flame_scale, flame_mat);
+
+    // Wicker basket — round box with wood plank pattern
+    let basket_mat = pbr(Color::new(0.62, 0.40, 0.18), 0.75, 0.0, 7);
+    let basket_xf = xf_child(root, Vec3::new(0.0, 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, basket_xf, 0.40 * s, 0.30 * s, 0.40 * s, 0.04 * s, basket_mat);
+
+    // Basket rim — thin torus-like ring (flat wide box)
+    let rim_mat = pbr(Color::new(0.50, 0.30, 0.12), 0.80, 0.0, 7);
+    let rim_xf = xf_child(root, Vec3::new(0.0, 0.52 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rim_xf, 0.44 * s, 0.03 * s, 0.44 * s, 0.02 * s, rim_mat);
+
+    // 4 rigging ropes (capsules from basket corners to envelope skirt)
+    let rope_mat = pbr(Color::new(0.85, 0.80, 0.70), 0.60, 0.0, 0);
+    let rope_len = 0.85 * s;
+    let rope_r = 0.018 * s;
+    let corners = [
+        (0.30, 0.30),
+        (0.30, -0.30),
+        (-0.30, 0.30),
+        (-0.30, -0.30),
+    ];
+    let mut i = 0usize;
+    while i < 4 {
+        let (cx, cz) = corners[i];
+        let rxf = xf_child(
+            root,
+            Vec3::new(cx * s, 0.90 * s, cz * s),
+            0.0,
+            0.0,
+            0.0,
+        );
+        add_capsule(scene, rxf, rope_r, rope_len, rope_mat);
+        i += 1;
+    }
+
+    // Warm point light from burner
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 1.3 * s, pos.z),
+        color: Color::new(1.0, 0.60, 0.15),
+        intensity: 1.8 * flicker * s,
+    });
+}
+
+pub fn lego_rocket_pad(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    // Steel launchpad platform
+    let pad_mat = pbr(Color::new(0.35, 0.37, 0.40), 0.45, 0.85, 9);
+    add_cylinder(scene, root, 1.4 * s, 0.04 * s, pad_mat);
+    // Pad support ring
+    let ring_mat = pbr(Color::new(0.25, 0.25, 0.28), 0.5, 0.9, 9);
+    add_cylinder(scene, root, 0.6 * s, 0.04 * s, ring_mat);
+    // Rocket body root (elevated on pad)
+    let rocket = xf_child(root, Vec3::new(0.0, 0.08 * s, 0.0), 0.0, 0.0, 0.0);
+    // White hull
+    let hull_mat = pbr(Color::new(0.92, 0.92, 0.95), 0.3, 0.1, 0);
+    add_cylinder(scene, rocket, 0.22 * s, 1.8 * s, hull_mat);
+    // Red stripe band
+    let red_mat = pbr(Color::new(0.85, 0.12, 0.1), 0.35, 0.05, 0);
+    add_cylinder(scene, rocket, 0.23 * s, 0.18 * s, red_mat);
+    // Red nose cone
+    add_cone(scene, rocket, 0.22 * s, 0.55 * s, red_mat);
+    // 4 fins
+    let fin_mat = pbr(Color::new(0.8, 0.1, 0.08), 0.4, 0.1, 0);
+    let mut i = 0;
+    while i < 4 {
+        let a = (i as f64) * PI * 0.5;
+        let fx = a.cos() * 0.28 * s;
+        let fz = a.sin() * 0.28 * s;
+        let fin_root = xf_child(rocket, Vec3::new(fx, 0.15 * s, fz), 0.0, a, 0.0);
+        add_box(scene, fin_root, 0.12 * s, 0.35 * s, 0.03 * s, fin_mat);
+        i += 1;
+    }
+    // Exhaust nozzle
+    let nozzle_mat = pbr(Color::new(0.2, 0.2, 0.22), 0.6, 0.9, 9);
+    add_cone(scene, rocket, 0.18 * s, 0.15 * s, nozzle_mat);
+    // Volumetric exhaust plume
+    let flicker = 0.85 + 0.15 * (time * 12.0).sin();
+    let plume_mat = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.55, 0.1),
+        3.5 * flicker,
+        2.0,
+    );
+    let plume_root = xf_child(rocket, Vec3::new(0.0, -0.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, plume_root, 0.18 * s, 0.5 * s * flicker, 0.18 * s, plume_mat);
+    // Inner hot core
+    let core_mat = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.9, 0.4),
+        5.0 * flicker,
+        3.0,
+    );
+    add_ellipsoid(scene, plume_root, 0.08 * s, 0.3 * s, 0.08 * s, core_mat);
+    // Point light for exhaust glow
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 0.1 * s, pos.z),
+        color: Color::new(1.0, 0.6, 0.15),
+        intensity: 4.0 * flicker * s,
+    });
+}
+
+pub fn lego_steam_tender(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // ── Materials ──────────────────────────────────────────────────────
+    let body_mat = PBRMaterial::new(Color::new(0.04, 0.04, 0.05))
+        .with_roughness(0.38).with_metalness(0.72).with_bump(0.55);
+    let crimson = PBRMaterial::new(Color::new(0.52, 0.04, 0.06))
+        .with_roughness(0.30).with_metalness(0.12);
+    let brass = PBRMaterial::new(Color::new(0.78, 0.62, 0.18))
+        .with_roughness(0.22).with_metalness(0.88);
+    let coal_mat = PBRMaterial::new(Color::new(0.06, 0.06, 0.06))
+        .with_roughness(0.92).with_metalness(0.04);
+    let wheel_mat = PBRMaterial::new(Color::new(0.14, 0.14, 0.16))
+        .with_roughness(0.35).with_metalness(0.82);
+    let flange_mat = PBRMaterial::new(Color::new(0.22, 0.22, 0.24))
+        .with_roughness(0.28).with_metalness(0.90);
+
+    // ── Underframe ─────────────────────────────────────────────────────
+    let wf = 1.8 * s;
+    let hf = 0.12 * s;
+    let yf = pos.y + 0.38 * s + hf * 0.5;
+    let uf = xf_child(root, Vec3::new(0.0, yf - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, uf, wf, hf, 0.72 * s, 0.015 * s, body_mat);
+
+    // ── Main body (riveted iron, black) ────────────────────────────────
+    let wb = 1.72 * s;
+    let hb = 0.62 * s;
+    let db = 0.66 * s;
+    let yb = yf + hf * 0.5 + hb * 0.5;
+    let body_xf = xf_child(root, Vec3::new(0.0, yb - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, body_xf, wb, hb, db, 0.035 * s, body_mat);
+
+    // ── Crimson side panels (inset) ────────────────────────────────────
+    let mut side = -1.0_f64;
+    while side <= 1.0 {
+        let px = xf_child(root, Vec3::new(0.0, yb - pos.y, side * (db * 0.5 + 0.005 * s)), 0.0, 0.0, 0.0);
+        add_box(scene, px, wb * 0.88, hb * 0.52, 0.012 * s, crimson);
+        side += 2.0;
+    }
+
+    // ── Brass trim strips (top & bottom edges) ─────────────────────────
+    let mut ty = -1.0_f64;
+    while ty <= 1.0 {
+        let tyy = if ty < 0.0 { yb - hb * 0.5 + 0.02 * s } else { yb + hb * 0.5 - 0.02 * s };
+        let tx = xf_child(root, Vec3::new(0.0, tyy - pos.y, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, tx, wb + 0.01 * s, 0.025 * s, db + 0.01 * s, brass);
+        ty += 2.0;
+    }
+
+    // ── Coal mound (clustered ellipsoids) ──────────────────────────────
+    let coal_y = yb + hb * 0.5;
+    let coal_seeds: [(f64, f64, f64, f64); 7] = [
+        ( 0.00,  0.00, 0.22, 0.18),
+        (-0.35,  0.08, 0.17, 0.14),
+        ( 0.30, -0.06, 0.18, 0.15),
+        (-0.15, -0.12, 0.14, 0.12),
+        ( 0.40,  0.10, 0.13, 0.11),
+        (-0.45, -0.05, 0.12, 0.10),
+        ( 0.10,  0.14, 0.11, 0.09),
+    ];
+    let mut ci = 0usize;
+    while ci < coal_seeds.len() {
+        let (cx, cz, crx, crz) = coal_seeds[ci];
+        let cxp = xf_child(root, Vec3::new(cx * s, coal_y - pos.y + crx * s * 0.35, cz * s), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, cxp, crx * s, crx * s * 0.55, crz * s, coal_mat);
+        ci += 1;
+    }
+
+    // ── Wheels (4 flanged steel) ───────────────────────────────────────
+    let wr = 0.18 * s;
+    let wy = pos.y + wr;
+    let wx_off = 0.55 * s;
+    let wz_off = 0.36 * s;
+    let mut wi = 0u32;
+    while wi < 4 {
+        let sx = if wi < 2 { -1.0 } else { 1.0 };
+        let sz = if wi % 2 == 0 { -1.0 } else { 1.0 };
+        let wxf = xf_child(root, Vec3::new(sx * wx_off, wy - pos.y, sz * wz_off), 0.0, 0.0, 0.0);
+        // Wheel disc
+        add_cylinder(scene, wxf, wr, 0.06 * s, wheel_mat);
+        // Flange (slightly larger, thin ring)
+        let fl_xf = xf_child(wxf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, fl_xf, wr + 0.025 * s, 0.02 * s, flange_mat);
+        wi += 1;
+    }
+
+    // ── Brass handrail (thin cylinder along each side) ─────────────────
+    let mut hr = -1.0_f64;
+    while hr <= 1.0 {
+        let hz = hr * (db * 0.5 + 0.02 * s);
+        let hy = yb + hb * 0.18;
+        let hx = xf_child(root, Vec3::new(0.0, hy - pos.y, hz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, hx, 0.012 * s, wb * 0.82, brass);
+        hr += 2.0;
+    }
+}
+
+pub fn lego_sailboat_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let bob = (time * 0.7).sin() * 0.04 * scale;
+    let rock_z = (time * 0.5).sin() * 0.06;
+    let rock_x = (time * 0.35 + 1.0).sin() * 0.04;
+
+    let root = xf_at(pos.add(Vec3::new(0.0, bob, 0.0)), rock_x, yaw, rock_z);
+
+    // Hull — main body
+    let hull_mat = PBRMaterial::new(Color::new(0.55, 0.30, 0.12))
+        .with_roughness(0.72)
+        .with_metalness(0.0)
+        .with_bump(0.55);
+    let hull_w = 1.6 * scale;
+    let hull_h = 0.45 * scale;
+    let hull_d = 0.6 * scale;
+    let hull_xf = xf_child(root, Vec3::new(0.0, hull_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, hull_xf, hull_w, hull_h, hull_d, 0.08 * scale, hull_mat);
+
+    // Keel strip underneath
+    let keel_mat = PBRMaterial::new(Color::new(0.25, 0.14, 0.06))
+        .with_roughness(0.80)
+        .with_metalness(0.0)
+        .with_bump(0.4);
+    let keel_xf = xf_child(root, Vec3::new(0.0, 0.04 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, keel_xf, hull_w * 0.7, 0.08 * scale, hull_d * 0.35, keel_mat);
+
+    // Pointed bow — cone rotated to point forward
+    let bow_mat = PBRMaterial::new(Color::new(0.50, 0.26, 0.10))
+        .with_roughness(0.74)
+        .with_metalness(0.0)
+        .with_bump(0.5);
+    let bow_xf = xf_child(root, Vec3::new(hull_w * 0.52, hull_h * 0.5, 0.0), 0.0, 0.0, -PI / 2.0);
+    add_cone(scene, bow_xf, hull_h * 0.55, 0.45 * scale, bow_mat);
+
+    // Stern cap — small box
+    let stern_xf = xf_child(root, Vec3::new(-hull_w * 0.52, hull_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, stern_xf, 0.12 * scale, hull_h * 0.9, hull_d * 0.85, 0.03 * scale, hull_mat);
+
+    // Deck rail — thin strip on top
+    let rail_mat = PBRMaterial::new(Color::new(0.70, 0.50, 0.25))
+        .with_roughness(0.60)
+        .with_metalness(0.0)
+        .with_bump(0.3);
+    let rail_xf = xf_child(root, Vec3::new(0.0, hull_h * 1.02, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, rail_xf, hull_w * 0.9, 0.04 * scale, hull_d * 0.9, rail_mat);
+
+    // Mast — tall cylinder
+    let mast_mat = PBRMaterial::new(Color::new(0.60, 0.42, 0.20))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_bump(0.35);
+    let mast_h = 2.2 * scale;
+    let mast_xf = xf_child(root, Vec3::new(0.1 * scale, hull_h + mast_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, mast_xf, 0.035 * scale, mast_h, mast_mat);
+
+    // Boom — horizontal spar at lower-mast height
+    let boom_xf = xf_child(root, Vec3::new(-0.15 * scale, hull_h + 0.55 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, boom_xf, 0.025 * scale, 1.0 * scale, mast_mat);
+
+    // Sail — cream billowing round box with slight rotation for wind effect
+    let sail_mat = PBRMaterial::new(Color::new(0.95, 0.92, 0.82))
+        .with_roughness(0.85)
+        .with_metalness(0.0)
+        .with_bump(0.2);
+    let sail_billow = (time * 0.9).sin() * 0.08;
+    let sail_xf = xf_child(root, Vec3::new(-0.1 * scale, hull_h + 1.35 * scale, 0.06 * scale + sail_billow * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, sail_xf, 0.85 * scale, 1.5 * scale, 0.04 * scale, 0.02 * scale, sail_mat);
+
+    // Jib sail — smaller triangular-ish sail at front
+    let jib_mat = PBRMaterial::new(Color::new(0.90, 0.88, 0.78))
+        .with_roughness(0.88)
+        .with_metalness(0.0)
+        .with_bump(0.15);
+    let jib_xf = xf_child(root, Vec3::new(0.45 * scale, hull_h + 1.0 * scale, 0.04 * scale + sail_billow * 0.5 * scale), 0.0, 0.0, 0.15);
+    add_round_box(scene, jib_xf, 0.45 * scale, 1.0 * scale, 0.03 * scale, 0.015 * scale, jib_mat);
+
+    // Flag at mast top
+    let flag_mat = PBRMaterial::new(Color::new(0.85, 0.15, 0.10))
+        .with_roughness(0.70)
+        .with_metalness(0.0)
+        .with_bump(0.1);
+    let flag_xf = xf_child(root, Vec3::new(0.1 * scale + 0.12 * scale, hull_h + mast_h - 0.08 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, flag_xf, 0.22 * scale, 0.12 * scale, 0.015 * scale, flag_mat);
+
+    // Waterline accent — subtle blue strip at hull base
+    let water_mat = PBRMaterial::new(Color::new(0.15, 0.35, 0.65))
+        .with_roughness(0.30)
+        .with_metalness(0.1)
+        .with_bump(0.2);
+    let water_xf = xf_child(root, Vec3::new(0.0, 0.10 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, water_xf, hull_w * 1.02, 0.06 * scale, hull_d * 1.05, water_mat);
+}
+
+pub fn lego_biplane_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let crimson = PBRMaterial::new(Color::new(0.72, 0.08, 0.08)).with_roughness(0.35).with_metalness(0.1);
+    let dark_red = PBRMaterial::new(Color::new(0.48, 0.04, 0.04)).with_roughness(0.4).with_metalness(0.15);
+    let cream = PBRMaterial::new(Color::new(0.92, 0.88, 0.72)).with_roughness(0.45);
+    let metal = PBRMaterial::new(Color::new(0.35, 0.35, 0.38)).with_roughness(0.3).with_metalness(0.8);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.38, 0.18)).with_roughness(0.6).with_pattern(7u32);
+    let glass = PBRMaterial::glass(Color::new(0.7, 0.85, 1.0), 1.45);
+
+    // Fuselage
+    let fus_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, fus_xf, 0.22 * scale, 1.6 * scale, crimson);
+
+    // Lower wing
+    let lw_xf = xf_child(root, Vec3::new(0.0, 0.42 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lw_xf, 3.2 * scale, 0.06 * scale, 0.7 * scale, 0.02 * scale, crimson);
+
+    // Upper wing
+    let uw_xf = xf_child(root, Vec3::new(0.0, 1.15 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, uw_xf, 3.0 * scale, 0.06 * scale, 0.65 * scale, 0.02 * scale, dark_red);
+
+    // Wing struts (4 vertical)
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let sx = if i < 2.0 { -0.9 * scale } else { 0.9 * scale };
+        let sz = if fract(i * 0.5) < 0.5 { -0.2 * scale } else { 0.2 * scale };
+        let strut_xf = xf_child(root, Vec3::new(sx, 0.78 * scale, sz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, strut_xf, 0.02 * scale, 0.72 * scale, metal);
+        i += 1.0;
+    }
+
+    // Tail fin (vertical stabilizer)
+    let fin_xf = xf_child(root, Vec3::new(0.0, 0.85 * scale, -0.85 * scale), 0.15, 0.0, 0.0);
+    add_round_box(scene, fin_xf, 0.06 * scale, 0.5 * scale, 0.35 * scale, 0.02 * scale, cream);
+
+    // Horizontal stabilizer
+    let hs_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, -0.85 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, hs_xf, 1.1 * scale, 0.05 * scale, 0.3 * scale, 0.015 * scale, cream);
+
+    // Engine cowling
+    let cow_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.85 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, cow_xf, 0.24 * scale, 0.15 * scale, metal);
+
+    // Spinning propeller (3 blades driven by time)
+    let prop_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.95 * scale), time * 12.0, 0.0, 0.0);
+    let mut b = 0.0f64;
+    while b < 3.0 {
+        let angle = b * 2.0944;
+        let bx = (angle).cos() * 0.35 * scale;
+        let by = (angle).sin() * 0.35 * scale;
+        let blade_xf = xf_child(prop_xf, Vec3::new(bx, by, 0.0), 0.0, 0.0, angle);
+        add_round_box(scene, blade_xf, 0.06 * scale, 0.55 * scale, 0.02 * scale, 0.01 * scale, wood);
+        b += 1.0;
+    }
+
+    // Propeller hub
+    let hub_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.95 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, hub_xf, 0.06 * scale, 0.06 * scale, 0.06 * scale, metal);
+
+    // Cockpit windscreen
+    let ws_xf = xf_child(root, Vec3::new(0.0, 0.78 * scale, 0.3 * scale), 0.4, 0.0, 0.0);
+    add_ellipsoid(scene, ws_xf, 0.14 * scale, 0.12 * scale, 0.1 * scale, glass);
+
+    // Landing gear struts
+    let mut side = -1.0f64;
+    while side < 2.0 {
+        let gear_xf = xf_child(root, Vec3::new(side * 0.35 * scale, 0.18 * scale, 0.4 * scale), 0.0, 0.0, 0.0);
+        add_cylinder(scene, gear_xf, 0.02 * scale, 0.35 * scale, metal);
+        let wheel_xf = xf_child(root, Vec3::new(side * 0.35 * scale, 0.08 * scale, 0.4 * scale), 0.0, 0.0, 0.0);
+        add_cylinder(scene, wheel_xf, 0.08 * scale, 0.04 * scale, wood);
+        side += 2.0;
+    }
+}
+
+pub fn lego_cargo_truck(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Materials
+    let teal = PBRMaterial::new(Color::new(0.0, 0.52, 0.52)).with_roughness(0.35).with_metalness(0.1);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.35, 0.15)).with_roughness(0.75).with_pattern(7u32);
+    let rubber = PBRMaterial::new(Color::new(0.08, 0.08, 0.08)).with_roughness(0.9);
+    let chrome = PBRMaterial::mirror(Color::new(0.9, 0.9, 0.9), 0.15);
+    let glass = PBRMaterial::glass(Color::new(0.7, 0.85, 1.0), 1.5);
+    let headlight_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.8)).with_emissive(Color::new(1.0, 0.9, 0.6), 5.0);
+
+    // Chassis / undercarriage
+    let chassis_xf = xf_child(root, Vec3::new(0.0 * s, 0.25 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, chassis_xf, 1.8 * s, 0.15 * s, 0.9 * s, rubber);
+
+    // Cab body (teal round box)
+    let cab_xf = xf_child(root, Vec3::new(-0.5 * s, 0.75 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, cab_xf, 0.9 * s, 0.8 * s, 0.88 * s, 0.06 * s, teal);
+
+    // Cab windshield
+    let windshield_xf = xf_child(root, Vec3::new(-0.85 * s, 0.85 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, windshield_xf, 0.05 * s, 0.4 * s, 0.7 * s, glass);
+
+    // Cargo bed base
+    let bed_xf = xf_child(root, Vec3::new(0.55 * s, 0.5 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, bed_xf, 1.4 * s, 0.1 * s, 0.85 * s, wood);
+
+    // Cargo bed side walls (slatted wood)
+    let wall_l = xf_child(root, Vec3::new(0.55 * s, 0.75 * s, 0.42 * s), 0.0, 0.0, 0.0);
+    add_box(scene, wall_l, 1.4 * s, 0.4 * s, 0.06 * s, wood);
+    let wall_r = xf_child(root, Vec3::new(0.55 * s, 0.75 * s, -0.42 * s), 0.0, 0.0, 0.0);
+    add_box(scene, wall_r, 1.4 * s, 0.4 * s, 0.06 * s, wood);
+
+    // Cargo bed back wall
+    let wall_back = xf_child(root, Vec3::new(1.2 * s, 0.75 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, wall_back, 0.06 * s, 0.4 * s, 0.85 * s, wood);
+
+    // Wooden slats across the top
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let slat_xf = xf_child(root, Vec3::new((0.0 + i * 0.38) * s, 0.95 * s, 0.0 * s), 0.0, 0.0, 0.0);
+        add_box(scene, slat_xf, 0.06 * s, 0.05 * s, 0.85 * s, wood);
+        i += 1.0;
+    }
+
+    // Headlights (glowing)
+    let hl_l = xf_child(root, Vec3::new(-0.95 * s, 0.55 * s, 0.3 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, hl_l, 0.06 * s, 0.06 * s, 0.06 * s, headlight_mat);
+    let hl_r = xf_child(root, Vec3::new(-0.95 * s, 0.55 * s, -0.3 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, hl_r, 0.06 * s, 0.06 * s, 0.06 * s, headlight_mat);
+
+    // Front bumper (chrome)
+    let bumper_xf = xf_child(root, Vec3::new(-1.0 * s, 0.35 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, bumper_xf, 0.08 * s, 0.12 * s, 0.9 * s, chrome);
+
+    // Rear bumper
+    let rbumper_xf = xf_child(root, Vec3::new(1.25 * s, 0.35 * s, 0.0 * s), 0.0, 0.0, 0.0);
+    add_box(scene, rbumper_xf, 0.06 * s, 0.1 * s, 0.85 * s, chrome);
+
+    // Wheels: 4 dark rubber tires
+    let wheel_positions = [
+        Vec3::new(-0.6 * s, 0.22 * s, 0.48 * s),
+        Vec3::new(-0.6 * s, 0.22 * s, -0.48 * s),
+        Vec3::new(0.7 * s, 0.22 * s, 0.48 * s),
+        Vec3::new(0.7 * s, 0.22 * s, -0.48 * s),
+    ];
+    let mut wi = 0usize;
+    while wi < 4 {
+        let wp = wheel_positions[wi];
+        let wheel_xf = xf_child(root, wp, 0.0, 0.0, PI * 0.5);
+        add_cylinder(scene, wheel_xf, 0.22 * s, 0.14 * s, rubber);
+        wi += 1;
+    }
+
+    // Exhaust pipe on side
+    let exhaust_xf = xf_child(root, Vec3::new(-0.1 * s, 0.3 * s, 0.46 * s), 0.0, 0.0, 0.0);
+    add_cylinder(scene, exhaust_xf, 0.03 * s, 0.8 * s, chrome);
+
+    // Point light for headlight glow
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(-1.0 * s, 0.55 * s, 0.0 * s)),
+        color: Color::new(1.0, 0.9, 0.6),
+        intensity: 3.0,
+    });
+}
+
+pub fn lego_submarine_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let hull_mat = PBRMaterial::new(Color::new(0.92, 0.78, 0.05)).with_roughness(0.45).with_metalness(0.7).with_bump(0.6);
+    let dark_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.18)).with_roughness(0.5).with_metalness(0.8);
+    let glass_mat = PBRMaterial::glass(Color::new(0.3, 0.8, 1.0), 1.45);
+    let glow_mat = PBRMaterial::new(Color::new(0.0, 0.6, 1.0)).with_emissive(Color::new(0.0, 0.5, 1.0), 3.0);
+
+    // Main hull capsule — horizontal, elevated so it sits above ground
+    let hull_xf = xf_child(root, Vec3::new(0.0, 1.2 * scale, 0.0), 0.0, 0.0, PI / 2.0);
+    add_capsule(scene, hull_xf, 0.8 * scale, 3.0 * scale, hull_mat);
+
+    // Conning tower (sail)
+    let tower_xf = xf_child(root, Vec3::new(0.0, 2.0 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, tower_xf, 0.6 * scale, 0.8 * scale, 0.5 * scale, 0.08 * scale, hull_mat);
+
+    // Periscope mast
+    let peri_xf = xf_child(root, Vec3::new(0.0, 2.8 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, peri_xf, 0.05 * scale, 0.9 * scale, dark_mat);
+    let peri_head = xf_child(root, Vec3::new(0.0, 3.25 * scale, 0.1 * scale), PI / 2.0, 0.0, 0.0);
+    add_cylinder(scene, peri_head, 0.06 * scale, 0.25 * scale, dark_mat);
+
+    // Viewport — glowing glass dome on the front
+    let vp_xf = xf_child(root, Vec3::new(1.5 * scale, 1.2 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, vp_xf, 0.35 * scale, 0.35 * scale, 0.35 * scale, glass_mat);
+    let vp_glow = xf_child(root, Vec3::new(1.45 * scale, 1.2 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, vp_glow, 0.2 * scale, 0.2 * scale, 0.2 * scale, glow_mat);
+
+    // Side viewport portholes
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let sx = -0.6 + i * 0.7;
+        let porth_xf = xf_child(root, Vec3::new(sx * scale, 1.2 * scale, 0.82 * scale), PI / 2.0, 0.0, 0.0);
+        add_cylinder(scene, porth_xf, 0.12 * scale, 0.06 * scale, glass_mat);
+        i += 1.0;
+    }
+
+    // Rear propeller — spinning around Z axis
+    let prop_angle = time * 4.0;
+    let prop_hub = xf_child(root, Vec3::new(-1.7 * scale, 1.2 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, prop_hub, 0.15 * scale, 0.2 * scale, dark_mat);
+    let mut blade = 0.0f64;
+    while blade < 4.0 {
+        let ang = blade * PI / 2.0 + prop_angle;
+        let bz = (ang).cos() * 0.4 * scale;
+        let by = (ang).sin() * 0.4 * scale;
+        let blade_xf = xf_child(root, Vec3::new(-1.75 * scale, 1.2 * scale + by, bz), ang * 0.3, 0.0, 0.0);
+        add_box(scene, blade_xf, 0.04 * scale, 0.5 * scale, 0.15 * scale, dark_mat);
+        blade += 1.0;
+    }
+
+    // Dive planes (fins) on sides
+    let fin_l = xf_child(root, Vec3::new(-1.0 * scale, 1.2 * scale, 0.9 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, fin_l, 0.5 * scale, 0.06 * scale, 0.6 * scale, hull_mat);
+    let fin_r = xf_child(root, Vec3::new(-1.0 * scale, 1.2 * scale, -0.9 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, fin_r, 0.5 * scale, 0.06 * scale, 0.6 * scale, hull_mat);
+
+    // Bottom keel fin
+    let keel = xf_child(root, Vec3::new(-0.5 * scale, 0.35 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, keel, 1.2 * scale, 0.5 * scale, 0.06 * scale, hull_mat);
+
+    // Headlight point light
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(1.6 * scale, 1.2 * scale, 0.0)),
+        color: Color::new(0.4, 0.8, 1.0),
+        intensity: 2.5 * scale,
+    });
+}
+
+pub fn lego_stagecoach(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let crimson = PBRMaterial::new(Color::new(0.65, 0.08, 0.08)).with_roughness(0.55).with_metalness(0.0).with_bump(0.3);
+    let gold = PBRMaterial::new(Color::new(0.85, 0.72, 0.2)).with_roughness(0.35).with_metalness(0.6);
+    let dark_wood = PBRMaterial::new(Color::new(0.28, 0.15, 0.07)).with_roughness(0.75).with_metalness(0.0).with_bump(0.4);
+    let iron = PBRMaterial::new(Color::new(0.15, 0.15, 0.15)).with_roughness(0.5).with_metalness(0.8);
+
+    // Cabin body
+    let cabin_y = pos.y + 0.9 * s;
+    let cabin_xf = xf_child(root, Vec3::new(0.0, 0.9 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, cabin_xf, 1.4 * s, 1.1 * s, 2.6 * s, 0.06 * s, crimson);
+
+    // Gold trim strips on cabin sides
+    let trim_l = xf_child(root, Vec3::new(-0.72 * s, 0.9 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, trim_l, 0.04 * s, 0.08 * s, 2.5 * s, gold);
+    let trim_r = xf_child(root, Vec3::new(0.72 * s, 0.9 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, trim_r, 0.04 * s, 0.08 * s, 2.5 * s, gold);
+
+    // Roof rack platform
+    let rack_xf = xf_child(root, Vec3::new(0.0, 1.55 * s, -0.1 * s), 0.0, 0.0, 0.0);
+    add_box(scene, rack_xf, 1.3 * s, 0.06 * s, 2.0 * s, dark_wood);
+
+    // Luggage on roof
+    let luggage1 = xf_child(root, Vec3::new(-0.25 * s, 1.72 * s, -0.3 * s), 0.0, 0.2, 0.0);
+    add_round_box(scene, luggage1, 0.5 * s, 0.3 * s, 0.6 * s, 0.04 * s, dark_wood);
+    let luggage2 = xf_child(root, Vec3::new(0.3 * s, 1.7 * s, 0.2 * s), 0.0, -0.15, 0.0);
+    add_round_box(scene, luggage2, 0.45 * s, 0.25 * s, 0.5 * s, 0.03 * s, crimson);
+
+    // Driver bench (front)
+    let bench_xf = xf_child(root, Vec3::new(0.0, 1.15 * s, 1.5 * s), 0.0, 0.0, 0.0);
+    add_box(scene, bench_xf, 1.1 * s, 0.12 * s, 0.5 * s, dark_wood);
+
+    // Undercarriage axle bar
+    let axle_f = xf_child(root, Vec3::new(0.0, 0.35 * s, 1.1 * s), 0.0, 0.0, 0.0);
+    add_cylinder(scene, axle_f, 0.04 * s, 1.6 * s, iron);
+    let axle_r = xf_child(root, Vec3::new(0.0, 0.35 * s, -1.0 * s), 0.0, 0.0, 0.0);
+    add_cylinder(scene, axle_r, 0.04 * s, 1.6 * s, iron);
+
+    // 4 wheels — rotated 90° around Z to lay flat as rolling wheels
+    let wheel_positions = [
+        Vec3::new(-0.85 * s, 0.45 * s, 1.1 * s),
+        Vec3::new(0.85 * s, 0.45 * s, 1.1 * s),
+        Vec3::new(-0.85 * s, 0.45 * s, -1.0 * s),
+        Vec3::new(0.85 * s, 0.45 * s, -1.0 * s),
+    ];
+    let wheel_radii = [0.4 * s, 0.4 * s, 0.35 * s, 0.35 * s];
+    let mut i = 0usize;
+    while i < 4 {
+        let wxf = xf_child(root, wheel_positions[i], 0.0, 0.0, PI / 2.0);
+        add_cylinder(scene, wxf, wheel_radii[i], 0.12 * s, dark_wood);
+        // Iron rim
+        let rim_mat = PBRMaterial::new(Color::new(0.2, 0.2, 0.2)).with_roughness(0.4).with_metalness(0.9);
+        let rim_xf = xf_child(root, wheel_positions[i], 0.0, 0.0, PI / 2.0);
+        add_cylinder(scene, rim_xf, wheel_radii[i] + 0.03 * s, 0.06 * s, rim_mat);
+        i += 1;
+    }
+
+    // Headlamp
+    let lamp_xf = xf_child(root, Vec3::new(0.0, 1.3 * s, 1.8 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, lamp_xf, 0.12 * s, 0.12 * s, 0.1 * s, gold);
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.3 * s, 1.9 * s)),
+        color: Color::new(1.0, 0.85, 0.5),
+        intensity: 2.0 * scale,
+    });
+}

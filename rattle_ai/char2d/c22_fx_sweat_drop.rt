@@ -1,0 +1,60 @@
+// AnimeRattle AI-Native Module: c22_fx_sweat_drop (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_fx_sweat_drop(scene: &mut Scene, head_xf: Xform, t: f64) {
+    // Animation cycle: drop forms, slides down, fades
+    let cycle = fract(t * 0.4);
+
+    // Phase: 0.0-0.2 form, 0.2-0.7 slide, 0.7-1.0 fade
+    let forming = clamp01(cycle / 0.2);
+    let sliding = clamp01((cycle - 0.2) / 0.5);
+    let fading = clamp01((cycle - 0.7) / 0.3);
+
+    // Scale: grow during form, shrink during fade
+    let grow = forming * (1.0 - fading);
+    if grow < 0.01 {
+        return;
+    }
+
+    // Position: starts at temple (upper-right of head), slides down
+    // Local space relative to head: temple is roughly at (+0.7, +0.3, +0.2)
+    let start_y = 0.35;
+    let end_y = -0.15;
+    let slide_y = start_y + (end_y - start_y) * sliding;
+    let wobble = 0.02 * f64::sin(t * 8.0) * sliding;
+
+    let local_pos = Vec3::new(0.72 + wobble, slide_y, 0.25);
+    let drop_xf = xf_child(head_xf, local_pos, 0.0, 0.0, 0.0);
+
+    // Sweat drop shape: elongated ellipsoid (teardrop-ish)
+    // Wider at top, narrower at bottom — approximate with scaled ellipsoid
+    let base_r = 0.06 * grow;
+    let stretch = 1.0 + 0.6 * sliding; // elongates as it slides
+    let mat = PBRMaterial::new(Color::new(0.3, 0.55, 0.95))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.3, 0.6), 0.3 * grow);
+
+    // Main body of the drop
+    add_ellipsoid(scene, drop_xf, base_r, base_r * stretch, base_r * 0.7, mat);
+
+    // Small highlight on the drop (specular-like bright spot)
+    let hl_xf = xf_child(drop_xf, Vec3::new(-0.01, 0.02, 0.03), 0.0, 0.0, 0.0);
+    let hl_mat = PBRMaterial::new(Color::new(0.85, 0.92, 1.0))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.6, 0.75, 1.0), 0.5 * grow);
+    add_sphere(scene, hl_xf, base_r * 0.3, Vec3::new(1.0, 1.0, 0.5), hl_mat);
+
+    // Tiny trailing droplet below (cartoon detail)
+    if sliding > 0.3 && fading < 0.8 {
+        let trail_scale = (sliding - 0.3) * 0.5 * (1.0 - fading);
+        let trail_y = slide_y - 0.08 * sliding;
+        let trail_xf = xf_child(head_xf, Vec3::new(0.72 + wobble * 0.5, trail_y, 0.25), 0.0, 0.0, 0.0);
+        let trail_mat = PBRMaterial::new(Color::new(0.35, 0.6, 0.95))
+            .with_roughness(0.15)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(0.1, 0.25, 0.5), 0.2 * trail_scale);
+        add_sphere(scene, trail_xf, 0.025 * trail_scale, Vec3::new(1.0, 1.3, 0.6), trail_mat);
+    }
+}

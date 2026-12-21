@@ -1,0 +1,75 @@
+// AnimeRattle AI-Native Module: w05_rails_buckled (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_buckled_rails(scene: &mut Scene, z_start: f64, z_end: f64, buckle_amp: f64, heat: f64) {
+    let segments = 60;
+    let seg_len = (z_end - z_start) / segments as f64;
+    let rail_spacing = 1.435;
+    let rail_width = 0.07;
+    let rail_height = 0.17;
+
+    let mut i = 0;
+    while i < segments {
+        let t = i as f64 / segments as f64;
+        let z = z_start + (i as f64) * seg_len;
+        let z_mid = z + seg_len * 0.5;
+
+        let buckle = buckle_amp * (t * 6.2831853 * 3.0).sin() * (t * 3.14159265).sin();
+        let lateral = buckle * 0.15;
+        let vertical = buckle_amp * 0.5 * (t * 6.2831853 * 2.0).sin();
+
+        let heat_falloff = 1.0 - (t - 0.5).abs() * 2.0;
+        let local_heat = heat * fmax(0.0, heat_falloff);
+
+        let base_r = 0.35 + local_heat * 0.65;
+        let base_g = 0.35 - local_heat * 0.1;
+        let base_b = 0.35 - local_heat * 0.2;
+
+        let glow_r = local_heat * 1.2;
+        let glow_g = local_heat * 0.3;
+        let glow_b = local_heat * 0.05;
+
+        let rail_mat = pbr(Color::new(base_r, base_g, base_b), 0.6, 0.9, 0);
+
+        let xf_left = xf_at(
+            Vec3::new(-rail_spacing * 0.5 + lateral, vertical, z_mid),
+            0.0, 0.0, 0.0
+        );
+        add_box(scene, xf_left, rail_width, rail_height, seg_len * 1.05, rail_mat);
+
+        let xf_right = xf_at(
+            Vec3::new(rail_spacing * 0.5 + lateral, vertical, z_mid),
+            0.0, 0.0, 0.0
+        );
+        add_box(scene, xf_right, rail_width, rail_height, seg_len * 1.05, rail_mat);
+
+        if i % 4 == 0 {
+            let tie_mat = pbr(Color::new(0.25, 0.18, 0.12), 0.9, 0.0, 0);
+            let xf_tie = xf_at(
+                Vec3::new(lateral, vertical - rail_height * 0.5 - 0.05, z_mid),
+                0.0, 0.0, 0.0
+            );
+            add_box(scene, xf_tie, rail_spacing + 0.4, 0.12, 0.22, tie_mat);
+        }
+
+        i += 1;
+    }
+
+    let spark_mat = pbr(Color::new(1.0, 0.6, 0.1), 0.3, 0.0, 0);
+
+    let mut s = 0;
+    while s < 20 {
+        let t = rand_unit(s as usize, 0usize, 0usize);
+        let z = z_start + t * (z_end - z_start);
+        let buckle = buckle_amp * (t * 6.2831853 * 3.0).sin() * (t * 3.14159265).sin();
+        let lateral = buckle * 0.15;
+        let vertical = buckle_amp * 0.5 * (t * 6.2831853 * 2.0).sin();
+
+        let spark_x = lateral + (rand_unit(s as usize, 1usize, 0usize) - 0.5) * 0.3;
+        let spark_y = vertical + rail_height * 0.5 + rand_unit(s as usize, 2usize, 0usize) * 0.1;
+
+        let xf_spark = xf_at(Vec3::new(spark_x, spark_y, z), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf_spark, 0.02, Vec3::new(1.0, 1.0, 1.0), spark_mat);
+        s += 1;
+    }
+}

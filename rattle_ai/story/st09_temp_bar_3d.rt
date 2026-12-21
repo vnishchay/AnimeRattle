@@ -1,0 +1,78 @@
+// AnimeRattle AI-Native Module: st09_temp_bar_3d (story)
+// Verified compiling with real bin/rattle
+
+fn temp_color(t: f64) -> Color {
+    let cool = Color::new(0.1, 0.2, 1.0);
+    let mid  = Color::new(0.1, 0.9, 0.3);
+    let warm = Color::new(1.0, 0.7, 0.05);
+    let hot  = Color::new(1.0, 0.1, 0.05);
+    if t < 0.33 {
+        cool.mix(mid, t / 0.33)
+    } else if t < 0.66 {
+        mid.mix(warm, (t - 0.33) / 0.33)
+    } else {
+        warm.mix(hot, (t - 0.66) / 0.34)
+    }
+}
+
+fn add_temp_gauge_3d(scene: &mut Scene, pos: Vec3, temp_01: f64) {
+    let t = clamp01(temp_01);
+    let bar_h = 3.0;
+    let bar_w = 0.4;
+    let bar_d = 0.4;
+    let seg_count = 12;
+    let seg_h = bar_h / seg_count as f64;
+
+    // Backing plate (dark)
+    let back_mat = pbr(Color::new(0.08, 0.08, 0.1), 0.8, 0.1, 0);
+    add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), bar_w + 0.15, bar_h + 0.15, 0.08, back_mat);
+
+    // Frame rails
+    let rail_mat = pbr(Color::new(0.3, 0.3, 0.35), 0.4, 0.7, 0);
+    add_box(scene, xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(-(bar_w * 0.5 + 0.05), 0.0, 0.0), 0.0, 0.0, 0.0), 0.06, bar_h + 0.2, 0.12, rail_mat);
+    add_box(scene, xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(bar_w * 0.5 + 0.05, 0.0, 0.0), 0.0, 0.0, 0.0), 0.06, bar_h + 0.2, 0.12, rail_mat);
+
+    // Lit segments from bottom up
+    let mut i = 0;
+    while i < seg_count {
+        let seg_center_t = (i as f64 + 0.5) / seg_count as f64;
+        let y_off = -bar_h * 0.5 + seg_h * (i as f64 + 0.5);
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, y_off, 0.0), 0.0, 0.0, 0.0);
+
+        if seg_center_t <= t {
+            let c = temp_color(seg_center_t);
+            let glow_str = 2.5 + 1.5 * seg_center_t;
+            let mat = PBRMaterial::new(c)
+                .with_roughness(0.25)
+                .with_metalness(0.1)
+                .with_emissive(c, glow_str)
+                .with_pattern(0);
+            add_box(scene, xf, bar_w, seg_h * 0.85, bar_d, mat);
+        } else {
+            let mat = pbr(Color::new(0.05, 0.05, 0.07), 0.9, 0.05, 0);
+            add_box(scene, xf, bar_w, seg_h * 0.85, bar_d, mat);
+        }
+        i += 1;
+    }
+
+    // Glowing indicator sphere at current temperature level
+    let ind_y = -bar_h * 0.5 + bar_h * t;
+    let ind_c = temp_color(t);
+    let ind_mat = PBRMaterial::new(ind_c)
+        .with_roughness(0.15)
+        .with_metalness(0.3)
+        .with_emissive(ind_c, 4.0)
+        .with_pattern(0);
+    let ind_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, ind_y, bar_d * 0.5 + 0.1), 0.0, 0.0, 0.0);
+    add_sphere(scene, ind_xf, 0.18, Vec3::new(1.0, 1.0, 1.0), ind_mat);
+
+    // Top cap marker (max)
+    let cap_mat = pbr(Color::new(0.9, 0.1, 0.05), 0.3, 0.2, 0);
+    let cap_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, bar_h * 0.5 + 0.12, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cap_xf, bar_w + 0.2, 0.06, bar_d + 0.05, cap_mat);
+
+    // Bottom cap marker (min)
+    let bcap_mat = pbr(Color::new(0.1, 0.2, 0.9), 0.3, 0.2, 0);
+    let bcap_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, -bar_h * 0.5 - 0.12, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, bcap_xf, bar_w + 0.2, 0.06, bar_d + 0.05, bcap_mat);
+}

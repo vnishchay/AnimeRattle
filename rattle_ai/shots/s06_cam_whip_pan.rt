@@ -1,0 +1,38 @@
+// AnimeRattle AI-Native Module: s06_cam_whip_pan (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_whip_pan(eye: Vec3, target_a: Vec3, target_b: Vec3, switch_t: f64, fov: f64, t: f64) -> Camera {
+    let dur = 0.08;
+    let half = dur * 0.5;
+    let blend = if t < switch_t - half {
+        0.0
+    } else if t > switch_t + half {
+        1.0
+    } else {
+        let u = (t - (switch_t - half)) / dur;
+        u * u * (3.0 - 2.0 * u)
+    };
+    let diff = target_b.sub(target_a);
+    let target = target_a.add(diff.scale(blend));
+    let shake = if blend > 0.0 && blend < 1.0 {
+        let s = 1.0 - (2.0 * blend - 1.0).abs();
+        s * s * 0.04
+    } else {
+        0.0
+    };
+    let jitter = Vec3::new(
+        (t * 137.0).sin() * shake,
+        (t * 211.0).cos() * shake * 0.5,
+        (t * 173.0).sin() * shake * 0.3,
+    );
+    let eye_shaken = eye.add(jitter);
+    let fov_boost = if blend > 0.0 && blend < 1.0 {
+        let s = 1.0 - (2.0 * blend - 1.0).abs();
+        s * s * 8.0
+    } else {
+        0.0
+    };
+    Camera::perspective(fov + fov_boost, 16.0 / 9.0)
+        .with_position(eye_shaken)
+        .with_target(target)
+}

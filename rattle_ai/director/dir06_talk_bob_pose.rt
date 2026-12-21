@@ -1,0 +1,28 @@
+// AnimeRattle AI-Native Module: dir06_talk_bob_pose (director)
+// Verified compiling with real bin/rattle
+
+fn talk_pose(t: f64, energy: f64) -> (f64, f64) {
+    let e = clamp01(energy);
+
+    // Primary nod: oscillation driven by energy-scaled frequency
+    let freq = 3.5 + e * 5.0;
+    let nod_raw = (t * freq * PI * 2.0).sin();
+
+    // Secondary harmonic for organic feel
+    let harm = (t * freq * 1.7 * PI * 2.0).sin() * 0.3;
+
+    // Combine and shape with energy
+    let nod = (nod_raw + harm) * e * 0.12;
+
+    // Squash: inverse of vertical compression during nod peaks
+    let squash_phase = (t * freq * PI * 2.0).cos();
+    let squash = 1.0 - (squash_phase.abs() * e * 0.06);
+
+    // Add a subtle random jitter via hash for unpredictability
+    let jitter_seed = (t * 97.3).fract();
+    let jitter = (jitter_seed * 137.1).fract() * 2.0 - 1.0;
+    let nod_final = nod + jitter * e * 0.015;
+    let squash_final = squash + jitter * e * 0.008;
+
+    (nod_final, squash_final)
+}

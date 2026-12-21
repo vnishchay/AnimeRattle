@@ -1,0 +1,92 @@
+// AnimeRattle AI-Native Module: m02_ease_cubic (math)
+// Verified compiling with real bin/rattle
+
+fn ease_in_cubic(t: f64) -> f64 {
+    let t = clamp01(t);
+    t * t * t
+}
+
+fn ease_out_cubic(t: f64) -> f64 {
+    let t = clamp01(t);
+    let inv = 1.0 - t;
+    1.0 - inv * inv * inv
+}
+
+fn ease_in_out_cubic(t: f64) -> f64 {
+    let t = clamp01(t);
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        let inv = -2.0 * t + 2.0;
+        1.0 - inv * inv * inv * 0.5
+    }
+}
+
+fn smoothstep(t: f64) -> f64 {
+    let t = clamp01(t);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn smootherstep(t: f64) -> f64 {
+    let t = clamp01(t);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn ease_in_out_quint(t: f64) -> f64 {
+    let t = clamp01(t);
+    if t < 0.5 {
+        16.0 * t * t * t * t * t
+    } else {
+        let inv = -2.0 * t + 2.0;
+        1.0 - inv * inv * inv * inv * inv * 0.5
+    }
+}
+
+fn ease_out_back(t: f64) -> f64 {
+    let t = clamp01(t);
+    let c = 1.70158;
+    let inv = t - 1.0;
+    1.0 + inv * inv * ((c + 1.0) * inv + c)
+}
+
+fn ease_in_out_bounce(t: f64) -> f64 {
+    let t = clamp01(t);
+    if t < 0.5 {
+        ease_in_out_bounce(t * 2.0) * 0.5
+    } else {
+        ease_out_back((t * 2.0 - 1.0)) * 0.5 + 0.5
+    }
+}
+
+fn ping_pong(t: f64) -> f64 {
+    let t = fract(t);
+    if t < 0.5 {
+        t * 2.0
+    } else {
+        2.0 - t * 2.0
+    }
+}
+
+fn triangle_wave(t: f64) -> f64 {
+    let t = fract(t);
+    t * 2.0 - 1.0
+}
+
+fn sawtooth(t: f64) -> f64 {
+    fract(t)
+}
+
+fn ease_cubic_remap(t: f64, a: f64, b: f64) -> f64 {
+    let normalized = (t - a) / (b - a);
+    a + (b - a) * ease_in_out_cubic(normalized)
+}
+
+fn smooth_mix(a: f64, b: f64, t: f64) -> f64 {
+    let s = smoothstep(t);
+    a + (b - a) * s
+}
+
+fn smoother_mix(a: f64, b: f64, t: f64) -> f64 {
+    let s = smootherstep(t);
+    a + (b - a) * s
+}

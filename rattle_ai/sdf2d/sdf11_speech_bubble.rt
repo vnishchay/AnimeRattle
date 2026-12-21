@@ -1,0 +1,99 @@
+// AnimeRattle AI-Native Module: sdf11_speech_bubble (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_round_rect(px: f64, py: f64, hw: f64, hh: f64, r: f64) -> f64 {
+    let qx = px.abs() - hw + r;
+    let qy = py.abs() - hh + r;
+    let outside = f64::sqrt(fmax(qx, 0.0) * fmax(qx, 0.0) + fmax(qy, 0.0) * fmax(qy, 0.0));
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - r
+}
+
+fn sd2_triangle(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
+    let e0x = bx - ax;
+    let e0y = by - ay;
+    let e1x = cx - bx;
+    let e1y = cy - by;
+    let e2x = ax - cx;
+    let e2y = ay - cy;
+    let w0x = px - ax;
+    let w0y = py - ay;
+    let w1x = px - bx;
+    let w1y = py - by;
+    let w2x = px - cx;
+    let w2y = py - cy;
+
+    let mut d = 1.0e30;
+
+    let u0 = e0x * e0x + e0y * e0y;
+    let v0 = w0x * e0x + w0y * e0y;
+    let ww0 = w0x * w0x + w0y * w0y;
+    let uu0 = ax * ax + ay * ay;
+    let uv0 = u0 - v0;
+    let uw0 = uu0 - v0;
+    let vc0 = ww0 - v0;
+    let uc0 = uw0 - v0;
+    let den0 = uv0 * vc0 - uc0 * uc0;
+    let s0 = if den0 < 1.0e-12 { 0.0 } else { clamp01((uc0 * vc0 - uw0 * uv0) / den0) };
+    let t0 = clamp01((s0 * uv0 + v0) / u0);
+    let projx0 = ax + e0x * s0 + e1x * t0;
+    let projy0 = ay + e0y * s0 + e1y * t0;
+    let dx0 = px - projx0;
+    let dy0 = py - projy0;
+    d = fmin(d, dx0 * dx0 + dy0 * dy0);
+
+    let u1 = e1x * e1x + e1y * e1y;
+    let v1 = w1x * e1x + w1y * e1y;
+    let ww1 = w1x * w1x + w1y * w1y;
+    let uu1 = bx * bx + by * by;
+    let uv1 = u1 - v1;
+    let uw1 = uu1 - v1;
+    let vc1 = ww1 - v1;
+    let uc1 = uw1 - v1;
+    let den1 = uv1 * vc1 - uc1 * uc1;
+    let s1 = if den1 < 1.0e-12 { 0.0 } else { clamp01((uc1 * vc1 - uw1 * uv1) / den1) };
+    let t1 = clamp01((s1 * uv1 + v1) / u1);
+    let projx1 = bx + e1x * s1 + e2x * t1;
+    let projy1 = by + e1y * s1 + e2y * t1;
+    let dx1 = px - projx1;
+    let dy1 = py - projy1;
+    d = fmin(d, dx1 * dx1 + dy1 * dy1);
+
+    let u2 = e2x * e2x + e2y * e2y;
+    let v2 = w2x * e2x + w2y * e2y;
+    let ww2 = w2x * w2x + w2y * w2y;
+    let uu2 = cx * cx + cy * cy;
+    let uv2 = u2 - v2;
+    let uw2 = uu2 - v2;
+    let vc2 = ww2 - v2;
+    let uc2 = uw2 - v2;
+    let den2 = uv2 * vc2 - uc2 * uc2;
+    let s2 = if den2 < 1.0e-12 { 0.0 } else { clamp01((uc2 * vc2 - uw2 * uv2) / den2) };
+    let t2 = clamp01((s2 * uv2 + v2) / u2);
+    let projx2 = cx + e2x * s2 + e0x * t2;
+    let projy2 = cy + e2y * s2 + e0y * t2;
+    let dx2 = px - projx2;
+    let dy2 = py - projy2;
+    d = fmin(d, dx2 * dx2 + dy2 * dy2);
+
+    f64::sqrt(d)
+}
+
+fn sd2_speech_bubble(px: f64, py: f64, w: f64, h: f64) -> f64 {
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let r = fmin(hw, hh) * 0.35;
+    let body = sd2_round_rect(px, py, hw, hh, r);
+
+    let tail_base_x = -hw * 0.35;
+    let tail_base_y = -hh;
+    let tail_tip_x = -hw * 0.7;
+    let tail_tip_y = -hh - h * 0.45;
+    let tail_a_x = tail_base_x - w * 0.12;
+    let tail_a_y = tail_base_y;
+    let tail_b_x = tail_base_x + w * 0.12;
+    let tail_b_y = tail_base_y;
+    let tail = sd2_triangle(px, py, tail_a_x, tail_a_y, tail_b_x, tail_b_y, tail_tip_x, tail_tip_y);
+
+    fmin(body, tail)
+}

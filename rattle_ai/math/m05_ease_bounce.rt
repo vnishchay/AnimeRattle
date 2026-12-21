@@ -1,0 +1,93 @@
+// AnimeRattle AI-Native Module: m05_ease_bounce (math)
+// Verified compiling with real bin/rattle
+
+fn ease_out_bounce(t: f64) -> f64 {
+    let n1 = 7.5625;
+    let d1 = 2.75;
+    if t < 1.0 / d1 {
+        n1 * t * t
+    } else if t < 2.0 / d1 {
+        let t2 = t - 1.5 / d1;
+        n1 * t2 * t2 + 0.75
+    } else if t < 2.5 / d1 {
+        let t3 = t - 2.25 / d1;
+        n1 * t3 * t3 + 0.9375
+    } else {
+        let t4 = t - 2.625 / d1;
+        n1 * t4 * t4 + 0.984375
+    }
+}
+
+fn ease_in_bounce(t: f64) -> f64 {
+    1.0 - ease_out_bounce(1.0 - t)
+}
+
+fn ease_in_out_bounce(t: f64) -> f64 {
+    if t < 0.5 {
+        ease_in_bounce(t * 2.0) * 0.5
+    } else {
+        ease_out_bounce(t * 2.0 - 1.0) * 0.5 + 0.5
+    }
+}
+
+fn ease_out_bounce_velocity(t: f64) -> f64 {
+    let n1 = 7.5625;
+    let d1 = 2.75;
+    let dt = 0.001;
+    (ease_out_bounce(t + dt) - ease_out_bounce(t - dt)) / (2.0 * dt)
+}
+
+fn bounce_height(t: f64, num_bounces: f64, damping: f64) -> f64 {
+    let scaled = t * num_bounces;
+    let bounce_idx = scaled.floor();
+    let local_t = scaled - bounce_idx;
+    let amplitude = damping.powf(bounce_idx);
+    let bounce_val = ease_out_bounce(local_t) * amplitude;
+    bounce_val / damping.powf(num_bounces - 1.0)
+}
+
+fn ease_out_elastic(t: f64, amplitude: f64, period: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let s = period / (2.0 * PI) * (amplitude / (2.0 * PI)).asin();
+    let decay = (-6.944 * t).exp();
+    decay * ((t * 2.0 * PI - s) / period).sin() + 1.0
+}
+
+fn ease_out_overshoot(t: f64, overshoot: f64) -> f64 {
+    let t2 = t - 1.0;
+    t2 * t2 * ((overshoot + 1.0) * t2 + overshoot) + 1.0
+}
+
+fn ease_out_bounce_clamped(t: f64) -> f64 {
+    let ct = clamp01(t);
+    ease_out_bounce(ct)
+}
+
+fn bounce_position_y(drop_height: f64, t: f64, num_bounces: f64, damping: f64) -> f64 {
+    let ct = clamp01(t);
+    let normalized = bounce_height(ct, num_bounces, damping);
+    drop_height * (1.0 - normalized)
+}
+
+fn landing_squash(t: f64, intensity: f64) -> f64 {
+    let ct = clamp01(t);
+    let squash_phase = ease_out_bounce(ct);
+    let recovery = 1.0 - squash_phase;
+    let squash_amount = 1.0 - recovery * (1.0 - intensity);
+    squash_amount
+}
+
+fn multi_bounce_offset(t: f64, bounces: f64, decay: f64) -> f64 {
+    let ct = clamp01(t);
+    let raw = ct * bounces;
+    let seg = raw.floor();
+    let local = raw - seg;
+    let amp = decay.powf(seg);
+    let bounce = 4.0 * local * (1.0 - local);
+    amp * bounce
+}

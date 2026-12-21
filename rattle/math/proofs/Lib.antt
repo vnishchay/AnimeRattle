@@ -1,0 +1,7 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Proofs for the core math contracts are discharged by the automatic tactic.
+-- The definitions in `specs/Lib.antt` mirror the body expressions field by
+-- field, so the generated equality goals reduce by computation.
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

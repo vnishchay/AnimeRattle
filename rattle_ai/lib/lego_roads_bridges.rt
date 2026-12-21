@@ -1,0 +1,127 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Bridges, Roads, Viaducts, Bus Shelters & Street Furniture
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn r_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn r_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(r_rot(local.scale(scale), yaw))
+}
+
+/// Golden-Gate Style Twin-Tower Suspension Bridge Span
+pub fn lego_suspension_bridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, tower_col: Color) {
+    let steel = pbr(tower_col, 0.32, 0.72, 0);
+    let road = pbr(Color::new(0.18, 0.19, 0.22), 0.78, 0.0, 0);
+    let cable = pbr(Color::new(0.72, 0.74, 0.78), 0.28, 0.88, 0);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 2.2, 0.0)), 0.0, yaw, 0.0), 18.0 * scale, 0.45 * scale, 3.6 * scale, 0.05 * scale, road);
+    let mut tx = -1.0;
+    while tx <= 1.0 {
+        let mut tz = -1.0;
+        while tz <= 1.0 {
+            add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(tx * 5.2, 4.6, tz * 1.65)), 0.0, yaw, 0.0), 0.55 * scale, 9.2 * scale, 0.55 * scale, 0.04 * scale, steel);
+            tz = tz + 2.0;
+        }
+        add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(tx * 5.2, 8.6, 0.0)), 0.0, yaw, 0.0), 0.50 * scale, 0.55 * scale, 3.5 * scale, 0.04 * scale, steel);
+        tx = tx + 2.0;
+    }
+    // Vertical suspender cables
+    let mut ci = -3;
+    while ci <= 3 {
+        let x = (ci as f64) * 1.3;
+        let h = 2.6 + (ci * ci) as f64 * 0.35;
+        add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(x, 2.2 + h * 0.5, 1.65)), 0.0, yaw, 0.0), 0.04 * scale, h * scale, cable);
+        add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(x, 2.2 + h * 0.5, -1.65)), 0.0, yaw, 0.0), 0.04 * scale, h * scale, cable);
+        ci += 1;
+    }
+}
+
+/// Multi-Arch Stone Railway Viaduct
+pub fn lego_railway_viaduct(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.62, 0.56, 0.48), 0.72, 0.0, 5);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 4.8, 0.0)), 0.0, yaw, 0.0), 16.0 * scale, 1.1 * scale, 3.0 * scale, 0.06 * scale, stone);
+    let mut i = -2;
+    while i <= 2 {
+        add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new((i as f64) * 3.6, 2.2, 0.0)), 0.0, yaw, 0.0), 1.0 * scale, 4.4 * scale, 2.8 * scale, 0.06 * scale, stone);
+        i += 1;
+    }
+}
+
+/// Asphalt Road Segment with Dashed Yellow Centerline
+pub fn lego_road_segment(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, length: f64) {
+    let asphalt = pbr(Color::new(0.16, 0.17, 0.19), 0.82, 0.0, 0);
+    let curb = pbr(Color::new(0.66, 0.66, 0.68), 0.65, 0.0, 4);
+    let stripe = pbr(Color::new(0.96, 0.78, 0.14), 0.45, 0.0, 0);
+    add_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 0.04, 0.0)), 0.0, yaw, 0.0), 5.4 * scale, 0.08 * scale, length * scale, asphalt);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(-2.95, 0.12, 0.0)), 0.0, yaw, 0.0), 0.55 * scale, 0.24 * scale, length * scale, 0.03 * scale, curb);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(2.95, 0.12, 0.0)), 0.0, yaw, 0.0), 0.55 * scale, 0.24 * scale, length * scale, 0.03 * scale, curb);
+    let mut z = -length * 0.4;
+    while z <= length * 0.4 {
+        add_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 0.09, z)), 0.0, yaw, 0.0), 0.18 * scale, 0.02 * scale, 1.2 * scale, stripe);
+        z = z + 2.4;
+    }
+}
+
+/// Glass City Bus Shelter with Illuminated Ad Box
+pub fn lego_bus_shelter(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let frame = pbr(Color::new(0.20, 0.22, 0.26), 0.28, 0.85, 0);
+    let glass = PBRMaterial::glass(Color::new(0.74, 0.88, 0.96), 1.46);
+    let bench = pbr(Color::new(0.56, 0.36, 0.18), 0.62, 0.0, 2);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 2.35, 0.0)), 0.0, yaw, 0.0), 3.8 * scale, 0.14 * scale, 1.6 * scale, 0.04 * scale, frame);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 1.20, -0.72)), 0.0, yaw, 0.0), 3.6 * scale, 2.2 * scale, 0.08 * scale, 0.02 * scale, glass);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 0.52, -0.35)), 0.0, yaw, 0.0), 2.4 * scale, 0.12 * scale, 0.48 * scale, 0.03 * scale, bench);
+}
+
+/// Hanging Wooden Canyon Rope Bridge
+pub fn lego_rope_bridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.48, 0.30, 0.16), 0.78, 0.0, 2);
+    let rope = pbr(Color::new(0.72, 0.60, 0.38), 0.85, 0.0, 0);
+    let mut i = -5;
+    while i <= 5 {
+        let fi = i as f64;
+        let sag = -0.55 + (fi * fi) * 0.022;
+        add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(fi * 0.82, sag, 0.0)), 0.0, yaw, 0.0), 0.62 * scale, 0.10 * scale, 1.8 * scale, 0.02 * scale, wood);
+        i += 1;
+    }
+    add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(-4.3, 0.8, 0.9)), 0.0, yaw, 0.0), 0.12 * scale, 1.8 * scale, wood);
+    add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(4.3, 0.8, 0.9)), 0.0, yaw, 0.0), 0.12 * scale, 1.8 * scale, wood);
+    add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 0.9)), 0.0, yaw, 1.5708), 0.04 * scale, 8.8 * scale, rope);
+}
+
+/// Highway Toll Booth Plaza Gate
+pub fn lego_toll_booth(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let white = pbr(Color::new(0.92, 0.94, 0.96), 0.34, 0.15, 0);
+    let bar = pbr(Color::new(0.92, 0.18, 0.16), 0.35, 0.0, 1);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(-1.8, 1.4, 0.0)), 0.0, yaw, 0.0), 1.4 * scale, 2.8 * scale, 1.8 * scale, 0.06 * scale, white);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.4, 3.6, 0.0)), 0.0, yaw, 0.0), 6.2 * scale, 0.55 * scale, 2.4 * scale, 0.06 * scale, white);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.5, 1.05, 0.0)), 0.0, yaw, 0.0), 3.4 * scale, 0.12 * scale, 0.12 * scale, 0.02 * scale, bar);
+}
+
+/// Double-Globe Vintage Boulevard Streetlamp
+pub fn lego_boulevard_lamp(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let iron = pbr(Color::new(0.14, 0.16, 0.18), 0.32, 0.86, 0);
+    let globe = PBRMaterial::new(Color::new(1.0, 0.92, 0.68)).with_emissive(Color::new(1.0, 0.86, 0.50), 4.8);
+    add_cylinder(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 2.1, 0.0)), 0.0, yaw, 0.0), 0.08 * scale, 4.2 * scale, iron);
+    add_round_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.0, 4.0, 0.0)), 0.0, yaw, 0.0), 1.4 * scale, 0.08 * scale, 0.08 * scale, 0.02 * scale, iron);
+    add_sphere(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(-0.68, 4.28, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(1.0, 1.0, 1.0), globe);
+    add_sphere(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new(0.68, 4.28, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(1.0, 1.0, 1.0), globe);
+}
+
+/// Pedestrian Crosswalk & Traffic Bollards
+pub fn lego_crosswalk_pad(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let white = pbr(Color::new(0.95, 0.95, 0.96), 0.48, 0.0, 0);
+    let mut i = -2;
+    while i <= 2 {
+        add_box(scene, xf_at(r_pos(pos, yaw, scale, Vec3::new((i as f64) * 0.92, 0.06, 0.0)), 0.0, yaw, 0.0), 0.45 * scale, 0.03 * scale, 2.6 * scale, white);
+        i += 1;
+    }
+}

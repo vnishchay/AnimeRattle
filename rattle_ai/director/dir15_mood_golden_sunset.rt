@@ -1,0 +1,45 @@
+// AnimeRattle AI-Native Module: dir15_mood_golden_sunset (director)
+// Verified compiling with real bin/rattle
+
+fn mood_golden_sunset(scene: &mut Scene) {
+    // Warm golden-hour sun low on the horizon
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(-0.8, -0.2, -0.5).normalize(),
+        color: Color::new(1.0, 0.72, 0.38),
+        intensity: 2.8,
+    };
+
+    // Strong warm rim light from behind/side for dramatic edge glow
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(0.6, 0.15, 0.7).normalize(),
+        color: Color::new(1.0, 0.55, 0.22),
+        intensity: 1.9,
+    };
+
+    // Warm amber sky ambient
+    scene.ambient_sky = Color::new(0.38, 0.28, 0.18);
+
+    // Deep warm ground bounce
+    scene.ambient_ground = Color::new(0.18, 0.10, 0.06);
+
+    // Key fill point light — warm orange glow from sun side
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-6.0, 3.0, -4.0),
+        color: Color::new(1.0, 0.62, 0.28),
+        intensity: 1.4,
+    });
+
+    // Subtle cool counter-fill from opposite side to avoid flatness
+    scene.add_point_light(PointLight {
+        position: Vec3::new(5.0, 2.0, 3.0),
+        color: Color::new(0.30, 0.38, 0.55),
+        intensity: 0.45,
+    });
+
+    // Low warm bounce from below (ground reflection)
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, -1.5, 0.0),
+        color: Color::new(0.55, 0.32, 0.15),
+        intensity: 0.35,
+    });
+}

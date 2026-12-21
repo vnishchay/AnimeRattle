@@ -1,0 +1,37 @@
+// AnimeRattle AI-Native Module: fx04_sky_fridge (fx)
+// Verified compiling with real bin/rattle
+
+fn sky_fridge(rd: Vec3) -> Color {
+    let y = rd.normalize().y;
+    let t = clamp01(y * 0.5 + 0.5);
+
+    // Cool ice-blue gradient: deep steel-blue below, bright frosty white-blue above
+    let deep = Color::new(0.08, 0.14, 0.28);
+    let mid  = Color::new(0.18, 0.38, 0.62);
+    let high = Color::new(0.52, 0.72, 0.92);
+    let top  = Color::new(0.78, 0.90, 0.98);
+
+    let base = if t < 0.35 {
+        deep.mix(mid, clamp01(t / 0.35))
+    } else if t < 0.65 {
+        mid.mix(high, clamp01((t - 0.35) / 0.30))
+    } else {
+        high.mix(top, clamp01((t - 0.65) / 0.35))
+    };
+
+    // Subtle cool horizontal banding (condensation shelf lines)
+    let band = fract(y * 6.0 + 0.5);
+    let band_mask = clamp01(1.0 - (band - 0.5).abs() * 8.0) * 0.06;
+    let band_color = Color::new(0.6, 0.8, 1.0);
+    let banded = base.add(band_color.scale(band_mask));
+
+    // Faint frost shimmer near zenith
+    let frost = clamp01((t - 0.7) / 0.3) * 0.08;
+    let frost_color = Color::new(0.7, 0.85, 1.0);
+    let frosted = banded.add(frost_color.scale(frost));
+
+    // Slight warm tint at the very bottom (interior floor reflection)
+    let floor_t = clamp01(-y * 2.0);
+    let warm = Color::new(0.12, 0.10, 0.08);
+    frosted.mix(warm, floor_t * 0.15)
+}

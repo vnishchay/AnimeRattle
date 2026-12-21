@@ -1,0 +1,49 @@
+// AnimeRattle AI-Native Module: m11_hash_noise2d (math)
+// Verified compiling with real bin/rattle
+
+fn hash2(ix: i32, iy: i32) -> f64 {
+    let mut h = ix.wrapping_mul(73856093) ^ iy.wrapping_mul(19349663);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4.294967296e9
+}
+
+fn smoothstep(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+pub fn noise2(x: f64, y: f64) -> f64 {
+    let ix = x.floor() as i32;
+    let iy = y.floor() as i32;
+    let fx = x - x.floor();
+    let fy = y - y.floor();
+    let u = smoothstep(fx);
+    let v = smoothstep(fy);
+    let a = hash2(ix, iy);
+    let b = hash2(ix + 1, iy);
+    let c = hash2(ix, iy + 1);
+    let d = hash2(ix + 1, iy + 1);
+    lerp(lerp(a, b, u), lerp(c, d, u), v)
+}
+
+pub fn fbm2(x: f64, y: f64) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 0.5;
+    let mut freq_x = x;
+    let mut freq_y = y;
+    let mut i = 0;
+    while i < 4 {
+        value += amplitude * noise2(freq_x, freq_y);
+        freq_x *= 2.0;
+        freq_y *= 2.0;
+        amplitude *= 0.5;
+        i += 1;
+    }
+    value
+}

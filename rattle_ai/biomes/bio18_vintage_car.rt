@@ -1,0 +1,104 @@
+// AnimeRattle AI-Native Module: bio18_vintage_car (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_vintage_car(scene: &mut Scene, pos: Vec3, t: f64) {
+    let body_mat = pbr(Color::new(0.6, 0.05, 0.05), 0.15, 0.85, 0);
+    let chrome_mat = pbr(Color::new(0.85, 0.85, 0.9), 0.05, 1.0, 0);
+    let glass_mat = pbr(Color::new(0.15, 0.2, 0.3), 0.05, 0.1, 0);
+    let headlight_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.8)).with_emissive(Color::new(1.0, 0.9, 0.7), 3.0);
+    let taillight_mat = PBRMaterial::new(Color::new(0.8, 0.0, 0.0)).with_emissive(Color::new(1.0, 0.0, 0.0), 2.0);
+    let tire_mat = pbr(Color::new(0.08, 0.08, 0.08), 0.9, 0.0, 0);
+
+    let bob = f64::sin(t * 2.0) * 0.01;
+    let base = xf_at(pos.add(Vec3::new(0.0, 0.35 + bob, 0.0)), 0.0, 0.0, 0.0);
+
+    // Main body lower
+    add_box(scene, base, 2.0, 0.5, 4.2, body_mat);
+    // Body upper cabin
+    let cabin = xf_child(base, Vec3::new(0.0, 0.45, -0.3), 0.0, 0.0, 0.0);
+    add_box(scene, cabin, 1.7, 0.45, 2.0, body_mat);
+    // Hood (long front)
+    let hood = xf_child(base, Vec3::new(0.0, 0.3, 1.2), 0.0, 0.0, 0.0);
+    add_box(scene, hood, 1.8, 0.15, 1.6, body_mat);
+    // Trunk (rear)
+    let trunk = xf_child(base, Vec3::new(0.0, 0.3, -1.5), 0.0, 0.0, 0.0);
+    add_box(scene, trunk, 1.8, 0.15, 1.0, body_mat);
+
+    // Windshield
+    let ws = xf_child(base, Vec3::new(0.0, 0.7, 0.6), 0.3, 0.0, 0.0);
+    add_box(scene, ws, 1.5, 0.4, 0.05, glass_mat);
+    // Rear window
+    let rw = xf_child(base, Vec3::new(0.0, 0.7, -1.2), -0.25, 0.0, 0.0);
+    add_box(scene, rw, 1.5, 0.35, 0.05, glass_mat);
+
+    // Chrome bumpers front
+    let bumper_f = xf_child(base, Vec3::new(0.0, -0.1, 2.2), 0.0, 0.0, 0.0);
+    add_box(scene, bumper_f, 2.1, 0.2, 0.15, chrome_mat);
+    // Chrome bumpers rear
+    let bumper_r = xf_child(base, Vec3::new(0.0, -0.1, -2.2), 0.0, 0.0, 0.0);
+    add_box(scene, bumper_r, 2.1, 0.2, 0.15, chrome_mat);
+
+    // Chrome side trim
+    let trim_l = xf_child(base, Vec3::new(1.01, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, trim_l, 0.02, 0.08, 3.8, chrome_mat);
+    let trim_r = xf_child(base, Vec3::new(-1.01, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, trim_r, 0.02, 0.08, 3.8, chrome_mat);
+
+    // Headlights
+    let hl_l = xf_child(base, Vec3::new(0.6, 0.1, 2.15), 0.0, 0.0, 0.0);
+    add_sphere(scene, hl_l, 0.15, Vec3::new(1.0, 1.0, 0.5), headlight_mat);
+    let hl_r = xf_child(base, Vec3::new(-0.6, 0.1, 2.15), 0.0, 0.0, 0.0);
+    add_sphere(scene, hl_r, 0.15, Vec3::new(1.0, 1.0, 0.5), headlight_mat);
+
+    // Taillights
+    let tl_l = xf_child(base, Vec3::new(0.6, 0.1, -2.15), 0.0, 0.0, 0.0);
+    add_box(scene, tl_l, 0.2, 0.12, 0.05, taillight_mat);
+    let tl_r = xf_child(base, Vec3::new(-0.6, 0.1, -2.15), 0.0, 0.0, 0.0);
+    add_box(scene, tl_r, 0.2, 0.12, 0.05, taillight_mat);
+
+    // Chrome grille
+    let grille = xf_child(base, Vec3::new(0.0, 0.05, 2.18), 0.0, 0.0, 0.0);
+    add_box(scene, grille, 1.0, 0.25, 0.05, chrome_mat);
+
+    // Wheels
+    let wheel_positions: [(f64, f64, f64); 4] = [
+        (1.05, -0.25, 1.3),
+        (-1.05, -0.25, 1.3),
+        (1.05, -0.25, -1.3),
+        (-1.05, -0.25, -1.3),
+    ];
+    let mut wi = 0;
+    while wi < 4 {
+        let wp = wheel_positions[wi];
+        let wxf = xf_child(base, Vec3::new(wp.0, wp.1, wp.2), 0.0, 0.0, 0.0);
+        add_sphere(scene, wxf, 0.35, Vec3::new(0.4, 1.0, 1.0), tire_mat);
+        // Hubcap
+        let hub = xf_child(wxf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+        add_sphere(scene, hub, 0.18, Vec3::new(0.42, 1.0, 1.0), chrome_mat);
+        wi += 1;
+    }
+
+    // Chrome exhaust pipes
+    let ex_l = xf_child(base, Vec3::new(0.7, -0.3, -2.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, ex_l, 0.06, Vec3::new(1.0, 1.0, 3.0), chrome_mat);
+    let ex_r = xf_child(base, Vec3::new(-0.7, -0.3, -2.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, ex_r, 0.06, Vec3::new(1.0, 1.0, 3.0), chrome_mat);
+
+    // Chrome roof rack
+    let rack = xf_child(base, Vec3::new(0.0, 0.92, -0.3), 0.0, 0.0, 0.0);
+    add_box(scene, rack, 1.2, 0.03, 1.4, chrome_mat);
+
+    // Headlight point lights
+    let hlf_pos = pos.add(Vec3::new(0.6, 0.45, 2.5));
+    scene.add_point_light(PointLight {
+        position: hlf_pos,
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 2.0,
+    });
+    let hrf_pos = pos.add(Vec3::new(-0.6, 0.45, 2.5));
+    scene.add_point_light(PointLight {
+        position: hrf_pos,
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 2.0,
+    });
+}

@@ -1,0 +1,4948 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! REAL Rattle-compiled AI-Native Studio Engine.
+//!
+//! Analytic 3D-world ray tracer with 2D-in-3D SDF billboard characters:
+//!   * GGX metallic-roughness PBR, BVH, soft shadows, analytic hemisphere fill
+//!   * Analytic SDF 2D characters with ink outlines, moods, roles, props
+//!   * Camera + shadow-ray billboard intersection (silhouette shadows)
+//!   * Aerial-perspective fog, contact AO, Fresnel rim, Mie sun halo
+//!   * Emissive bloom, vignette, rich ACES filmic grade
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use std::io::{self, Write};
+use std::thread;
+
+// ---------------------------------------------------------------------------
+// Math: Vec3, Color, Mat3, Xform
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+impl Vec3 {
+    pub fn new(x: f64, y: f64, z: f64) -> Vec3 {
+        Vec3 { x: x, y: y, z: z }
+    }
+    pub fn zero() -> Vec3 {
+        Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    }
+    pub fn add(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+    pub fn sub(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
+    pub fn scale(self, s: f64) -> Vec3 {
+        Vec3::new(self.x * s, self.y * s, self.z * s)
+    }
+    pub fn dot(self, o: Vec3) -> f64 {
+        self.x * o.x + self.y * o.y + self.z * o.z
+    }
+    pub fn cross(self, o: Vec3) -> Vec3 {
+        Vec3::new(
+            self.y * o.z - self.z * o.y,
+            self.z * o.x - self.x * o.z,
+            self.x * o.y - self.y * o.x,
+        )
+    }
+    pub fn length(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+    pub fn normalize(self) -> Vec3 {
+        let l = self.length();
+        if l < 1e-12 {
+            return Vec3::new(0.0, 1.0, 0.0);
+        }
+        self.scale(1.0 / l)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Color {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+}
+
+impl Color {
+    pub fn new(r: f64, g: f64, b: f64) -> Color {
+        Color { r: r, g: g, b: b }
+    }
+    pub fn zero() -> Color {
+        Color { r: 0.0, g: 0.0, b: 0.0 }
+    }
+    pub fn add(self, o: Color) -> Color {
+        Color::new(self.r + o.r, self.g + o.g, self.b + o.b)
+    }
+    pub fn scale(self, s: f64) -> Color {
+        Color::new(self.r * s, self.g * s, self.b * s)
+    }
+    pub fn mul(self, o: Color) -> Color {
+        Color::new(self.r * o.r, self.g * o.g, self.b * o.b)
+    }
+    pub fn mix(self, o: Color, t: f64) -> Color {
+        let k = clamp01(t);
+        Color::new(
+            self.r + (o.r - self.r) * k,
+            self.g + (o.g - self.g) * k,
+            self.b + (o.b - self.b) * k,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Mat3 {
+    pub ex: Vec3,
+    pub ey: Vec3,
+    pub ez: Vec3,
+}
+
+impl Mat3 {
+    pub fn identity() -> Mat3 {
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    pub fn rot_x(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, c, s),
+            ez: Vec3::new(0.0, -s, c),
+        }
+    }
+    pub fn rot_y(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, 0.0, -s),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(s, 0.0, c),
+        }
+    }
+    pub fn rot_z(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, s, 0.0),
+            ey: Vec3::new(-s, c, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    pub fn mul(self, o: Mat3) -> Mat3 {
+        Mat3 {
+            ex: self.mul_vec(o.ex),
+            ey: self.mul_vec(o.ey),
+            ez: self.mul_vec(o.ez),
+        }
+    }
+    pub fn mul_vec(self, v: Vec3) -> Vec3 {
+        self.ex.scale(v.x).add(self.ey.scale(v.y)).add(self.ez.scale(v.z))
+    }
+    pub fn transpose_mul_vec(self, v: Vec3) -> Vec3 {
+        Vec3::new(v.dot(self.ex), v.dot(self.ey), v.dot(self.ez))
+    }
+}
+
+pub fn euler_mat(rx: f64, ry: f64, rz: f64) -> Mat3 {
+    Mat3::rot_z(rz).mul(Mat3::rot_y(ry)).mul(Mat3::rot_x(rx))
+}
+
+#[derive(Clone, Copy)]
+pub struct Xform {
+    pub pos: Vec3,
+    pub rot: Mat3,
+}
+
+pub fn xf_at(pos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform { pos: pos, rot: euler_mat(rx, ry, rz) }
+}
+
+pub fn xf_child(parent: Xform, lpos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform {
+        pos: parent.pos.add(parent.rot.mul_vec(lpos)),
+        rot: parent.rot.mul(euler_mat(rx, ry, rz)),
+    }
+}
+
+pub fn fmin(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+pub fn fmax(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+pub fn clamp01(x: f64) -> f64 {
+    if x < 0.0 {
+        0.0
+    } else if x > 1.0 {
+        1.0
+    } else {
+        x
+    }
+}
+
+pub fn fract(x: f64) -> f64 {
+    x - x.floor()
+}
+
+fn sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn rand_unit(px: usize, py: usize, k: usize) -> f64 {
+    let mut s: u64 = (px as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (py as u64).wrapping_mul(0xC2B2AE3D27D4EB4F)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+// ---------------------------------------------------------------------------
+// Three.js-style geometry + PBR material + scene graph
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Sphere {
+    pub radius: f64,
+}
+
+impl Sphere {
+    pub fn new(radius: f64) -> Sphere {
+        Sphere { radius: radius }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Box {
+    pub w: f64,
+    pub h: f64,
+    pub d: f64,
+}
+
+impl Box {
+    pub fn new(w: f64, h: f64, d: f64) -> Box {
+        Box { w: w, h: h, d: d }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct PBRMaterial {
+    pub albedo: Color,
+    pub roughness: f64,
+    pub metalness: f64,
+    pub emissive: Color,
+    pub emissive_strength: f64,
+    pub pattern: u32,
+}
+
+impl PBRMaterial {
+    pub fn new(albedo: Color) -> PBRMaterial {
+        PBRMaterial {
+            albedo: albedo,
+            roughness: 0.6,
+            metalness: 0.0,
+            emissive: Color::zero(),
+            emissive_strength: 0.0,
+            pattern: 0,
+        }
+    }
+    pub fn with_roughness(self, r: f64) -> PBRMaterial {
+        let mut m = self;
+        m.roughness = r;
+        m
+    }
+    pub fn with_metalness(self, mval: f64) -> PBRMaterial {
+        let mut m = self;
+        m.metalness = mval;
+        m
+    }
+    pub fn with_emissive(self, color: Color, strength: f64) -> PBRMaterial {
+        let mut m = self;
+        m.emissive = color;
+        m.emissive_strength = strength;
+        m
+    }
+    pub fn with_pattern(self, p: u32) -> PBRMaterial {
+        let mut m = self;
+        m.pattern = p;
+        m
+    }
+}
+
+pub fn pbr(albedo: Color, roughness: f64, metalness: f64, pattern: u32) -> PBRMaterial {
+    PBRMaterial::new(albedo).with_roughness(roughness).with_metalness(metalness).with_pattern(pattern)
+}
+
+#[derive(Clone, Copy)]
+pub struct Mesh {
+    pub kind: u32,
+    pub center: Vec3,
+    pub rot: Mat3,
+    pub ext: Vec3,
+    pub mat: PBRMaterial,
+}
+
+impl Mesh {
+    pub fn sphere(xf: Xform, sphere: Sphere, scale: Vec3, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 0,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(sphere.radius * scale.x, sphere.radius * scale.y, sphere.radius * scale.z),
+            mat: mat,
+        }
+    }
+    pub fn box_mesh(xf: Xform, b: Box, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 1,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(b.w * 0.5, b.h * 0.5, b.d * 0.5),
+            mat: mat,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct DirectionalLight {
+    pub direction: Vec3,
+    pub color: Color,
+    pub intensity: f64,
+}
+
+#[derive(Clone, Copy)]
+pub struct PointLight {
+    pub position: Vec3,
+    pub color: Color,
+    pub intensity: f64,
+}
+
+/// Upright camera-facing 2D character billboard in the 3D world.
+/// roles: 0=Worker, 1=Boss, 2=Mogul, 3=FoodScientist
+/// moods: 0=Calm, 1=Angry, 2=Surprised, 3=Smug, 4=Happy
+/// props: 0=None, 1=Crowbar, 2=Cane, 3=Spoon
+#[derive(Clone, Copy)]
+pub struct Char2D {
+    pub anchor: Vec3,
+    pub height: f64,
+    pub lean: f64,
+    pub facing: f64,
+    pub role: u32,
+    pub mood: u32,
+    pub prop: u32,
+    pub phase: f64,
+    pub purple: f64,
+}
+
+#[derive(Clone, Copy)]
+pub struct ContactAO {
+    pub pos: Vec3,
+    pub rx: f64,
+    pub rz: f64,
+    pub strength: f64,
+}
+
+pub struct Scene {
+    pub meshes: Vec<Mesh>,
+    pub chars: Vec<Char2D>,
+    pub ao_blobs: Vec<ContactAO>,
+    pub sun: DirectionalLight,
+    pub rim: DirectionalLight,
+    pub sky_sun: Vec3,
+    pub point_lights: Vec<PointLight>,
+    pub ambient_sky: Color,
+    pub ambient_ground: Color,
+    pub lamp_position: Vec3,
+    pub fog_density: f64,
+    pub bloom_strength: f64,
+    pub vignette: f64,
+}
+
+impl Scene {
+    pub fn new() -> Scene {
+        Scene {
+            meshes: Vec::new(),
+            chars: Vec::new(),
+            ao_blobs: Vec::new(),
+            sun: DirectionalLight {
+                direction: Vec3::new(-5.2, 6.8, 4.2).normalize(),
+                color: Color::new(1.0, 0.78, 0.54),
+                intensity: 2.75,
+            },
+            rim: DirectionalLight {
+                direction: Vec3::new(3.4, 3.8, -4.2).normalize(),
+                color: Color::new(1.0, 0.80, 0.56),
+                intensity: 0.85,
+            },
+            sky_sun: Vec3::new(-0.55, 2.45, -10.8).normalize(),
+            point_lights: Vec::new(),
+            ambient_sky: Color::new(0.46, 0.64, 0.95),
+            ambient_ground: Color::new(0.60, 0.33, 0.17),
+            lamp_position: Vec3::zero(),
+            fog_density: 0.015,
+            bloom_strength: 0.85,
+            vignette: 0.30,
+        }
+    }
+    pub fn add_mesh(&mut self, m: Mesh) {
+        self.meshes.push(m);
+    }
+    pub fn add_point_light(&mut self, l: PointLight) {
+        self.point_lights.push(l);
+    }
+    pub fn add_char(&mut self, ch: Char2D) {
+        self.ao_blobs.push(ContactAO {
+            pos: ch.anchor,
+            rx: ch.height * 0.40,
+            rz: ch.height * 0.27,
+            strength: 0.62,
+        });
+        self.chars.push(ch);
+    }
+    pub fn add_ao_blob(&mut self, pos: Vec3, rx: f64, rz: f64, strength: f64) {
+        self.ao_blobs.push(ContactAO { pos: pos, rx: rx, rz: rz, strength: strength });
+    }
+}
+
+pub struct Camera {
+    pub position: Vec3,
+    pub target: Vec3,
+    pub fov: f64,
+    pub aspect: f64,
+}
+
+impl Camera {
+    pub fn perspective(fov: f64, aspect: f64) -> Camera {
+        Camera {
+            position: Vec3::zero(),
+            target: Vec3::new(0.0, 0.0, -1.0),
+            fov: fov,
+            aspect: aspect,
+        }
+    }
+    pub fn with_position(self, p: Vec3) -> Camera {
+        let mut c = self;
+        c.position = p;
+        c
+    }
+    pub fn with_target(self, t: Vec3) -> Camera {
+        let mut c = self;
+        c.target = t;
+        c
+    }
+}
+
+pub fn add_box(scene: &mut Scene, xf: Xform, w: f64, h: f64, d: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::box_mesh(xf, Box::new(w, h, d), mat));
+}
+
+pub fn add_sphere(scene: &mut Scene, xf: Xform, radius: f64, scale: Vec3, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(radius), scale, mat));
+}
+
+pub fn add_ellipsoid(scene: &mut Scene, xf: Xform, rx: f64, ry: f64, rz: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(1.0), Vec3::new(rx, ry, rz), mat));
+}
+
+// ---------------------------------------------------------------------------
+// Analytic intersection: oriented box, ellipsoid, BVH
+// ---------------------------------------------------------------------------
+
+fn slab_bounds(
+    ox: f64, oy: f64, oz: f64,
+    idx: f64, idy: f64, idz: f64,
+    mnx: f64, mny: f64, mnz: f64,
+    mxx: f64, mxy: f64, mxz: f64,
+) -> f64 {
+    let mut tmin = 0.0005f64;
+    let mut tmax = 1e9f64;
+    let mut t1 = (mnx - ox) * idx;
+    let mut t2 = (mxx - ox) * idx;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mny - oy) * idy;
+    t2 = (mxy - oy) * idy;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mnz - oz) * idz;
+    t2 = (mxz - oz) * idz;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    tmin
+}
+
+fn hit_mesh(m: &Mesh, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> f64 {
+    let rel = Vec3::new(ox - m.center.x, oy - m.center.y, oz - m.center.z);
+    let lo = m.rot.transpose_mul_vec(rel);
+    let ld = m.rot.transpose_mul_vec(Vec3::new(dx, dy, dz));
+    if m.kind == 1 {
+        return slab_bounds(
+            lo.x, lo.y, lo.z,
+            (1.0 / ld.x), (1.0 / ld.y), (1.0 / ld.z),
+            -m.ext.x, -m.ext.y, -m.ext.z,
+            m.ext.x, m.ext.y, m.ext.z,
+        );
+    }
+    let sox = lo.x / m.ext.x;
+    let soy = lo.y / m.ext.y;
+    let soz = lo.z / m.ext.z;
+    let sdx = ld.x / m.ext.x;
+    let sdy = ld.y / m.ext.y;
+    let sdz = ld.z / m.ext.z;
+    let a = sdx * sdx + sdy * sdy + sdz * sdz;
+    let b = sox * sdx + soy * sdy + soz * sdz;
+    let c = sox * sox + soy * soy + soz * soz - 1.0;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return -1.0;
+    }
+    let sq = disc.sqrt();
+    let t = (-b - sq) / a;
+    if t > 0.0005 {
+        return t;
+    }
+    let t2 = (-b + sq) / a;
+    if t2 > 0.0005 {
+        return t2;
+    }
+    -1.0
+}
+
+fn mesh_normal(m: &Mesh, p: Vec3) -> Vec3 {
+    let rel = p.sub(m.center);
+    let q = m.rot.transpose_mul_vec(rel);
+    if m.kind == 1 {
+        let ax = q.x.abs() / m.ext.x;
+        let ay = q.y.abs() / m.ext.y;
+        let az = q.z.abs() / m.ext.z;
+        let mut ln = Vec3::new(0.0, 1.0, 0.0);
+        if ax >= ay && ax >= az {
+            ln = Vec3::new(if q.x >= 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+        } else if ay >= az {
+            ln = Vec3::new(0.0, if q.y >= 0.0 { 1.0 } else { -1.0 }, 0.0);
+        } else {
+            ln = Vec3::new(0.0, 0.0, if q.z >= 0.0 { 1.0 } else { -1.0 });
+        }
+        return m.rot.mul_vec(ln).normalize();
+    }
+    let g = Vec3::new(
+        q.x / (m.ext.x * m.ext.x),
+        q.y / (m.ext.y * m.ext.y),
+        q.z / (m.ext.z * m.ext.z),
+    );
+    m.rot.mul_vec(g).normalize()
+}
+
+#[derive(Clone, Copy)]
+struct AABB {
+    mn: Vec3,
+    mx: Vec3,
+}
+
+fn mesh_bounds(m: &Mesh) -> AABB {
+    let rx = m.rot.ex.x.abs() * m.ext.x + m.rot.ey.x.abs() * m.ext.y + m.rot.ez.x.abs() * m.ext.z;
+    let ry = m.rot.ex.y.abs() * m.ext.x + m.rot.ey.y.abs() * m.ext.y + m.rot.ez.y.abs() * m.ext.z;
+    let rz = m.rot.ex.z.abs() * m.ext.x + m.rot.ey.z.abs() * m.ext.y + m.rot.ez.z.abs() * m.ext.z;
+    AABB {
+        mn: Vec3::new(m.center.x - rx, m.center.y - ry, m.center.z - rz),
+        mx: Vec3::new(m.center.x + rx, m.center.y + ry, m.center.z + rz),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BvhNode {
+    mnx: f64,
+    mny: f64,
+    mnz: f64,
+    mxx: f64,
+    mxy: f64,
+    mxz: f64,
+    left: i32,
+    right: i32,
+    start: u32,
+    count: u32,
+}
+
+struct BvhData {
+    idx: Vec<usize>,
+    nodes: Vec<BvhNode>,
+    root: i32,
+}
+
+fn build_node(
+    meshes: &Vec<Mesh>,
+    idx: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<BvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1e30, 1e30, 1e30);
+    let mut mx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut cmn = Vec3::new(1e30, 1e30, 1e30);
+    let mut cmx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut i = start;
+    while i < end {
+        let m = &meshes[idx[i]];
+        let b = mesh_bounds(m);
+        if b.mn.x < mn.x { mn.x = b.mn.x; }
+        if b.mn.y < mn.y { mn.y = b.mn.y; }
+        if b.mn.z < mn.z { mn.z = b.mn.z; }
+        if b.mx.x > mx.x { mx.x = b.mx.x; }
+        if b.mx.y > mx.y { mx.y = b.mx.y; }
+        if b.mx.z > mx.z { mx.z = b.mx.z; }
+        if m.center.x < cmn.x { cmn.x = m.center.x; }
+        if m.center.y < cmn.y { cmn.y = m.center.y; }
+        if m.center.z < cmn.z { cmn.z = m.center.z; }
+        if m.center.x > cmx.x { cmx.x = m.center.x; }
+        if m.center.y > cmx.y { cmx.y = m.center.y; }
+        if m.center.z > cmx.z { cmx.z = m.center.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(BvhNode {
+        mnx: mn.x, mny: mn.y, mnz: mn.z,
+        mxx: mx.x, mxy: mx.y, mxz: mx.z,
+        left: -1, right: -1, start: start as u32, count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end - 1;
+    while l <= r {
+        let m = &meshes[idx[l]];
+        let cv = if axis == 0 {
+            m.center.x
+        } else if axis == 1 {
+            m.center.y
+        } else {
+            m.center.z
+        };
+        if cv < midv {
+            l += 1;
+        } else {
+            let t = idx[l];
+            idx[l] = idx[r];
+            idx[r] = t;
+            r -= 1;
+        }
+    }
+    let mut split = l;
+    if split == start || split == end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_node(meshes, idx, start, split, nodes);
+    let right = build_node(meshes, idx, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+fn build_bvh(meshes: &Vec<Mesh>) -> BvhData {
+    let n = meshes.len();
+    let mut idx: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    while k < n {
+        idx.push(k);
+        k += 1;
+    }
+    let mut nodes: Vec<BvhNode> = Vec::new();
+    let root = if n > 0 {
+        build_node(meshes, &mut idx, 0, n, &mut nodes)
+    } else {
+        -1
+    };
+    BvhData { idx: idx, nodes: nodes, root: root }
+}
+
+#[derive(Clone, Copy)]
+struct Hit {
+    hit: bool,
+    t: f64,
+    index: usize,
+}
+
+fn trace(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    stack: &mut Vec<i32>,
+) -> Hit {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    let mut best = 1e9f64;
+    let mut bi = 0usize;
+    stack.clear();
+    if bvh.root >= 0 {
+        stack.push(bvh.root);
+    }
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > best {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                if t > 0.0 && t < best {
+                    best = t;
+                    bi = pi;
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    if best < 1e8 {
+        return Hit { hit: true, t: best, index: bi };
+    }
+    Hit { hit: false, t: 0.0, index: 0 }
+}
+
+// ---------------------------------------------------------------------------
+// 2D-in-3D analytic SDF billboard characters
+// ---------------------------------------------------------------------------
+
+fn sd_ellipse(px: f64, py: f64, cx: f64, cy: f64, rx: f64, ry: f64) -> f64 {
+    let dx = (px - cx) / rx;
+    let dy = (py - cy) / ry;
+    let q = (dx * dx + dy * dy).sqrt();
+    (q - 1.0) * fmin(rx, ry)
+}
+
+fn sd_ellipse_rot(px: f64, py: f64, cx: f64, cy: f64, rx: f64, ry: f64, ang: f64) -> f64 {
+    let dx = px - cx;
+    let dy = py - cy;
+    let c = ang.cos();
+    let s = ang.sin();
+    let ux = dx * c + dy * s;
+    let uy = -dx * s + dy * c;
+    let qx = ux / rx;
+    let qy = uy / ry;
+    let q = (qx * qx + qy * qy).sqrt();
+    (q - 1.0) * fmin(rx, ry)
+}
+
+fn sd_round_box(px: f64, py: f64, cx: f64, cy: f64, hx: f64, hy: f64, r: f64) -> f64 {
+    let qx = (px - cx).abs() - (hx - r);
+    let qy = (py - cy).abs() - (hy - r);
+    let ex = fmax(qx, 0.0);
+    let ey = fmax(qy, 0.0);
+    let outside = (ex * ex + ey * ey).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - r
+}
+
+fn sd_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let h = clamp01((pax * bax + pay * bay) / (bax * bax + bay * bay + 1e-9));
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt() - r
+}
+
+#[derive(Clone, Copy)]
+struct Layer {
+    r: f64,
+    g: f64,
+    b: f64,
+    a: f64,
+}
+
+impl Layer {
+    fn zero() -> Layer {
+        Layer { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct P2 {
+    x: f64,
+    y: f64,
+}
+
+fn comp_flat(out: &mut Layer, c: Color, cov: f64) {
+    let k = clamp01(cov);
+    if k > 0.0 {
+        out.r = out.r * (1.0 - k) + c.r * k;
+        out.g = out.g * (1.0 - k) + c.g * k;
+        out.b = out.b * (1.0 - k) + c.b * k;
+        out.a = out.a * (1.0 - k) + k;
+    }
+}
+
+fn paint(out: &mut Layer, d: f64, fill: Color, ink: Color, stroke: f64, aa: f64) {
+    if d > stroke + aa + 0.01 {
+        return;
+    }
+    let co = 1.0 - sstep(-aa, aa, d - stroke);
+    let cf = 1.0 - sstep(-aa, aa, d);
+    comp_flat(out, ink, co);
+    comp_flat(out, fill, cf);
+}
+
+fn paint_soft(out: &mut Layer, d: f64, fill: Color, aa: f64) {
+    if d > aa + 0.01 {
+        return;
+    }
+    comp_flat(out, fill, 1.0 - sstep(-aa, aa, d));
+}
+
+fn paint_alpha(out: &mut Layer, d: f64, fill: Color, ink: Color, stroke: f64, aa: f64, alpha: f64) {
+    if d > stroke + aa + 0.01 {
+        return;
+    }
+    let a = clamp01(alpha);
+    let co = 1.0 - sstep(-aa, aa, d - stroke);
+    let cf = 1.0 - sstep(-aa, aa, d);
+    comp_flat(out, ink, co * a);
+    comp_flat(out, fill, cf * a);
+}
+
+fn char_local(ch: &Char2D, lx0: f64, ly0: f64) -> P2 {
+    let mut x = if ch.facing < 0.0 { -lx0 } else { lx0 };
+    let breathe = 0.020 * (ch.phase * 1.15).sin();
+    let y = (ly0 + 1.0) / (1.0 + breathe) - 1.0;
+    x = x / (1.0 + breathe * 0.35);
+    x = x - ch.lean * (y + 1.0) * 0.32;
+    P2 { x: x, y: y }
+}
+
+fn char_coarse_outside(ch: &Char2D, x: f64, y: f64) -> bool {
+    let d_head = sd_ellipse(x, y, 0.0, 0.50, 0.43, 0.54);
+    let d_torso = sd_round_box(x, y, 0.0, -0.44, 0.34, 0.57, 0.12);
+    let d_arm_r = sd_round_box(x, y, 0.48, -0.12, 0.40, 0.88, 0.15);
+    let d_arm_l = sd_round_box(x, y, -0.34, -0.06, 0.24, 0.52, 0.12);
+    let mut d = fmin(fmin(d_head, d_torso), fmin(d_arm_r, d_arm_l));
+    if ch.mood == 1 {
+        d = fmin(d, sd_ellipse(x, y, 0.0, 0.72, 0.86, 0.34));
+    }
+    d > 0.10
+}
+
+fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
+    let mut out = Layer::zero();
+    let ink = Color::new(0.026, 0.022, 0.032);
+    let limb = Color::new(0.075, 0.068, 0.095);
+    let steel = Color::new(0.31, 0.35, 0.45);
+    let silver = Color::new(0.84, 0.88, 0.93);
+    let brass = Color::new(0.97, 0.73, 0.24);
+    let red = Color::new(0.80, 0.11, 0.08);
+    let white = Color::new(0.97, 0.96, 0.93);
+    let head_col = if ch.purple > 0.5 {
+        Color::new(0.58, 0.20, 0.80)
+    } else {
+        Color::new(0.98, 0.92, 0.83)
+    };
+    let nose_col = if ch.purple > 0.5 {
+        Color::new(0.45, 0.12, 0.66)
+    } else {
+        Color::new(0.94, 0.83, 0.71)
+    };
+    let sw = 0.036;
+    let sw2 = 0.022;
+    let phase = ch.phase;
+
+    // --- Legs + shoes (curved dark stick legs, subtle stride) ---
+    let swing = 0.085 * phase.sin();
+    let l_lift = 0.032 * fmax(0.0, phase.sin());
+    let r_lift = 0.032 * fmax(0.0, (-phase).sin());
+    let lkx = -0.155 - swing * 0.35;
+    let rkx = 0.155 - swing * 0.35;
+    let lfx = -0.15 - swing;
+    let rfx = 0.15 + swing;
+    let lfy = -0.925 + l_lift;
+    let rfy = -0.925 + r_lift;
+    paint(&mut out, sd_capsule(x, y, -0.125, -0.40, lkx, -0.68, 0.038), limb, ink, 0.018, aa);
+    paint(&mut out, sd_capsule(x, y, lkx, -0.68, lfx, lfy, 0.038), limb, ink, 0.018, aa);
+    paint(&mut out, sd_capsule(x, y, 0.125, -0.40, rkx, -0.68, 0.038), limb, ink, 0.018, aa);
+    paint(&mut out, sd_capsule(x, y, rkx, -0.68, rfx, rfy, 0.038), limb, ink, 0.018, aa);
+
+    let mut shoe_col = Color::new(0.18, 0.10, 0.055);
+    if ch.role == 1 {
+        shoe_col = Color::new(0.08, 0.07, 0.085);
+    } else if ch.role == 2 {
+        shoe_col = Color::new(0.05, 0.05, 0.07);
+    } else if ch.role == 3 {
+        shoe_col = Color::new(0.32, 0.22, 0.13);
+    }
+    paint(&mut out, sd_round_box(x, y, lfx - 0.026, lfy - 0.026, 0.098, 0.044, 0.03), shoe_col, ink, sw2, aa);
+    paint(&mut out, sd_round_box(x, y, rfx + 0.026, rfy - 0.026, 0.098, 0.044, 0.03), shoe_col, ink, sw2, aa);
+
+    // --- Outfit / torso ---
+    if ch.role == 0 {
+        // Worker: turquoise vest
+        let vest = Color::new(0.045, 0.74, 0.64);
+        let trim = Color::new(0.030, 0.36, 0.33);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.13, 0.225, 0.305, 0.075), vest, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.12, 0.020, 0.245, 0.015), trim, ink, 0.010, aa);
+        let mut bi = 0usize;
+        let bys = [0.025, -0.105, -0.235];
+        while bi < 3 {
+            paint(&mut out, sd_ellipse(x, y, 0.088, bys[bi], 0.034, 0.034), brass, ink, 0.014, aa);
+            bi += 1;
+        }
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.405, 0.225, 0.040, 0.020), Color::new(0.16, 0.085, 0.045), ink, 0.020, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.405, 0.055, 0.046, 0.015), brass, ink, 0.012, aa);
+    } else if ch.role == 1 {
+        // Boss: gold waistcoat
+        let gold = Color::new(0.94, 0.66, 0.12);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.13, 0.225, 0.300, 0.065), gold, ink, sw, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.065, 0.076, 0.120), white, ink, 0.020, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.125, 0.044, 0.055, 0.018), Color::new(0.62, 0.07, 0.09), ink, 0.016, aa);
+        let mut bi = 0usize;
+        let bys = [-0.075, -0.195, -0.315];
+        while bi < 3 {
+            paint(&mut out, sd_ellipse(x, y, 0.085, bys[bi], 0.032, 0.032), brass, ink, 0.014, aa);
+            bi += 1;
+        }
+        paint(&mut out, sd_capsule(x, y, -0.095, -0.275, 0.060, -0.220, 0.015), Color::new(0.99, 0.87, 0.46), ink, 0.010, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.420, 0.220, 0.034, 0.016), Color::new(0.28, 0.14, 0.04), ink, 0.020, aa);
+    } else if ch.role == 2 {
+        // Mogul: black tuxedo
+        let tux = Color::new(0.060, 0.060, 0.085);
+        let lapel = Color::new(0.125, 0.125, 0.175);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.13, 0.230, 0.305, 0.065), tux, ink, sw, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.060, 0.076, 0.120), white, ink, 0.020, aa);
+        paint(&mut out, sd_capsule(x, y, -0.130, 0.160, -0.050, -0.020, 0.026), lapel, ink, 0.014, aa);
+        paint(&mut out, sd_capsule(x, y, 0.130, 0.160, 0.050, -0.020, 0.026), lapel, ink, 0.014, aa);
+        let bow = Color::new(0.62, 0.06, 0.09);
+        paint(&mut out, sd_ellipse_rot(x, y, -0.068, 0.150, 0.062, 0.036, 0.32), bow, ink, 0.018, aa);
+        paint(&mut out, sd_ellipse_rot(x, y, 0.068, 0.150, 0.062, 0.036, -0.32), bow, ink, 0.018, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.150, 0.030, 0.030), bow, ink, 0.016, aa);
+        let mut bi = 0usize;
+        let bys = [-0.085, -0.205];
+        while bi < 2 {
+            paint(&mut out, sd_ellipse(x, y, 0.095, bys[bi], 0.030, 0.030), brass, ink, 0.014, aa);
+            bi += 1;
+        }
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.420, 0.225, 0.032, 0.015), Color::new(0.05, 0.05, 0.07), ink, 0.020, aa);
+    } else {
+        // FoodScientist: white lab coat over sage kurta
+        let coat = Color::new(0.93, 0.95, 0.94);
+        let sage = Color::new(0.47, 0.60, 0.42);
+        let sage_dark = Color::new(0.27, 0.39, 0.27);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.13, 0.235, 0.315, 0.070), coat, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.13, 0.085, 0.255, 0.035), sage, ink, 0.022, aa);
+        let mut bi = 0usize;
+        let bys = [0.035, -0.095, -0.225];
+        while bi < 3 {
+            paint(&mut out, sd_ellipse(x, y, 0.0, bys[bi], 0.026, 0.026), sage_dark, ink, 0.012, aa);
+            bi += 1;
+        }
+        paint(&mut out, sd_capsule(x, y, -0.135, 0.160, -0.092, 0.020, 0.021), Color::new(0.80, 0.85, 0.82), ink, 0.014, aa);
+        paint(&mut out, sd_capsule(x, y, 0.135, 0.160, 0.092, 0.020, 0.021), Color::new(0.80, 0.85, 0.82), ink, 0.014, aa);
+        paint(&mut out, sd_round_box(x, y, -0.155, -0.315, 0.055, 0.028, 0.012), Color::new(0.80, 0.85, 0.82), ink, 0.016, aa);
+        paint(&mut out, sd_round_box(x, y, 0.155, -0.315, 0.055, 0.028, 0.012), Color::new(0.80, 0.85, 0.82), ink, 0.016, aa);
+    }
+
+    // --- Neck + role collar / bandana ---
+    paint(&mut out, sd_round_box(x, y, 0.0, 0.195, 0.062, 0.052, 0.025), head_col, ink, 0.020, aa);
+    if ch.role == 0 {
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.185, 0.170, 0.052, 0.030), red, ink, 0.026, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.105, 0.126, 0.045, 0.045), red, ink, 0.022, aa);
+        paint(&mut out, sd_capsule(x, y, 0.112, 0.112, 0.158, 0.046, 0.033), red, ink, 0.020, aa);
+    } else if ch.role == 3 {
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.188, 0.118, 0.040, 0.022), Color::new(0.56, 0.68, 0.50), ink, 0.020, aa);
+    }
+
+    // --- Hand / arm targets ---
+    let sway = 0.026 * phase.sin();
+    let mut lhx = -0.30;
+    let mut lhy = -0.22 + sway * 0.5;
+    let mut lex = -0.40;
+    let mut ley = -0.03;
+    let mut rhx = 0.47;
+    let mut rhy = -0.10;
+    let mut rex = 0.40;
+    let mut rey = -0.03;
+    if ch.role == 0 {
+        lhx = -0.29;
+        lhy = -0.22 + sway * 0.4;
+        lex = -0.39;
+        ley = -0.03;
+        rhx = 0.47;
+        rhy = -0.27;
+        rex = 0.41;
+        rey = -0.05;
+    } else if ch.role == 1 {
+        lhx = -0.34;
+        lhy = -0.25 - sway;
+        lex = -0.42;
+        ley = -0.04;
+        rhx = 0.48;
+        rhy = -0.07;
+        rex = 0.40;
+        rey = -0.02;
+    } else if ch.role == 2 {
+        lhx = -0.28;
+        lhy = -0.22 + sway * 0.3;
+        lex = -0.38;
+        ley = -0.03;
+        rhx = 0.48;
+        rhy = -0.07;
+        rex = 0.40;
+        rey = -0.02;
+    } else {
+        lhx = -0.39;
+        lhy = 0.14 + 0.035 * (phase * 1.4).sin();
+        lex = -0.39;
+        ley = -0.02;
+        rhx = 0.44;
+        rhy = 0.12 + 0.028 * (phase * 1.8).sin();
+        rex = 0.38;
+        rey = 0.02;
+    }
+
+    // --- Prop (behind the hand, in front of torso) ---
+    if ch.prop == 1 {
+        // Crowbar: dark forged steel bar, red grip, hooked claw + angled pry foot
+        let grip = Color::new(0.82, 0.12, 0.08);
+        paint(&mut out, sd_capsule(x, y, 0.53, -0.86, 0.53, 0.20, 0.034), steel, ink, sw2, aa);
+        paint(&mut out, sd_capsule(x, y, 0.53, -0.85, 0.63, -0.92, 0.030), steel, ink, sw2, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.519, -0.80, 0.519, 0.12, 0.009), Color::new(0.66, 0.72, 0.84), aa);
+        paint(&mut out, sd_capsule(x, y, 0.53, -0.45, 0.53, -0.19, 0.046), grip, ink, sw2, aa);
+        paint(&mut out, sd_capsule(x, y, 0.53, 0.20, 0.60, 0.32, 0.034), steel, ink, sw2, aa);
+        paint(&mut out, sd_capsule(x, y, 0.60, 0.32, 0.70, 0.30, 0.029), steel, ink, sw2, aa);
+        paint(&mut out, sd_capsule(x, y, 0.70, 0.30, 0.76, 0.22, 0.023), steel, ink, sw2, aa);
+        paint(&mut out, sd_capsule(x, y, 0.60, 0.32, 0.57, 0.24, 0.018), steel, ink, sw2, aa);
+    } else if ch.prop == 2 {
+        // Cane
+        let shaft_col = if ch.role == 1 { Color::new(0.10, 0.08, 0.10) } else { Color::new(0.22, 0.10, 0.055) };
+        paint(&mut out, sd_capsule(x, y, 0.54, -0.975, 0.54, 0.04, 0.032), shaft_col, ink, sw2, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.54, -0.955, 0.044, 0.044), brass, ink, 0.018, aa);
+        paint(&mut out, sd_capsule(x, y, 0.54, 0.035, 0.585, 0.140, 0.042), brass, ink, 0.020, aa);
+        paint(&mut out, sd_capsule(x, y, 0.585, 0.140, 0.690, 0.140, 0.042), brass, ink, 0.020, aa);
+        paint(&mut out, sd_capsule(x, y, 0.690, 0.140, 0.735, 0.068, 0.036), brass, ink, 0.020, aa);
+        paint(&mut out, sd_round_box(x, y, 0.54, 0.012, 0.043, 0.022, 0.010), brass, ink, 0.014, aa);
+    } else if ch.prop == 3 {
+        // Spoon
+        paint(&mut out, sd_capsule(x, y, 0.40, -0.30, 0.55, 0.36, 0.028), silver, ink, 0.020, aa);
+        paint(&mut out, sd_ellipse_rot(x, y, 0.595, 0.505, 0.105, 0.140, 0.30), silver, ink, 0.028, aa);
+        paint_soft(&mut out, sd_ellipse_rot(x, y, 0.580, 0.520, 0.054, 0.078, 0.30), Color::new(0.95, 0.97, 1.0), aa * 1.2);
+    }
+
+    // --- Curved dark stick arms + hands ---
+    paint(&mut out, sd_capsule(x, y, -0.230, 0.080, lex, ley, 0.043), limb, ink, 0.020, aa);
+    paint(&mut out, sd_capsule(x, y, lex, ley, lhx, lhy, 0.040), limb, ink, 0.020, aa);
+    paint(&mut out, sd_ellipse(x, y, lhx, lhy, 0.056, 0.056), limb, ink, 0.020, aa);
+    paint(&mut out, sd_capsule(x, y, 0.230, 0.080, rex, rey, 0.043), limb, ink, 0.020, aa);
+    paint(&mut out, sd_capsule(x, y, rex, rey, rhx, rhy, 0.040), limb, ink, 0.020, aa);
+    paint(&mut out, sd_ellipse(x, y, rhx, rhy, 0.056, 0.056), limb, ink, 0.020, aa);
+
+    // --- Head: ears, oval head, hair accents ---
+    paint(&mut out, sd_ellipse(x, y, -0.335, 0.455, 0.072, 0.084), head_col, ink, 0.028, aa);
+    paint(&mut out, sd_ellipse(x, y, 0.335, 0.455, 0.072, 0.084), head_col, ink, 0.028, aa);
+    paint(&mut out, sd_ellipse(x, y, 0.0, 0.46, 0.335, 0.285), head_col, ink, sw, aa);
+
+    if ch.role == 3 {
+        let hair = Color::new(0.24, 0.14, 0.08);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.855, 0.098, 0.098), hair, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.805, 0.092, 0.022, 0.010), Color::new(0.47, 0.60, 0.42), ink, 0.016, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.700, 0.335, 0.125), hair, ink, sw, aa);
+    }
+
+    // --- Face ---
+    let ex = 0.115;
+    let ey = 0.495;
+    if ch.mood == 0 {
+        paint(&mut out, sd_ellipse(x, y, -ex, ey, 0.068, 0.085), white, ink, 0.020, aa);
+        paint(&mut out, sd_ellipse(x, y, ex, ey, 0.068, 0.085), white, ink, 0.020, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex + 0.008, ey - 0.004, 0.030, 0.030), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex + 0.008, ey - 0.004, 0.030, 0.030), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex + 0.018, ey + 0.010, 0.010, 0.010), white, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex + 0.018, ey + 0.010, 0.010, 0.010), white, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.200, 0.615, -0.050, 0.625, 0.018), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.200, 0.615, 0.050, 0.625, 0.018), ink, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.410, 0.032, 0.026), nose_col, ink, 0.014, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.072, 0.328, 0.0, 0.305, 0.018), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.0, 0.305, 0.072, 0.328, 0.018), ink, aa);
+    } else if ch.mood == 1 {
+        paint(&mut out, sd_ellipse(x, y, -ex, ey - 0.005, 0.070, 0.068), white, ink, 0.020, aa);
+        paint(&mut out, sd_ellipse(x, y, ex, ey - 0.005, 0.070, 0.068), white, ink, 0.020, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex * 0.88, ey - 0.022, 0.028, 0.028), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex * 0.88, ey - 0.022, 0.028, 0.028), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex * 0.88 + 0.010, ey - 0.012, 0.009, 0.009), white, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex * 0.88 + 0.010, ey - 0.012, 0.009, 0.009), white, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.205, 0.660, -0.045, 0.575, 0.027), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.205, 0.660, 0.045, 0.575, 0.027), ink, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.410, 0.032, 0.026), nose_col, ink, 0.014, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.305, 0.122, 0.056, 0.025), Color::new(0.18, 0.035, 0.035), ink, 0.022, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.312, 0.103, 0.036, 0.016), white, ink, 0.011, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.052, 0.286, -0.052, 0.340, 0.010), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.0, 0.280, 0.0, 0.342, 0.010), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.052, 0.286, 0.052, 0.340, 0.010), ink, aa);
+    } else if ch.mood == 2 {
+        paint(&mut out, sd_ellipse(x, y, -ex, ey + 0.005, 0.082, 0.102), white, ink, 0.020, aa);
+        paint(&mut out, sd_ellipse(x, y, ex, ey + 0.005, 0.082, 0.102), white, ink, 0.020, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex, ey, 0.025, 0.025), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex, ey, 0.025, 0.025), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex + 0.009, ey + 0.011, 0.010, 0.010), white, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex + 0.009, ey + 0.011, 0.010, 0.010), white, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.195, 0.670, -0.055, 0.685, 0.018), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.195, 0.670, 0.055, 0.685, 0.018), ink, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.410, 0.032, 0.026), nose_col, ink, 0.014, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.292, 0.056, 0.076), Color::new(0.20, 0.04, 0.045), ink, 0.022, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, 0.0, 0.270, 0.032, 0.024), Color::new(0.86, 0.34, 0.34), aa);
+    } else if ch.mood == 3 {
+        paint(&mut out, sd_ellipse(x, y, -ex, ey, 0.070, 0.056), white, ink, 0.020, aa);
+        paint(&mut out, sd_ellipse(x, y, ex, ey, 0.070, 0.056), white, ink, 0.020, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex + 0.020, ey - 0.003, 0.028, 0.028), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex + 0.020, ey - 0.003, 0.028, 0.028), ink, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, -ex + 0.030, ey + 0.011, 0.009, 0.009), white, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, ex + 0.030, ey + 0.011, 0.009, 0.009), white, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -ex - 0.076, 0.542, -ex + 0.076, 0.536, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, ex - 0.076, 0.542, ex + 0.076, 0.536, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.195, 0.628, -0.055, 0.616, 0.019), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.055, 0.680, 0.195, 0.638, 0.020), ink, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.410, 0.032, 0.026), nose_col, ink, 0.014, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.058, 0.300, 0.045, 0.306, 0.019), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.045, 0.306, 0.108, 0.365, 0.019), ink, aa);
+    } else {
+        paint_soft(&mut out, sd_ellipse(x, y, -0.225, 0.385, 0.056, 0.032), Color::new(0.97, 0.67, 0.60), aa);
+        paint_soft(&mut out, sd_ellipse(x, y, 0.225, 0.385, 0.056, 0.032), Color::new(0.97, 0.67, 0.60), aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.188, 0.492, -0.115, 0.558, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.115, 0.558, -0.042, 0.492, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.042, 0.492, 0.115, 0.558, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.115, 0.558, 0.188, 0.492, 0.022), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.190, 0.642, -0.055, 0.652, 0.017), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.190, 0.642, 0.055, 0.652, 0.017), ink, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.410, 0.032, 0.026), nose_col, ink, 0.014, aa);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.310, 0.106, 0.074), Color::new(0.22, 0.045, 0.05), ink, 0.022, aa);
+        paint_soft(&mut out, sd_round_box(x, y, 0.0, 0.352, 0.078, 0.023, 0.010), white, aa);
+        paint_soft(&mut out, sd_ellipse(x, y, 0.0, 0.278, 0.056, 0.027), Color::new(0.86, 0.35, 0.36), aa);
+    }
+
+    // Scientist round glasses + mogul moustache
+    if ch.role == 3 {
+        let gd_l = sd_ellipse(x, y, -ex, ey + 0.002, 0.102, 0.100).abs() - 0.014;
+        let gd_r = sd_ellipse(x, y, ex, ey + 0.002, 0.102, 0.100).abs() - 0.014;
+        paint_soft(&mut out, gd_l, ink, aa);
+        paint_soft(&mut out, gd_r, ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.022, ey + 0.006, 0.022, ey + 0.006, 0.013), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.218, ey + 0.006, -0.300, ey + 0.022, 0.013), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, 0.218, ey + 0.006, 0.300, ey + 0.022, 0.013), ink, aa);
+    }
+    if ch.role == 2 {
+        let stache = Color::new(0.16, 0.15, 0.16);
+        paint(&mut out, sd_capsule(x, y, 0.0, 0.392, -0.100, 0.400, 0.026), stache, ink, 0.012, aa);
+        paint(&mut out, sd_capsule(x, y, 0.0, 0.392, 0.100, 0.400, 0.026), stache, ink, 0.012, aa);
+        paint(&mut out, sd_capsule(x, y, -0.100, 0.400, -0.148, 0.432, 0.020), stache, ink, 0.012, aa);
+        paint(&mut out, sd_capsule(x, y, 0.100, 0.400, 0.148, 0.432, 0.020), stache, ink, 0.012, aa);
+    }
+
+    // --- Hats ---
+    if ch.role == 0 {
+        // Striped engineer cap
+        let cap_blue = Color::new(0.10, 0.27, 0.64);
+        let cap_navy = Color::new(0.045, 0.080, 0.185);
+        let dcrown = sd_ellipse(x, y, 0.0, 0.810, 0.342, 0.125);
+        paint(&mut out, sd_ellipse(x, y, 0.025, 0.735, 0.300, 0.048), cap_navy, ink, 0.030, aa);
+        paint(&mut out, dcrown, cap_blue, ink, sw, aa);
+        let mut si = 0usize;
+        while si < 5 {
+            let sx = -0.24 + (si as f64) * 0.12;
+            let q = 1.0 - (sx / 0.342) * (sx / 0.342);
+            let hh = 0.098 * fmax(q, 0.0).sqrt() - 0.008;
+            if hh > 0.02 {
+                let db = sd_round_box(x, y, sx, 0.810, 0.032, hh, 0.014);
+                paint_soft(&mut out, fmax(db, dcrown - 0.010), Color::new(0.96, 0.97, 0.99), aa);
+            }
+            si += 1;
+        }
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.932, 0.038, 0.038), brass, ink, 0.018, aa);
+    } else if ch.role == 1 {
+        // Black bowler
+        let hat = Color::new(0.055, 0.055, 0.074);
+        let dcrown = sd_round_box(x, y, 0.0, 0.820, 0.222, 0.105, 0.090);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.720, 0.390, 0.048), hat, ink, sw, aa);
+        paint(&mut out, dcrown, hat, ink, sw, aa);
+        let dband = sd_round_box(x, y, 0.0, 0.760, 0.202, 0.026, 0.012);
+        paint(&mut out, fmax(dband, dcrown - 0.012), Color::new(0.58, 0.08, 0.08), ink, 0.018, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.130, 0.880, -0.025, 0.910, 0.012), Color::new(0.22, 0.23, 0.30), aa);
+    } else if ch.role == 2 {
+        // Tall black top hat
+        let hat = Color::new(0.050, 0.050, 0.068);
+        let dcrown = sd_round_box(x, y, 0.0, 0.855, 0.215, 0.125, 0.030);
+        paint(&mut out, sd_ellipse(x, y, 0.0, 0.722, 0.390, 0.048), hat, ink, sw, aa);
+        paint(&mut out, dcrown, hat, ink, sw, aa);
+        let dband = sd_round_box(x, y, 0.0, 0.765, 0.200, 0.026, 0.010);
+        paint(&mut out, fmax(dband, dcrown - 0.012), Color::new(0.58, 0.07, 0.08), ink, 0.018, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.765, 0.036, 0.032, 0.010), brass, ink, 0.014, aa);
+        paint_soft(&mut out, sd_capsule(x, y, -0.130, 0.900, -0.020, 0.952, 0.011), Color::new(0.22, 0.23, 0.30), aa);
+    }
+
+    // --- Animated ear-steam puffs when angry ---
+    if ch.mood == 1 {
+        let puff = Color::new(0.95, 0.97, 1.0);
+        let mut k = 0usize;
+        while k < 3 {
+            let kf = k as f64;
+            let p = fract(phase * 0.55 + kf * 0.34);
+            let env = (p * PI).sin();
+            let r = 0.017 + 0.046 * env;
+            let dx = 0.34 + 0.12 * p + 0.022 * kf;
+            let dy = 0.67 + 0.070 * kf + 0.095 * p;
+            let d_a = if ch.facing < 0.0 { dx * 0.62 } else { dx };
+            let d_b = if ch.facing < 0.0 { dx } else { dx * 0.62 };
+            paint(&mut out, sd_ellipse(x, y, d_a, dy, r, r * 0.95), puff, ink, sw2, aa);
+            paint(&mut out, sd_ellipse(x, y, -d_b, dy - 0.012, r * 0.92, r * 0.88), puff, ink, sw2, aa);
+            k += 1;
+        }
+    }
+
+    out
+}
+
+#[derive(Clone, Copy)]
+struct CharSample {
+    hit: bool,
+    t: f64,
+    r: f64,
+    g: f64,
+    b: f64,
+    alpha: f64,
+    index: usize,
+}
+
+fn char_basis(ch: &Char2D, cam_pos: Vec3, out_r: &mut Vec3, out_n: &mut Vec3, out_qc: &mut Vec3) {
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let to_cam = cam_pos.sub(ch.anchor);
+    let mut r = up.cross(to_cam);
+    if r.length() < 1e-5 {
+        r = Vec3::new(1.0, 0.0, 0.0);
+    } else {
+        r = r.normalize();
+    }
+    let n = r.cross(up).normalize();
+    *out_r = r;
+    *out_n = n;
+    *out_qc = ch.anchor.add(up.scale(0.5 * ch.height));
+}
+
+fn char_ray_hit(
+    ch: &Char2D,
+    cam_pos: Vec3,
+    ro: Vec3,
+    rd: Vec3,
+    max_t: f64,
+    out_t: &mut f64,
+    out_lx: &mut f64,
+    out_ly: &mut f64,
+    out_r: &mut Vec3,
+    out_n: &mut Vec3,
+) -> bool {
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let mut r = Vec3::new(1.0, 0.0, 0.0);
+    let mut n = Vec3::new(0.0, 0.0, 1.0);
+    let mut qc = Vec3::zero();
+    char_basis(ch, cam_pos, &mut r, &mut n, &mut qc);
+    let denom = rd.dot(n);
+    if denom.abs() < 1e-6 {
+        return false;
+    }
+    let t = qc.sub(ro).dot(n) / denom;
+    if t <= 0.001 || t >= max_t {
+        return false;
+    }
+    let hp = ro.add(rd.scale(t));
+    let rel = hp.sub(ch.anchor);
+    let half_h = 0.5 * ch.height;
+    let lx = rel.dot(r) / half_h;
+    let ly = rel.dot(up) / half_h - 1.0;
+    if lx.abs() > 1.08 || ly < -1.06 || ly > 1.08 {
+        return false;
+    }
+    *out_t = t;
+    *out_lx = lx;
+    *out_ly = ly;
+    *out_r = r;
+    *out_n = n;
+    true
+}
+
+fn trace_char(
+    scene: &Scene,
+    cam_pos: Vec3,
+    rd: Vec3,
+    max_t: f64,
+    fov_tan: f64,
+    height_px: f64,
+) -> CharSample {
+    let mut best = CharSample { hit: false, t: max_t, r: 0.0, g: 0.0, b: 0.0, alpha: 0.0, index: 0 };
+    let mut ci = 0usize;
+    let rim_col = scene.rim.color;
+    while ci < scene.chars.len() {
+        let ch = scene.chars[ci];
+        let mut t = 0.0;
+        let mut lx = 0.0;
+        let mut ly = 0.0;
+        let mut rvec = Vec3::zero();
+        let mut nvec = Vec3::zero();
+        if !char_ray_hit(&ch, cam_pos, cam_pos, rd, best.t, &mut t, &mut lx, &mut ly, &mut rvec, &mut nvec) {
+            ci += 1;
+            continue;
+        }
+        let p2 = char_local(&ch, lx, ly);
+        let world_px = t * 2.0 * fov_tan / height_px;
+        let mut aa = world_px / (0.5 * ch.height);
+        if aa < 0.006 { aa = 0.006; }
+        if aa > 0.035 { aa = 0.035; }
+        let mut layer = eval_char_xy(&ch, p2.x, p2.y, aa);
+        if layer.a < 0.05 {
+            ci += 1;
+            continue;
+        }
+        if layer.a > 0.001 {
+            let sun_dir = scene.sun.direction.normalize();
+            let sun_sx = sun_dir.dot(rvec);
+            let sun_sy = sun_dir.dot(Vec3::new(0.0, 1.0, 0.0));
+            let lit = clamp01(0.5 + 0.48 * (p2.x * sun_sx + (p2.y + 0.08) * sun_sy * 0.65));
+            let k = 0.84 + 0.24 * lit;
+            layer.r *= k;
+            layer.g *= k;
+            layer.b *= k;
+            let ndv = clamp01(-rd.dot(nvec));
+            let fres = 1.0 - ndv;
+            let edge = 4.0 * layer.a * (1.0 - layer.a);
+            let sky_rim = Color::new(0.82, 0.90, 1.0);
+            let rim_mix = rim_col.mix(sky_rim, 0.55);
+            let rim_k = (fres * 0.85 + edge * 0.34) * layer.a;
+            layer.r += rim_mix.r * rim_k * 0.55;
+            layer.g += rim_mix.g * rim_k * 0.55;
+            layer.b += rim_mix.b * rim_k * 0.55;
+        }
+        best = CharSample {
+            hit: true,
+            t: t,
+            r: layer.r,
+            g: layer.g,
+            b: layer.b,
+            alpha: clamp01(layer.a),
+            index: ci,
+        };
+        ci += 1;
+    }
+    best
+}
+
+fn char_occludes_ray(scene: &Scene, cam_pos: Vec3, ro: Vec3, rd: Vec3, max_t: f64) -> bool {
+    let mut ci = 0usize;
+    while ci < scene.chars.len() {
+        let ch = scene.chars[ci];
+        let mut t = 0.0;
+        let mut lx = 0.0;
+        let mut ly = 0.0;
+        let mut rvec = Vec3::zero();
+        let mut nvec = Vec3::zero();
+        if char_ray_hit(&ch, cam_pos, ro, rd, max_t, &mut t, &mut lx, &mut ly, &mut rvec, &mut nvec) {
+            let p2 = char_local(&ch, lx, ly);
+            if !char_coarse_outside(&ch, p2.x, p2.y) {
+                let layer = eval_char_xy(&ch, p2.x, p2.y, 0.02);
+                if layer.a > 0.42 {
+                    return true;
+                }
+            }
+        }
+        ci += 1;
+    }
+    false
+}
+
+fn occluded(
+    scene: &Scene,
+    bvh: &BvhData,
+    cam_pos: Vec3,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    max_t: f64,
+    ignore: usize,
+    stack: &mut Vec<i32>,
+) -> bool {
+    let ro = Vec3::new(ox, oy, oz);
+    let rd = Vec3::new(dx, dy, dz);
+    if char_occludes_ray(scene, cam_pos, ro, rd, max_t) {
+        return true;
+    }
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    stack.clear();
+    if bvh.root >= 0 {
+        stack.push(bvh.root);
+    }
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > max_t {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                if pi != ignore {
+                    let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                    if t > 0.0008 && t < max_t {
+                        return true;
+                    }
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Shading: procedural patterns, GGX PBR, atmosphere, AO, sky
+// ---------------------------------------------------------------------------
+
+fn pattern_albedo(mat: &PBRMaterial, p: Vec3) -> Color {
+    let a = mat.albedo;
+    if mat.pattern == 1 {
+        let warp = 0.55 * (p.x * 1.4 + p.z * 0.8).sin() + 0.25 * (p.z * 2.3).sin();
+        let band = 0.5 + 0.5 * ((p.y * 8.5 + warp).sin());
+        let band2 = 0.5 + 0.5 * ((p.y * 23.0 + warp * 1.7 + 0.7).sin());
+        let fine = 0.5 + 0.5 * ((p.y * 37.0 + p.x * 4.0 + p.z * 9.0).sin());
+        let f = 0.64 + 0.30 * band + 0.16 * band2 + 0.08 * fine;
+        return Color::new(a.r * f, a.g * (f * 0.95), a.b * (f * 0.90));
+    }
+    if mat.pattern == 2 {
+        let grain = 0.5 + 0.5 * ((p.x * 26.0 + p.y * 21.0 + 0.6 * (p.z * 14.0).sin()).sin());
+        let f = 0.68 + 0.38 * grain;
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 3 {
+        let n1 = fract((p.x * 127.1 + p.y * 311.7 + p.z * 74.7).sin() * 43758.5453);
+        let n2 = fract((p.x * 269.5 - p.z * 183.3 + p.y * 97.1 + 1.7).sin() * 43758.5453);
+        let n = 0.55 * n1 + 0.45 * n2;
+        let coarse = 0.5 + 0.5 * ((p.x * 5.0 + p.z * 4.0 + p.y * 3.0).sin());
+        let f = 0.74 + 0.30 * n + 0.10 * coarse;
+        return Color::new(a.r * f, a.g * (f * 0.96), a.b * (f * 0.90));
+    }
+    if mat.pattern == 4 {
+        let f = 0.92 + 0.12 * ((p.y * 55.0 + p.x * 9.0 + p.z * 7.0).sin());
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 5 {
+        let f = 0.92
+            + 0.11 * ((p.x * 60.0 + p.y * 45.0).sin()) * ((p.z * 50.0).sin() * 0.5 + 0.5);
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    a
+}
+
+fn shade_direct(mat: &PBRMaterial, n: Vec3, v: Vec3, l: Vec3, light: Color) -> Color {
+    let ndl = n.dot(l);
+    if ndl <= 0.0 {
+        return Color::zero();
+    }
+    let h = v.add(l).normalize();
+    let ndh = fmax(n.dot(h), 0.0);
+    let ndv = fmax(n.dot(v), 0.001);
+    let vdh = fmax(v.dot(h), 0.0);
+    let rough = fmax(mat.roughness, 0.045);
+    let a = rough * rough;
+    let a2 = a * a;
+    let dden = ndh * ndh * (a2 - 1.0) + 1.0;
+    let ndf = a2 / (PI * dden * dden + 1e-6);
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let g1l = ndl / (ndl * (1.0 - k) + k);
+    let g1v = ndv / (ndv * (1.0 - k) + k);
+    let g = g1l * g1v;
+    let omv = 1.0 - vdh;
+    let omv2 = omv * omv;
+    let omv5 = omv2 * omv2 * omv;
+    let metal = mat.metalness;
+    let f0r = 0.04 + (mat.albedo.r - 0.04) * metal;
+    let f0g = 0.04 + (mat.albedo.g - 0.04) * metal;
+    let f0b = 0.04 + (mat.albedo.b - 0.04) * metal;
+    let fr = f0r + (1.0 - f0r) * omv5;
+    let fg = f0g + (1.0 - f0g) * omv5;
+    let fb = f0b + (1.0 - f0b) * omv5;
+    let spec_scale = fmin(ndf * g / (4.0 * ndl * ndv + 1e-4), 4.0) * 0.5;
+    let diff_scale = (1.0 - metal) * (1.0 / PI);
+    let dr = (mat.albedo.r * diff_scale + fr * spec_scale) * ndl * light.r;
+    let dg = (mat.albedo.g * diff_scale + fg * spec_scale) * ndl * light.g;
+    let db = (mat.albedo.b * diff_scale + fb * spec_scale) * ndl * light.b;
+    Color::new(dr, dg, db)
+}
+
+fn sky_color(rd: Vec3, sun_dir: Vec3) -> Color {
+    let up = clamp01(rd.y);
+    let horizon_cool = Color::new(0.54, 0.72, 0.94);
+    let horizon_warm = Color::new(0.99, 0.62, 0.32);
+    let deep = Color::new(0.095, 0.33, 0.86);
+    let zenith = Color::new(0.032, 0.16, 0.56);
+    let sd0 = fmax(rd.dot(sun_dir), 0.0);
+    let warm_k = clamp01(0.12 + 0.88 * sd0);
+    let horizon = horizon_cool.mix(horizon_warm, warm_k);
+    let sky = deep.mix(zenith, clamp01(up * 1.15));
+    let haze_k = (-up * 13.0).exp();
+    let mut c = sky.mix(horizon, clamp01(haze_k));
+
+    // Warm Mie scattering halo + glowing sun disc
+    let sd = sd0;
+    let s2 = sd * sd;
+    let s4 = s2 * s2;
+    let s8 = s4 * s4;
+    let s16 = s8 * s8;
+    let s32 = s16 * s16;
+    let s64 = s32 * s32;
+    let s128 = s64 * s64;
+    let s256 = s128 * s128;
+    let s512 = s256 * s256;
+    let halo = 0.042 * s16 + 0.100 * s64 + 0.250 * s256 + 0.680 * s512;
+    c = c.add(Color::new(1.0, 0.60, 0.26).scale(halo));
+    let disc = sstep(0.99978, 0.99993, sd);
+    c = c.mix(Color::new(6.0, 4.7, 3.1), disc);
+
+    // Soft golden cloud wisps
+    if rd.y > 0.025 && disc < 0.4 {
+        let inv = 1.0 / (rd.y + 0.22);
+        let cx = rd.x * inv * 1.2;
+        let cz = rd.z * inv * 1.2;
+        let n1 = (cx * 1.7 + 0.8 * (cz * 1.3).sin()).sin();
+        let n2 = (cz * 2.9 - 0.6 * (cx * 2.1).sin() + 1.7).sin();
+        let n3 = ((cx + cz) * 4.1 + 0.5).sin();
+        let cloud = 0.44 + 0.24 * n1 + 0.14 * n2 + 0.07 * n3;
+        if cloud > 0.80 {
+            let a = fmin((cloud - 0.80) * 1.3, 0.32);
+            let cloud_col = Color::new(1.0, 0.84, 0.66);
+            c = c.mix(cloud_col, a * fmin(rd.y * 4.0, 1.0));
+        }
+    }
+    if rd.y < 0.0 {
+        c = c.mix(Color::new(0.82, 0.50, 0.30), fmin(-rd.y * 2.0, 0.85));
+    }
+    c
+}
+
+fn atmosphere_fog_color(rd: Vec3, sky_sun: Vec3, mid_y: f64) -> Color {
+    let cool = Color::new(0.40, 0.51, 0.74);
+    let warm = Color::new(0.74, 0.49, 0.33);
+    let sd = fmax(rd.dot(sky_sun), 0.0);
+    let low = clamp01(1.0 - mid_y * 0.11);
+    let k = clamp01(0.28 + 0.34 * sd * sd + 0.22 * low);
+    let base = cool.mix(warm, k);
+    let glow = sd * sd * sd * sd;
+    base.add(Color::new(1.0, 0.60, 0.32).scale(glow * 0.06))
+}
+
+fn apply_fog(col: Color, ro: Vec3, rd: Vec3, t: f64, sky_sun: Vec3, density: f64) -> Color {
+    if t > 1e7 {
+        return col;
+    }
+    let mid_y = ro.y + rd.y * t * 0.5;
+    let h_att = (-fmax(mid_y, 0.0) * 0.11).exp();
+    let dens = density * (0.55 + 0.78 * h_att);
+    let amount = 1.0 - (-t * dens).exp();
+    let fog = atmosphere_fog_color(rd, sky_sun, mid_y);
+    col.mix(fog, clamp01(amount))
+}
+
+fn contact_ao(scene: &Scene, p: Vec3, n: Vec3) -> f64 {
+    let horiz = clamp01(n.y * 1.35 + 0.25);
+    let mut occ = 0.0;
+    let mut i = 0usize;
+    while i < scene.ao_blobs.len() {
+        let b = scene.ao_blobs[i];
+        let dx = (p.x - b.pos.x) / b.rx;
+        let dz = (p.z - b.pos.z) / b.rz;
+        let d2 = dx * dx + dz * dz;
+        if d2 < 6.5 {
+            let vert = clamp01(1.0 - (p.y - b.pos.y) / 0.58);
+            let fall = (-d2 * 1.85).exp();
+            occ += b.strength * fall * vert * (0.32 + 0.68 * horiz);
+        }
+        i += 1;
+    }
+    if p.y > -0.12 && p.y < 0.48 && n.y > 0.18 && p.x.abs() < 1.45 && p.z < 4.3 && p.z > -17.0 {
+        let rx_d = (p.x.abs() - 0.55).abs();
+        let rail_occ = 0.32 * (-rx_d * 20.0).exp();
+        let tz = (p.z - 4.0) / 0.95;
+        let fr = tz - tz.floor();
+        let tie_d = fmin(fr, 1.0 - fr) * 0.95;
+        let tie_occ = 0.28 * (-tie_d * 10.5).exp();
+        let low_k = clamp01(1.0 - p.y / 0.48);
+        occ += (rail_occ + tie_occ) * low_k * horiz;
+    }
+    clamp01(1.0 - occ)
+}
+
+fn shade(
+    scene: &Scene,
+    bvh: &BvhData,
+    hit: &Hit,
+    rd: Vec3,
+    cam_pos: Vec3,
+    sun_dir: Vec3,
+    sun_rgb: Color,
+    rim_dir: Vec3,
+    rim_rgb: Color,
+    stack: &mut Vec<i32>,
+) -> Color {
+    let p = cam_pos.add(rd.scale(hit.t));
+    let m = scene.meshes[hit.index];
+    let mut n = mesh_normal(&m, p);
+    if n.dot(rd) > 0.0 {
+        n = n.scale(-1.0);
+    }
+    let v = rd.scale(-1.0);
+    let mut mat = m.mat;
+    mat.albedo = pattern_albedo(&m.mat, p);
+    let mut col = mat.emissive.scale(mat.emissive_strength);
+
+    let ao = contact_ao(scene, p, n);
+
+    // Cool sky hemisphere fill + warm ground bounce
+    let hemi_t = clamp01(0.5 + 0.5 * n.y);
+    let hemi = scene.ambient_ground.mix(scene.ambient_sky, hemi_t).scale(0.46);
+    let diff_k = 1.0 - 0.55 * mat.metalness;
+    col = col.add(mat.albedo.mul(hemi).scale(diff_k * (0.45 + 0.55 * ao)));
+
+    if mat.metalness > 0.0 {
+        let rdir = rd.scale(-1.0).add(n.scale(2.0 * n.dot(rd)));
+        let env_t = clamp01(0.5 + 0.5 * rdir.y);
+        let env = scene.ambient_ground.mix(scene.ambient_sky, env_t).scale(0.66);
+        let gloss = 0.32 + 0.5 * (1.0 - mat.roughness);
+        col = col.add(env.mul(mat.albedo).scale(mat.metalness * gloss * (0.55 + 0.45 * ao)));
+    }
+
+    let sp = p.add(n.scale(0.004));
+    let sun_lit = !occluded(
+        scene, bvh, cam_pos,
+        sp.x, sp.y, sp.z, sun_dir.x, sun_dir.y, sun_dir.z,
+        1e8, hit.index, stack,
+    );
+    if sun_lit {
+        col = col.add(shade_direct(&mat, n, v, sun_dir, sun_rgb));
+    }
+    let rim_lit = !occluded(
+        scene, bvh, cam_pos,
+        sp.x, sp.y, sp.z, rim_dir.x, rim_dir.y, rim_dir.z,
+        1e8, hit.index, stack,
+    );
+    if rim_lit {
+        col = col.add(shade_direct(&mat, n, v, rim_dir, rim_rgb));
+    }
+
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let lp = scene.point_lights[li];
+        let tol = lp.position.sub(p);
+        let d2 = tol.dot(tol);
+        if d2 > 0.0001 {
+            let dist = d2.sqrt();
+            let l = tol.scale(1.0 / dist);
+            let att = 1.0 / (1.0 + 0.35 * d2);
+            col = col.add(shade_direct(&mat, n, v, l, lp.color.scale(lp.intensity * att)));
+        }
+        li += 1;
+    }
+
+    // Crisp Fresnel rim lighting on silhouettes and grazing angles
+    let ndv = clamp01(n.dot(v));
+    let fres = 1.0 - ndv;
+    let fres3 = fres * fres * fres;
+    let fres6 = fres3 * fres3;
+    let sky_rim = Color::new(0.78, 0.88, 1.0);
+    let warm_rim = Color::new(1.0, 0.72, 0.42);
+    let rim_k = fmax(n.y, 0.0) * 0.35 + 0.15;
+    let rim_col = sky_rim.mix(warm_rim, rim_k);
+    let rim_strength = (fres6 * 0.14 + fres3 * 0.010) * (0.45 + 0.55 * ao);
+    col = col.add(rim_col.scale(rim_strength));
+
+    col = apply_fog(col, cam_pos, rd, hit.t, scene.sky_sun, scene.fog_density);
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Post-FX: emissive bloom, vignette, ACES filmic grade
+// ---------------------------------------------------------------------------
+
+fn aces_channel(x: f64) -> f64 {
+    let v = fmax(x, 0.0);
+    clamp01((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14))
+}
+
+fn blur_h(src: &Vec<f64>, dst: &mut Vec<f64>, w: usize, h: usize, r: usize) {
+    let inv = 1.0 / ((2 * r + 1) as f64);
+    let mut y = 0usize;
+    while y < h {
+        let row = y * w;
+        let mut x = 0usize;
+        while x < w {
+            let mut sr = 0.0;
+            let mut sg = 0.0;
+            let mut sb = 0.0;
+            let mut k = 0usize;
+            while k <= 2 * r {
+                let mut sx = if x + k >= r { x + k - r } else { 0 };
+                if sx >= w { sx = w - 1; }
+                let idx = (row + sx) * 3;
+                sr += src[idx];
+                sg += src[idx + 1];
+                sb += src[idx + 2];
+                k += 1;
+            }
+            let o = (row + x) * 3;
+            dst[o] = sr * inv;
+            dst[o + 1] = sg * inv;
+            dst[o + 2] = sb * inv;
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn blur_v(src: &Vec<f64>, dst: &mut Vec<f64>, w: usize, h: usize, r: usize) {
+    let inv = 1.0 / ((2 * r + 1) as f64);
+    let mut y = 0usize;
+    while y < h {
+        let mut x = 0usize;
+        while x < w {
+            let mut sr = 0.0;
+            let mut sg = 0.0;
+            let mut sb = 0.0;
+            let mut k = 0usize;
+            while k <= 2 * r {
+                let mut sy = if y + k >= r { y + k - r } else { 0 };
+                if sy >= h { sy = h - 1; }
+                let idx = (sy * w + x) * 3;
+                sr += src[idx];
+                sg += src[idx + 1];
+                sb += src[idx + 2];
+                k += 1;
+            }
+            let o = (y * w + x) * 3;
+            dst[o] = sr * inv;
+            dst[o + 1] = sg * inv;
+            dst[o + 2] = sb * inv;
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn post_process(
+    hdr: &Vec<f64>,
+    w: usize,
+    h: usize,
+    exposure: f64,
+    bloom_strength: f64,
+    vignette_amt: f64,
+) -> Vec<u8> {
+    let hw = (w + 1) / 2;
+    let hh = (h + 1) / 2;
+    let n_b = hw * hh * 3;
+    let mut bright: Vec<f64> = Vec::new();
+    let mut tmp: Vec<f64> = Vec::new();
+    let mut i = 0usize;
+    while i < n_b {
+        bright.push(0.0);
+        tmp.push(0.0);
+        i += 1;
+    }
+
+    // Half-res bright pass with soft threshold and highlight clamp
+    let mut hy = 0usize;
+    while hy < hh {
+        let mut hx = 0usize;
+        while hx < hw {
+            let fx = hx * 2;
+            let fy = hy * 2;
+            let mut sr = 0.0;
+            let mut sg = 0.0;
+            let mut sb = 0.0;
+            let mut cnt = 0.0;
+            let mut dy = 0usize;
+            while dy < 2 {
+                let py = fy + dy;
+                if py < h {
+                    let mut dx = 0usize;
+                    while dx < 2 {
+                        let px = fx + dx;
+                        if px < w {
+                            let si = (py * w + px) * 3;
+                            sr += hdr[si];
+                            sg += hdr[si + 1];
+                            sb += hdr[si + 2];
+                            cnt += 1.0;
+                        }
+                        dx += 1;
+                    }
+                }
+                dy += 1;
+            }
+            if cnt > 0.5 {
+                sr /= cnt;
+                sg /= cnt;
+                sb /= cnt;
+            }
+            let luma = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
+            let over = fmin(fmax(luma - 0.86, 0.0), 6.0);
+            let bi = (hy * hw + hx) * 3;
+            if luma > 1e-5 && over > 0.0 {
+                let s = over / luma;
+                bright[bi] = sr * s;
+                bright[bi + 1] = sg * s;
+                bright[bi + 2] = sb * s;
+            }
+            hx += 1;
+        }
+        hy += 1;
+    }
+
+    // Two separable box-blur iterations -> smooth fast emissive bloom
+    blur_h(&bright, &mut tmp, hw, hh, 4);
+    blur_v(&tmp, &mut bright, hw, hh, 4);
+    blur_h(&bright, &mut tmp, hw, hh, 4);
+    blur_v(&tmp, &mut bright, hw, hh, 4);
+
+    let mut out: Vec<u8> = Vec::with_capacity(w * h * 3);
+    let mut py = 0usize;
+    while py < h {
+        let vv = ((py as f64 + 0.5) / (h as f64)) * 2.0 - 1.0;
+        let mut px = 0usize;
+        while px < w {
+            let uu = ((px as f64 + 0.5) / (w as f64)) * 2.0 - 1.0;
+            let vi = (py * w + px) * 3;
+            let mut r = hdr[vi];
+            let mut g = hdr[vi + 1];
+            let mut b = hdr[vi + 2];
+
+            // Bilinear bloom composite
+            let bx = (px as f64) * 0.5;
+            let by = (py as f64) * 0.5;
+            let mut x0 = bx.floor() as usize;
+            let mut y0 = by.floor() as usize;
+            if x0 >= hw { x0 = hw - 1; }
+            if y0 >= hh { y0 = hh - 1; }
+            let x1 = if x0 + 1 < hw { x0 + 1 } else { hw - 1 };
+            let y1 = if y0 + 1 < hh { y0 + 1 } else { hh - 1 };
+            let tx = bx - (x0 as f64);
+            let ty = by - (y0 as f64);
+            let i00 = (y0 * hw + x0) * 3;
+            let i10 = (y0 * hw + x1) * 3;
+            let i01 = (y1 * hw + x0) * 3;
+            let i11 = (y1 * hw + x1) * 3;
+            let w00 = (1.0 - tx) * (1.0 - ty);
+            let w10 = tx * (1.0 - ty);
+            let w01 = (1.0 - tx) * ty;
+            let w11 = tx * ty;
+            let br = bright[i00] * w00 + bright[i10] * w10 + bright[i01] * w01 + bright[i11] * w11;
+            let bg = bright[i00 + 1] * w00 + bright[i10 + 1] * w10 + bright[i01 + 1] * w01 + bright[i11 + 1] * w11;
+            let bb = bright[i00 + 2] * w00 + bright[i10 + 2] * w10 + bright[i01 + 2] * w01 + bright[i11 + 2] * w11;
+            r += br * bloom_strength;
+            g += bg * bloom_strength;
+            b += bb * bloom_strength;
+
+            // Subtle cinematic corner vignette
+            let vig = 1.0 - vignette_amt * sstep(0.20, 1.80, uu * uu + vv * vv);
+            r *= exposure * vig;
+            g *= exposure * vig;
+            b *= exposure * vig;
+
+            // Rich linear grade: slight saturation + warm highlight lift
+            let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            let sat = 1.14;
+            r = lum + (r - lum) * sat;
+            g = lum + (g - lum) * sat;
+            b = lum + (b - lum) * sat;
+            r *= 1.030;
+            b *= 0.980;
+
+            let tr = aces_channel(r);
+            let tg = aces_channel(g);
+            let tb = aces_channel(b);
+            let dr = clamp01(tr * tr * (3.0 - 2.0 * tr));
+            let dg = clamp01(tg * tg * (3.0 - 2.0 * tg));
+            let db = clamp01(tb * tb * (3.0 - 2.0 * tb));
+            let ar = (dr + (tr - dr) * 0.35).powf(1.0 / 2.2);
+            let ag = (dg + (tg - dg) * 0.35).powf(1.0 / 2.2);
+            let ab = (db + (tb - db) * 0.35).powf(1.0 / 2.2);
+            out.push((clamp01(ar) * 255.0 + 0.5) as u8);
+            out.push((clamp01(ag) * 255.0 + 0.5) as u8);
+            out.push((clamp01(ab) * 255.0 + 0.5) as u8);
+            px += 1;
+        }
+        py += 1;
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+pub struct Renderer {
+    pub width: usize,
+    pub height: usize,
+    pub samples: usize,
+    pub exposure: f64,
+}
+
+impl Renderer {
+    pub fn new(width: usize, height: usize, samples: usize) -> Renderer {
+        Renderer { width: width, height: height, samples: samples, exposure: 0.90 }
+    }
+
+    pub fn render(&self, scene: &Scene, camera: &Camera) -> Vec<u8> {
+        let mut hdr: Vec<f64> = Vec::with_capacity(self.width * self.height * 3);
+        let bvh = build_bvh(&scene.meshes);
+        let cam_pos = camera.position;
+        let fwd = camera.target.sub(cam_pos).normalize();
+        let right = fwd.cross(Vec3::new(0.0, 1.0, 0.0)).normalize();
+        let up = right.cross(fwd).normalize();
+        let ht = camera.fov * 0.5 * PI / 180.0;
+        let fov_tan = ht.sin() / ht.cos();
+        let half_h = fov_tan;
+        let half_w = half_h * camera.aspect;
+
+        let sun_base = scene.sun.direction.normalize();
+        let mut st1 = sun_base.cross(Vec3::new(0.0, 1.0, 0.0));
+        if st1.length() < 1e-4 {
+            st1 = Vec3::new(1.0, 0.0, 0.0);
+        }
+        st1 = st1.normalize();
+        let st2 = sun_base.cross(st1).normalize();
+        let sun_rgb = scene.sun.color.scale(scene.sun.intensity);
+        let rim_dir = scene.rim.direction.normalize();
+        let rim_rgb = scene.rim.color.scale(scene.rim.intensity);
+        let sky_sun = scene.sky_sun.normalize();
+
+        let to_lamp = scene.lamp_position.sub(cam_pos);
+        let lamp_dist = to_lamp.length();
+        let lamp_dir = to_lamp.scale(1.0 / fmax(lamp_dist, 1e-4));
+
+        let cols = if self.samples >= 8 {
+            4usize
+        } else if self.samples >= 4 {
+            2usize
+        } else {
+            1usize
+        };
+        let mut rows = self.samples / cols;
+        if rows < 1 {
+            rows = 1;
+        }
+        let inv_spp = 1.0 / (self.samples as f64);
+        let mut stack: Vec<i32> = Vec::new();
+        let height_px = self.height as f64;
+
+        let mut py = 0usize;
+        while py < self.height {
+            let mut px = 0usize;
+            while px < self.width {
+                let mut cr = 0.0f64;
+                let mut cg = 0.0f64;
+                let mut cb = 0.0f64;
+                let mut s = 0usize;
+                while s < self.samples {
+                    let cx = s % cols;
+                    let cy = (s / cols) % rows;
+                    let jx = rand_unit(px, py, s * 5 + 1);
+                    let jy = rand_unit(px, py, s * 5 + 2);
+                    let ox = (cx as f64 + jx) / (cols as f64);
+                    let oy = (cy as f64 + jy) / (rows as f64);
+                    let ndcx = (2.0 * ((px as f64 + ox) / (self.width as f64)) - 1.0) * half_w;
+                    let ndcy = (1.0 - 2.0 * ((py as f64 + oy) / (self.height as f64))) * half_h;
+                    let rd = fwd.add(right.scale(ndcx)).add(up.scale(ndcy)).normalize();
+                    let hit = trace(
+                        scene, &bvh,
+                        cam_pos.x, cam_pos.y, cam_pos.z,
+                        rd.x, rd.y, rd.z,
+                        &mut stack,
+                    );
+                    let world_t = if hit.hit { hit.t } else { 1e9 };
+                    let cs = trace_char(scene, cam_pos, rd, world_t, fov_tan, height_px);
+                    let mut col = Color::zero();
+                    if cs.hit && cs.alpha >= 0.995 {
+                        col = Color::new(cs.r, cs.g, cs.b);
+                    } else {
+                        if hit.hit {
+                            let j1 = rand_unit(px, py, 1000 + s * 5 + 3) * 2.0 - 1.0;
+                            let j2 = rand_unit(px, py, 1000 + s * 5 + 4) * 2.0 - 1.0;
+                            let ldir = sun_base.add(st1.scale(j1 * 0.035)).add(st2.scale(j2 * 0.035)).normalize();
+                            col = shade(
+                                scene, &bvh, &hit, rd, cam_pos,
+                                ldir, sun_rgb, rim_dir, rim_rgb, &mut stack,
+                            );
+                        } else {
+                            col = sky_color(rd, sky_sun);
+                            let g = fmax(rd.dot(lamp_dir), 0.0);
+                            let g2 = g * g;
+                            let g4 = g2 * g2;
+                            let g8 = g4 * g4;
+                            let g16 = g8 * g8;
+                            let g32 = g16 * g16;
+                            let g64 = g32 * g32;
+                            let g128 = g64 * g64;
+                            let g256 = g128 * g128;
+                            let g512 = g256 * g256;
+                            let halo = g128 * 0.03 + g256 * 0.22 + g512 * 0.60;
+                            col = col.add(Color::new(1.0, 0.72, 0.30).scale(halo));
+                        }
+                        if cs.hit && cs.alpha >= 0.05 {
+                            let inv_a = 1.0 - cs.alpha;
+                            col = Color::new(
+                                cs.r + col.r * inv_a,
+                                cs.g + col.g * inv_a,
+                                cs.b + col.b * inv_a,
+                            );
+                        }
+                    }
+                    cr += col.r;
+                    cg += col.g;
+                    cb += col.b;
+                    s += 1;
+                }
+                hdr.push(cr * inv_spp);
+                hdr.push(cg * inv_spp);
+                hdr.push(cb * inv_spp);
+                px += 1;
+            }
+            py += 1;
+        }
+        post_process(
+            &hdr, self.width, self.height,
+            self.exposure, scene.bloom_strength, scene.vignette,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Film streaming helpers (director demos define build_scene/build_camera)
+// ---------------------------------------------------------------------------
+
+pub const WIDTH: usize = 360;
+pub const HEIGHT: usize = 640;
+pub const FRAMES: usize = 60;
+pub const FPS: f64 = 24.0;
+
+// AnimeRattle consolidated math library — math_clean.rt
+// Requires base_engine.rt (Vec3, Color, PBRMaterial, pbr, clamp01, fract,
+// fmin, fmax, PI). No `fn main()`; safe to concatenate below base_engine.rt.
+//
+// Conventions:
+//   * All easings clamp t and return exactly 0 at t=0 and 1 at t=1.
+//   * Coordinates are Y-up, +Z forward, radians for all angles.
+//   * Palettes are pure data (colors + PBR materials), prefixed pal_<scene>_.
+//   * Keyframes accept sorted time keys; add_key insertion-sorts as a guard.
+
+// ===========================================================================
+// 1. Easings (clamped, exact endpoints)
+// ===========================================================================
+
+pub fn ease_in_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c
+}
+
+pub fn ease_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = 1.0 - c;
+    1.0 - inv * inv
+}
+
+pub fn ease_in_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        2.0 * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * 0.5
+    }
+}
+
+pub fn ease_in_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * c
+}
+
+pub fn ease_out_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = 1.0 - c;
+    1.0 - inv * inv * inv
+}
+
+pub fn ease_in_out_cubic(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        4.0 * c * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * inv * 0.5
+    }
+}
+
+pub fn ease_in_out_quint(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        16.0 * c * c * c * c * c
+    } else {
+        let inv = -2.0 * c + 2.0;
+        1.0 - inv * inv * inv * inv * inv * 0.5
+    }
+}
+
+pub fn smoothstep(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * (3.0 - 2.0 * c)
+}
+
+pub fn smootherstep(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * c * (c * (c * 6.0 - 15.0) + 10.0)
+}
+
+// GLSL-style smoothstep over an arbitrary range [edge0, edge1].
+pub fn smoothstep_range(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let span = edge1 - edge0;
+    if span == 0.0 {
+        return if x < edge0 { 0.0 } else { 1.0 };
+    }
+    smoothstep((x - edge0) / span)
+}
+
+pub const BACK_OVERSHOOT: f64 = 1.70158;
+
+pub fn ease_out_back(t: f64) -> f64 {
+    ease_out_back_custom(t, BACK_OVERSHOOT)
+}
+
+pub fn ease_out_back_custom(t: f64, overshoot: f64) -> f64 {
+    let c = clamp01(t);
+    let inv = c - 1.0;
+    1.0 + inv * inv * ((overshoot + 1.0) * inv + overshoot)
+}
+
+pub fn ease_in_back(t: f64) -> f64 {
+    ease_in_back_custom(t, BACK_OVERSHOOT)
+}
+
+pub fn ease_in_back_custom(t: f64, overshoot: f64) -> f64 {
+    let c = clamp01(t);
+    c * c * ((overshoot + 1.0) * c - overshoot)
+}
+
+pub fn ease_in_out_back(t: f64) -> f64 {
+    let c = clamp01(t);
+    let s = BACK_OVERSHOOT * 1.525;
+    if c < 0.5 {
+        let t2 = 2.0 * c;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 - s))
+    } else {
+        let t2 = 2.0 * c - 2.0;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0)
+    }
+}
+
+// Elastic ease-out with explicit amplitude/period.
+// For amplitude < 1.0 the standard amplitude 1.0 is used, matching the
+// canonical Penner formulation; s = period/(2*PI) * asin(1/amplitude) keeps
+// the curve anchored at 0 for t=0.
+pub fn ease_out_elastic_params(t: f64, amplitude: f64, period: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let mut a = amplitude;
+    let mut p = period;
+    if p <= 0.0 {
+        p = 0.3;
+    }
+    if a < 1.0 {
+        a = 1.0;
+    }
+    let s = if a == 1.0 {
+        p * 0.25
+    } else {
+        (p / (2.0 * PI)) * (1.0 / a).asin()
+    };
+    let decay = (-6.931471805599453 * t).exp(); // 2^(-10 t)
+    a * decay * ((t - s) * (2.0 * PI) / p).sin() + 1.0
+}
+
+pub fn ease_out_elastic(t: f64) -> f64 {
+    ease_out_elastic_params(t, 1.0, 0.3)
+}
+
+pub fn ease_in_elastic(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    1.0 - ease_out_elastic(1.0 - t)
+}
+
+pub fn ease_in_out_elastic(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    if t < 0.5 {
+        0.5 * ease_in_elastic(2.0 * t)
+    } else {
+        0.5 * ease_out_elastic(2.0 * t - 1.0) + 0.5
+    }
+}
+
+pub fn ease_out_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    let n1 = 7.5625;
+    let d1 = 2.75;
+    if c < 1.0 / d1 {
+        n1 * c * c
+    } else if c < 2.0 / d1 {
+        let t2 = c - 1.5 / d1;
+        n1 * t2 * t2 + 0.75
+    } else if c < 2.5 / d1 {
+        let t2 = c - 2.25 / d1;
+        n1 * t2 * t2 + 0.9375
+    } else {
+        let t2 = c - 2.625 / d1;
+        n1 * t2 * t2 + 0.984375
+    }
+}
+
+pub fn ease_in_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    1.0 - ease_out_bounce(1.0 - c)
+}
+
+pub fn ease_in_out_bounce(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        ease_in_bounce(2.0 * c) * 0.5
+    } else {
+        ease_out_bounce(2.0 * c - 1.0) * 0.5 + 0.5
+    }
+}
+
+pub fn ease_out_bounce_velocity(t: f64) -> f64 {
+    let dt = 0.001;
+    (ease_out_bounce(t + dt) - ease_out_bounce(t - dt)) / (2.0 * dt)
+}
+
+pub fn bounce_height(t: f64, num_bounces: f64, damping: f64) -> f64 {
+    if num_bounces <= 0.0 || damping <= 0.0 {
+        return clamp01(t);
+    }
+    let scaled = clamp01(t) * num_bounces;
+    let bounce_idx = scaled.floor();
+    let local_t = scaled - bounce_idx;
+    let amplitude = damping.powf(bounce_idx);
+    let bounce_val = ease_out_bounce(local_t) * amplitude;
+    bounce_val / damping.powf(num_bounces - 1.0)
+}
+
+pub fn bounce_position_y(drop_height: f64, t: f64, num_bounces: f64, damping: f64) -> f64 {
+    let normalized = bounce_height(t, num_bounces, damping);
+    drop_height * (1.0 - normalized)
+}
+
+pub fn landing_squash(t: f64, intensity: f64) -> f64 {
+    let squash_phase = ease_out_bounce(clamp01(t));
+    let recovery = 1.0 - squash_phase;
+    1.0 - recovery * (1.0 - intensity)
+}
+
+pub fn multi_bounce_offset(t: f64, bounces: f64, decay: f64) -> f64 {
+    let ct = clamp01(t);
+    if bounces <= 0.0 {
+        return 0.0;
+    }
+    let raw = ct * bounces;
+    let seg = raw.floor();
+    let local = raw - seg;
+    let amp = decay.powf(seg);
+    let bounce = 4.0 * local * (1.0 - local);
+    amp * bounce
+}
+
+pub fn triangle_wave(t: f64) -> f64 {
+    let f = fract(t);
+    if f < 0.5 {
+        f * 2.0
+    } else {
+        2.0 - f * 2.0
+    }
+}
+
+pub fn sawtooth(t: f64) -> f64 {
+    fract(t)
+}
+
+pub fn ease_cubic_remap(t: f64, a: f64, b: f64) -> f64 {
+    if b == a {
+        return a;
+    }
+    let normalized = (t - a) / (b - a);
+    a + (b - a) * ease_in_out_cubic(normalized)
+}
+
+pub fn smooth_mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * smoothstep(t)
+}
+
+pub fn smoother_mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * smootherstep(t)
+}
+
+pub fn overshoot_lerp(current: f64, target: f64, t: f64, overshoot: f64) -> f64 {
+    let eased = ease_out_back_custom(t, overshoot);
+    current + (target - current) * eased
+}
+
+pub fn smooth_damp(current: f64, target: f64, velocity: &mut f64, smooth_time: f64, dt: f64) -> f64 {
+    let omega = 2.0 / smooth_time;
+    let x = omega * dt;
+    let exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    let change = current - target;
+    let temp = (*velocity + omega * change) * dt;
+    *velocity = (*velocity - omega * temp) * exp;
+    let output = target + (change + temp) * exp;
+    if (target - current > 0.0) == (output > target) {
+        *velocity = (output - target) / dt;
+        return target;
+    }
+    output
+}
+
+pub fn spring_step(pos: f64, vel: &mut f64, target: f64, stiffness: f64, damping: f64, dt: f64) -> f64 {
+    let displacement = pos - target;
+    let spring_force = -stiffness * displacement;
+    let damp_force = -damping * *vel;
+    let accel = spring_force + damp_force;
+    *vel += accel * dt;
+    pos + *vel * dt
+}
+
+pub fn damped_spring(t: f64, frequency: f64, damping: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let omega = 2.0 * PI * frequency;
+    let decay = (-damping * omega * t).exp();
+    let oscillation = (omega * t).cos();
+    decay * oscillation
+}
+
+pub fn spring_pop(t: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    1.0 - (-8.0 * t).exp() * (6.0 * PI * t).cos()
+}
+
+pub fn character_squash_stretch(t: f64) -> f64 {
+    if t <= 0.0 || t >= 1.0 {
+        return 1.0;
+    }
+    let phase = t * PI * 2.0;
+    1.0 + 0.3 * phase.sin() * (-4.0 * t).exp()
+}
+
+pub fn wobble(t: f64, cycles: f64, decay: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let envelope = (-decay * t).exp();
+    envelope * (cycles * 2.0 * PI * t).sin()
+}
+
+pub fn spring_chain(t: f64, links: i32, stiffness: f64) -> f64 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    if links <= 0 {
+        return 1.0;
+    }
+    let count = links as f64;
+    let mut result = 0.0;
+    let mut i = 0;
+    while i < links {
+        let fi = i as f64;
+        let delay = fi * 0.05;
+        let denom = 1.0 - delay * (count - 1.0);
+        let safe_denom = if denom <= 0.05 { 0.05 } else { denom };
+        let local_t = fmax(0.0, t - delay) / safe_denom;
+        let clamped = fmin(1.0, local_t);
+        let freq = stiffness * (1.0 + fi * 0.5);
+        result += damped_spring(clamped, freq, 3.0) / (fi + 1.0);
+        i += 1;
+    }
+    let mut w = 0.0;
+    let mut j = 0;
+    while j < links {
+        w += 1.0 / (j as f64 + 1.0);
+        j += 1;
+    }
+    if w > 0.0 {
+        result /= w;
+    }
+    1.0 - result
+}
+
+// ===========================================================================
+// 2. Scalar / Vec3 / Color interpolation
+// ===========================================================================
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+pub fn lerp_vec3(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    Vec3::new(
+        lerp(a.x, b.x, t),
+        lerp(a.y, b.y, t),
+        lerp(a.z, b.z, t),
+    )
+}
+
+pub fn lerp_color(a: Color, b: Color, t: f64) -> Color {
+    Color::new(
+        lerp(a.r, b.r, t),
+        lerp(a.g, b.g, t),
+        lerp(a.b, b.b, t),
+    )
+}
+
+pub fn lerp_vec3_clamped(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    lerp_vec3(a, b, clamp01(t))
+}
+
+pub fn lerp_color_clamped(a: Color, b: Color, t: f64) -> Color {
+    lerp_color(a, b, clamp01(t))
+}
+
+pub fn inverse_lerp(a: f64, b: f64, x: f64) -> f64 {
+    let span = b - a;
+    if span == 0.0 {
+        return 0.0;
+    }
+    (x - a) / span
+}
+
+pub fn remap(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    lerp(c, d, inverse_lerp(a, b, x))
+}
+
+pub fn remap_clamped(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    lerp(c, d, clamp01(inverse_lerp(a, b, x)))
+}
+
+// Triangular ping-pong of x into [lo, hi] with period 2*(hi-lo).
+pub fn ping_pong(x: f64, lo: f64, hi: f64) -> f64 {
+    let range = hi - lo;
+    if range <= 0.0 {
+        return lo;
+    }
+    let period = 2.0 * range;
+    let mut v = (x - lo) % period;
+    if v < 0.0 {
+        v += period;
+    }
+    if v > range {
+        v = period - v;
+    }
+    lo + v
+}
+
+// Standard 0..1 ping-pong (period 2 in input): 0 -> 0, 0.5 -> 0.5, 1 -> 1.
+pub fn ping_pong01(t: f64) -> f64 {
+    ping_pong(t, 0.0, 1.0)
+}
+
+pub fn mix_by_distance(a: Vec3, b: Vec3, point: Vec3, max_dist: f64) -> Vec3 {
+    let diff = point.sub(a);
+    let dist = (diff.x * diff.x + diff.y * diff.y + diff.z * diff.z).sqrt();
+    if max_dist <= 0.0 {
+        return a;
+    }
+    lerp_vec3(a, b, clamp01(dist / max_dist))
+}
+
+// ===========================================================================
+// 3. Splines: Catmull-Rom (uniform) and cubic Bezier
+// ===========================================================================
+
+// Uniform Catmull-Rom segment: passes through p1 at t=0 and p2 at t=1.
+pub fn catmull_rom_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+
+    let a = p0.scale(-0.5)
+        .add(p1.scale(1.5))
+        .add(p2.scale(-1.5))
+        .add(p3.scale(0.5));
+    let b = p0
+        .add(p1.scale(-2.5))
+        .add(p2.scale(2.0))
+        .add(p3.scale(-0.5));
+    let c = p0.scale(-0.5).add(p2.scale(0.5));
+    let d = p1;
+
+    a.scale(t3).add(b.scale(t2)).add(c.scale(t)).add(d)
+}
+
+pub fn catmull_rom_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+
+    let a = p0.scale(-0.5)
+        .add(p1.scale(1.5))
+        .add(p2.scale(-1.5))
+        .add(p3.scale(0.5));
+    let b = p0
+        .add(p1.scale(-2.5))
+        .add(p2.scale(2.0))
+        .add(p3.scale(-0.5));
+    let c = p0.scale(-0.5).add(p2.scale(0.5));
+
+    a.scale(3.0 * t2).add(b.scale(2.0 * t)).add(c)
+}
+
+pub fn catmull_rom_chain(points: &Vec<Vec3>, t: f64) -> Vec3 {
+    let n = points.len();
+    if n < 2 {
+        return Vec3::zero();
+    }
+    if n == 2 {
+        return lerp_vec3(points[0], points[1], clamp01(t));
+    }
+
+    let ct = clamp01(t);
+    let seg_f = ct * (n as f64 - 1.0);
+    let mut seg = seg_f as i32;
+    if seg > n as i32 - 2 {
+        seg = n as i32 - 2;
+    }
+    let local_t = seg_f - (seg as f64);
+
+    let mut i0 = seg - 1;
+    if i0 < 0 {
+        i0 = 0;
+    }
+    let i1 = seg;
+    let mut i2 = seg + 1;
+    if i2 > n as i32 - 1 {
+        i2 = n as i32 - 1;
+    }
+    let mut i3 = seg + 2;
+    if i3 > n as i32 - 1 {
+        i3 = n as i32 - 1;
+    }
+
+    catmull_rom_vec3(
+        points[i0 as usize],
+        points[i1 as usize],
+        points[i2 as usize],
+        points[i3 as usize],
+        local_t,
+    )
+}
+
+pub fn catmull_rom_sample_curve(points: &Vec<Vec3>, steps: i32) -> Vec<Vec3> {
+    let n = points.len();
+    let mut result: Vec<Vec3> = Vec::new();
+    if n < 2 || steps <= 0 {
+        return result;
+    }
+    let total = steps * (n as i32 - 1);
+    let mut i = 0;
+    while i <= total {
+        let t = (i as f64) / (total as f64);
+        result.push(catmull_rom_chain(points, t));
+        i += 1;
+    }
+    result
+}
+
+pub fn bezier3_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let uu = u * u;
+    let tt = t * t;
+    let b0 = uu * u;
+    let b1 = 3.0 * uu * t;
+    let b2 = 3.0 * u * tt;
+    let b3 = tt * t;
+    p0.scale(b0).add(p1.scale(b1)).add(p2.scale(b2)).add(p3.scale(b3))
+}
+
+pub fn bezier3_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let u = 1.0 - t;
+    let d0 = 3.0 * u * u;
+    let d1 = 6.0 * u * t;
+    let d2 = 3.0 * t * t;
+    p1.sub(p0).scale(d0)
+        .add(p2.sub(p1).scale(d1))
+        .add(p3.sub(p2).scale(d2))
+}
+
+pub fn bezier3_second_derivative(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let a = p2.add(p1.scale(-2.0)).add(p0);
+    let b = p3.add(p2.scale(-2.0)).add(p1);
+    a.scale(6.0 * (1.0 - t)).add(b.scale(6.0 * t))
+}
+
+// Curvature kappa = |v x a| / |v|^3.
+pub fn bezier3_curvature(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> f64 {
+    let v = bezier3_tangent(p0, p1, p2, p3, t);
+    let a = bezier3_second_derivative(p0, p1, p2, p3, t);
+    let cross = v.cross(a);
+    let v2 = v.dot(v);
+    if v2 < 1.0e-12 {
+        return 0.0;
+    }
+    let cross_len = cross.dot(cross).sqrt();
+    cross_len / (v2 * v2.sqrt())
+}
+
+pub fn bezier3_arc_length_approx(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, steps: i32) -> f64 {
+    if steps <= 0 {
+        return 0.0;
+    }
+    let mut total = 0.0;
+    let mut i = 0;
+    while i < steps {
+        let t0 = (i as f64) / (steps as f64);
+        let t1 = ((i + 1) as f64) / (steps as f64);
+        let a = bezier3_vec3(p0, p1, p2, p3, t0);
+        let b = bezier3_vec3(p0, p1, p2, p3, t1);
+        let d = b.sub(a);
+        total += d.length();
+        i += 1;
+    }
+    total
+}
+
+// De Casteljau split; returns (p0, q0, r0, s, s, r1, q2, p3) where s is the
+// point on the curve at t.
+pub fn bezier3_split(
+    p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64,
+) -> (Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3) {
+    let q0 = lerp_vec3(p0, p1, t);
+    let q1 = lerp_vec3(p1, p2, t);
+    let q2 = lerp_vec3(p2, p3, t);
+    let r0 = lerp_vec3(q0, q1, t);
+    let r1 = lerp_vec3(q1, q2, t);
+    let s = lerp_vec3(r0, r1, t);
+    (p0, q0, r0, s, s, r1, q2, p3)
+}
+
+pub fn bezier3_sample_uniform(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if count <= 0 {
+        return pts;
+    }
+    let mut i = 0;
+    while i <= count {
+        let t = (i as f64) / (count as f64);
+        pts.push(bezier3_vec3(p0, p1, p2, p3, t));
+        i += 1;
+    }
+    pts
+}
+
+// Returns (position, unit normal) pairs along the curve.
+pub fn bezier3_normals(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, count: i32) -> Vec<(Vec3, Vec3)> {
+    let mut frames: Vec<(Vec3, Vec3)> = Vec::new();
+    if count <= 0 {
+        return frames;
+    }
+    let mut i = 0;
+    while i <= count {
+        let t = (i as f64) / (count as f64);
+        let pos = bezier3_vec3(p0, p1, p2, p3, t);
+        let tan = bezier3_tangent(p0, p1, p2, p3, t);
+        let tan_len = tan.length();
+        let tan_n = if tan_len > 1.0e-9 { tan.scale(1.0 / tan_len) } else { tan };
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let mut normal = tan_n.cross(up);
+        if normal.length() < 1.0e-4 {
+            normal = tan_n.cross(Vec3::new(1.0, 0.0, 0.0));
+        }
+        normal = normal.normalize();
+        frames.push((pos, normal));
+        i += 1;
+    }
+    frames
+}
+
+// ===========================================================================
+// 4. Orbit / camera math
+// ===========================================================================
+
+// Spherical orbit position around center. Radius is preserved exactly:
+// x = r cos(elev) cos(azim), y = r sin(elev), z = r cos(elev) sin(azim).
+pub fn orbit_pos(center: Vec3, radius: f64, azim_rad: f64, elev_rad: f64) -> Vec3 {
+    let cos_e = elev_rad.cos();
+    let sin_e = elev_rad.sin();
+    let x = radius * cos_e * azim_rad.cos();
+    let y = radius * sin_e;
+    let z = radius * cos_e * azim_rad.sin();
+    center.add(Vec3::new(x, y, z))
+}
+
+// Tangent of the azimuth circle at (azim, elev) scaled by speed.
+pub fn orbit_velocity(azim_rad: f64, elev_rad: f64, speed: f64) -> Vec3 {
+    let cos_e = elev_rad.cos();
+    let vx = -speed * cos_e * azim_rad.sin();
+    let vy = 0.0;
+    let vz = speed * cos_e * azim_rad.cos();
+    Vec3::new(vx, vy, vz)
+}
+
+// Camera/object transform at eye looking toward target (local +Z = forward).
+pub fn orbit_look_at(eye: Vec3, target: Vec3) -> Xform {
+    let dir = target.sub(eye);
+    let len = dir.length();
+    if len < 1.0e-12 {
+        return xf_at(eye, 0.0, 0.0, 0.0);
+    }
+    let dx = dir.x / len;
+    let dy = dir.y / len;
+    let dz = dir.z / len;
+    let ry = dx.atan2(dz);
+    let ny = fmin(fmax(dy, -1.0), 1.0);
+    let rx = 0.0 - ny.asin();
+    xf_at(eye, rx, ry, 0.0)
+}
+
+pub fn orbit_points(center: Vec3, radius: f64, count: i32, azim_offset: f64) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if count <= 0 {
+        return pts;
+    }
+    let cn = count as f64;
+    let mut i = 0;
+    while i < count {
+        let angle = azim_offset + (2.0 * PI * (i as f64) / cn);
+        pts.push(orbit_pos(center, radius, angle, 0.0));
+        i += 1;
+    }
+    pts
+}
+
+pub fn orbit_arc(
+    center: Vec3, radius: f64, azim_start: f64, azim_end: f64, elev: f64, segments: i32,
+) -> Vec<Vec3> {
+    let mut pts: Vec<Vec3> = Vec::new();
+    if segments <= 0 {
+        return pts;
+    }
+    let sn = segments as f64;
+    let mut i = 0;
+    while i <= segments {
+        let t = (i as f64) / sn;
+        let azim = azim_start + t * (azim_end - azim_start);
+        pts.push(orbit_pos(center, radius, azim, elev));
+        i += 1;
+    }
+    pts
+}
+
+// Deterministic camera shake from summed sinusoids; components bounded by amp.
+pub fn cam_shake(t: f64, freq: f64, amp: f64) -> Vec3 {
+    let sx = (t * freq * 1.0).sin() * 0.7
+        + (t * freq * 2.3 + 1.1).sin() * 0.3;
+    let sy = (t * freq * 1.1 + 2.7).sin() * 0.6
+        + (t * freq * 3.1 + 0.5).sin() * 0.4;
+    let sz = (t * freq * 0.9 + 4.3).sin() * 0.5
+        + (t * freq * 2.7 + 3.2).sin() * 0.5;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+pub fn cam_shake_smooth(t: f64, freq: f64, amp: f64, seed: f64) -> Vec3 {
+    let phase = seed * 17.31;
+    let sx = (t * freq + phase).sin() * 0.5
+        + (t * freq * 1.7 + phase + 1.0).sin() * 0.3
+        + (t * freq * 3.1 + phase + 2.5).sin() * 0.2;
+    let sy = (t * freq * 1.1 + phase + 0.5).sin() * 0.5
+        + (t * freq * 2.1 + phase + 1.7).sin() * 0.3
+        + (t * freq * 3.7 + phase + 3.1).sin() * 0.2;
+    let sz = (t * freq * 0.9 + phase + 1.3).sin() * 0.5
+        + (t * freq * 2.5 + phase + 2.3).sin() * 0.3
+        + (t * freq * 4.1 + phase + 0.7).sin() * 0.2;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+pub fn cam_shake_decay(t: f64, freq: f64, amp: f64, duration: f64) -> Vec3 {
+    if t < 0.0 || t > duration || duration <= 0.0 {
+        return Vec3::zero();
+    }
+    let progress = t / duration;
+    let envelope = (1.0 - progress) * (1.0 - progress);
+    return cam_shake(t, freq, amp * envelope)
+}
+
+pub fn cam_shake_impulse(t: f64, freq: f64, amp: f64, impulse_time: f64) -> Vec3 {
+    let dt = t - impulse_time;
+    if dt < 0.0 {
+        return Vec3::zero();
+    }
+    let decay = (-dt * 8.0).exp();
+    let sx = (dt * freq * 1.0).sin() * 0.8
+        + (dt * freq * 2.5 + 0.9).sin() * 0.2;
+    let sy = (dt * freq * 1.2 + 1.5).sin() * 0.7
+        + (dt * freq * 3.0 + 2.1).sin() * 0.3;
+    let sz = (dt * freq * 0.8 + 3.0).sin() * 0.6
+        + (dt * freq * 2.2 + 1.4).sin() * 0.4;
+    Vec3::new(sx * amp * decay, sy * amp * decay, sz * amp * decay)
+}
+
+pub fn cam_shake_octaves(t: f64, freq: f64, amp: f64, octaves: i32) -> Vec3 {
+    let mut result = Vec3::zero();
+    let mut amplitude = amp;
+    let mut current_freq = freq;
+    let mut i = 0;
+    while i < octaves {
+        let fi = i as f64;
+        let ox = (t * current_freq + fi * 1.3).sin()
+            + (t * current_freq * 1.9 + fi * 2.7).sin() * 0.5;
+        let oy = (t * current_freq * 1.1 + fi * 0.7 + 2.1).sin()
+            + (t * current_freq * 2.3 + fi * 1.5 + 0.3).sin() * 0.5;
+        let oz = (t * current_freq * 0.9 + fi * 1.9 + 3.5).sin()
+            + (t * current_freq * 1.7 + fi * 0.4 + 1.8).sin() * 0.5;
+        result = result.add(Vec3::new(ox * amplitude, oy * amplitude, oz * amplitude));
+        amplitude = amplitude * 0.5;
+        current_freq = current_freq * 2.0;
+        i += 1;
+    }
+    result
+}
+
+// ===========================================================================
+// 5. Deterministic value noise + HSV color
+// ===========================================================================
+
+pub fn hash2(ix: i32, iy: i32) -> f64 {
+    let mut h = ix.wrapping_mul(73856093) ^ iy.wrapping_mul(19349663);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4294967296.0
+}
+
+pub fn noise2(x: f64, y: f64) -> f64 {
+    let xf = x.floor();
+    let yf = y.floor();
+    let ix = xf as i32;
+    let iy = yf as i32;
+    let u = smoothstep(x - xf);
+    let v = smoothstep(y - yf);
+    let a = hash2(ix, iy);
+    let b = hash2(ix + 1, iy);
+    let c = hash2(ix, iy + 1);
+    let d = hash2(ix + 1, iy + 1);
+    lerp(lerp(a, b, u), lerp(c, d, u), v)
+}
+
+pub fn fbm2(x: f64, y: f64) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 0.5;
+    let mut max_amp = 0.0;
+    let mut freq_x = x;
+    let mut freq_y = y;
+    let mut i = 0;
+    while i < 4 {
+        value += amplitude * noise2(freq_x, freq_y);
+        max_amp += amplitude;
+        freq_x *= 2.0;
+        freq_y *= 2.0;
+        amplitude *= 0.5;
+        i += 1;
+    }
+    if max_amp > 0.0 { value / max_amp } else { 0.0 }
+}
+
+pub fn hash3f(ix: i32, iy: i32, iz: i32) -> f64 {
+    let mut h = ix.wrapping_mul(374761393)
+        ^ iy.wrapping_mul(1103515245)
+        ^ iz.wrapping_mul(668265263);
+    h ^= h >> 13;
+    h = h.wrapping_mul(1274126177);
+    h ^= h >> 16;
+    let u = (h as u32) as f64;
+    u / 4294967296.0
+}
+
+pub fn noise3(p: Vec3) -> f64 {
+    let px = p.x.floor();
+    let py = p.y.floor();
+    let pz = p.z.floor();
+    let ix = px as i32;
+    let iy = py as i32;
+    let iz = pz as i32;
+    let ux = smoothstep(p.x - px);
+    let uy = smoothstep(p.y - py);
+    let uz = smoothstep(p.z - pz);
+
+    let n000 = hash3f(ix, iy, iz);
+    let n100 = hash3f(ix + 1, iy, iz);
+    let n010 = hash3f(ix, iy + 1, iz);
+    let n110 = hash3f(ix + 1, iy + 1, iz);
+    let n001 = hash3f(ix, iy, iz + 1);
+    let n101 = hash3f(ix + 1, iy, iz + 1);
+    let n011 = hash3f(ix, iy + 1, iz + 1);
+    let n111 = hash3f(ix + 1, iy + 1, iz + 1);
+
+    let nx00 = lerp(n000, n100, ux);
+    let nx10 = lerp(n010, n110, ux);
+    let nx01 = lerp(n001, n101, ux);
+    let nx11 = lerp(n011, n111, ux);
+    let nxy0 = lerp(nx00, nx10, uy);
+    let nxy1 = lerp(nx01, nx11, uy);
+    lerp(nxy0, nxy1, uz)
+}
+
+pub fn fbm3(p: Vec3) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 1.0;
+    let mut max_amp = 0.0;
+    let mut frequency = 1.0;
+    let mut i = 0;
+    while i < 4 {
+        value += amplitude * noise3(p.scale(frequency));
+        max_amp += amplitude;
+        amplitude *= 0.5;
+        frequency *= 2.0;
+        i += 1;
+    }
+    if max_amp > 0.0 { value / max_amp } else { 0.0 }
+}
+
+pub fn color_from_hsv(h: f64, s: f64, v: f64) -> Color {
+    let hh = fract(h) * 6.0;
+    let sat = clamp01(s);
+    let val = clamp01(v);
+    let c = val * sat;
+    let x = c * (1.0 - (hh % 2.0 - 1.0).abs());
+    let m = val - c;
+    let (r, g, b) = if hh < 1.0 {
+        (c, x, 0.0)
+    } else if hh < 2.0 {
+        (x, c, 0.0)
+    } else if hh < 3.0 {
+        (0.0, c, x)
+    } else if hh < 4.0 {
+        (0.0, x, c)
+    } else if hh < 5.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    Color::new(r + m, g + m, b + m)
+}
+
+pub fn color_warmth(c: Color, shift: f64) -> Color {
+    let warm = Color::new(1.0 + shift * 0.3, 1.0, 1.0 - shift * 0.3);
+    let cool = Color::new(1.0 - shift * 0.3, 1.0, 1.0 + shift * 0.3);
+    if shift >= 0.0 {
+        c.mul(warm)
+    } else {
+        c.mul(cool)
+    }
+}
+
+// ===========================================================================
+// 6. Keyframes: unified sorted-key evaluation for scalar and Vec3
+// ===========================================================================
+
+// Ease selector for keyframe segments.
+pub const KF_EASE_SMOOTH: i32 = 0; // smoothstep (C1-continuous, default)
+pub const KF_EASE_LINEAR: i32 = 1;
+pub const KF_EASE_CUBIC: i32 = 2; // ease_in_out_cubic
+
+pub fn kf_ease(u: f64, ease: i32) -> f64 {
+    let c = clamp01(u);
+    if ease == KF_EASE_LINEAR {
+        c
+    } else if ease == KF_EASE_CUBIC {
+        ease_in_out_cubic(c)
+    } else {
+        smoothstep(c)
+    }
+}
+
+pub struct KfScalar {
+    keys: Vec<(f64, f64)>,
+}
+
+impl KfScalar {
+    pub fn new() -> KfScalar {
+        KfScalar { keys: Vec::new() }
+    }
+
+    pub fn add_key(&mut self, time: f64, value: f64) {
+        self.keys.push((time, value));
+        let mut i = self.keys.len() - 1;
+        while i > 0 && self.keys[i].0 < self.keys[i - 1].0 {
+            let tmp = self.keys[i];
+            self.keys[i] = self.keys[i - 1];
+            self.keys[i - 1] = tmp;
+            i = i - 1;
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> f64 {
+        eval_kf_scalar(&self.keys, t)
+    }
+
+    pub fn eval_eased(&self, t: f64, ease: i32) -> f64 {
+        eval_kf_scalar_eased(&self.keys, t, ease)
+    }
+
+    pub fn len(&self) -> f64 {
+        self.keys.len() as f64
+    }
+}
+
+pub fn eval_kf_scalar_eased(keys: &Vec<(f64, f64)>, t: f64, ease: i32) -> f64 {
+    let n = keys.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n == 1 {
+        return keys[0].1;
+    }
+    if t <= keys[0].0 {
+        return keys[0].1;
+    }
+    if t >= keys[n - 1].0 {
+        return keys[n - 1].1;
+    }
+    let mut lo = 0usize;
+    let mut hi = n - 1;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if keys[mid].0 <= t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t0 = keys[lo].0;
+    let t1 = keys[hi].0;
+    let span = t1 - t0;
+    if span <= 0.0 {
+        return keys[hi].1;
+    }
+    let u = (t - t0) / span;
+    let e = kf_ease(u, ease);
+    keys[lo].1 + (keys[hi].1 - keys[lo].1) * e
+}
+
+pub fn eval_kf_scalar(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    eval_kf_scalar_eased(keys, t, KF_EASE_SMOOTH)
+}
+
+pub fn eval_kf_scalar_linear(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    eval_kf_scalar_eased(keys, t, KF_EASE_LINEAR)
+}
+
+pub struct KfVec3 {
+    times: Vec<f64>,
+    vals: Vec<Vec3>,
+}
+
+impl KfVec3 {
+    pub fn new() -> KfVec3 {
+        KfVec3 { times: Vec::new(), vals: Vec::new() }
+    }
+
+    pub fn add_key(&mut self, time: f64, value: Vec3) {
+        self.times.push(time);
+        self.vals.push(value);
+        let mut i = self.times.len() - 1;
+        while i > 0 && self.times[i] < self.times[i - 1] {
+            let tt = self.times[i];
+            self.times[i] = self.times[i - 1];
+            self.times[i - 1] = tt;
+            let vv = self.vals[i];
+            self.vals[i] = self.vals[i - 1];
+            self.vals[i - 1] = vv;
+            i = i - 1;
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> Vec3 {
+        eval_kf_vec3(&self.times, &self.vals, t)
+    }
+
+    pub fn eval_eased(&self, t: f64, ease: i32) -> Vec3 {
+        eval_kf_vec3_eased(&self.times, &self.vals, t, ease)
+    }
+
+    pub fn len(&self) -> f64 {
+        self.times.len() as f64
+    }
+}
+
+pub fn eval_kf_vec3_eased(
+    times: &Vec<f64>, vals: &Vec<Vec3>, t: f64, ease: i32,
+) -> Vec3 {
+    let n_t = times.len();
+    let n_v = vals.len();
+    let n = if n_t < n_v { n_t } else { n_v };
+    if n == 0 {
+        return Vec3::zero();
+    }
+    if n == 1 || t <= times[0] {
+        return vals[0];
+    }
+    if t >= times[n - 1] {
+        return vals[n - 1];
+    }
+    let mut lo = 0usize;
+    let mut hi = n - 1;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] <= t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t0 = times[lo];
+    let t1 = times[hi];
+    let span = t1 - t0;
+    if span <= 0.0 {
+        return vals[hi];
+    }
+    let u = (t - t0) / span;
+    let e = kf_ease(u, ease);
+    lerp_vec3(vals[lo], vals[hi], e)
+}
+
+pub fn eval_kf_vec3(times: &Vec<f64>, vals: &Vec<Vec3>, t: f64) -> Vec3 {
+    eval_kf_vec3_eased(times, vals, t, KF_EASE_SMOOTH)
+}
+
+// ===========================================================================
+// 7. Shot timing + beat clock
+// ===========================================================================
+
+pub fn shot_local_t(global_t: f64, start: f64, end: f64) -> f64 {
+    let duration = end - start;
+    if duration <= 0.0 {
+        return 0.0;
+    }
+    clamp01((global_t - start) / duration)
+}
+
+pub fn beat_pulse(t: f64, bpm: f64) -> f64 {
+    if bpm <= 0.0 {
+        return 0.0;
+    }
+    let beat_duration = 60.0 / bpm;
+    let phase = fract(t / beat_duration);
+    let envelope = 1.0 - phase;
+    envelope * envelope * envelope
+}
+
+// ===========================================================================
+// 8. Palette: Canyon / Western
+// ===========================================================================
+
+pub fn pal_canyon_terracotta() -> Color {
+    Color::new(0.80, 0.36, 0.22)
+}
+pub fn pal_canyon_ochre() -> Color {
+    Color::new(0.82, 0.62, 0.18)
+}
+pub fn pal_canyon_rust() -> Color {
+    Color::new(0.65, 0.28, 0.12)
+}
+pub fn pal_canyon_sage() -> Color {
+    Color::new(0.48, 0.58, 0.38)
+}
+pub fn pal_canyon_brass() -> Color {
+    Color::new(0.78, 0.62, 0.22)
+}
+pub fn pal_canyon_weathered_wood() -> Color {
+    Color::new(0.52, 0.40, 0.28)
+}
+pub fn pal_canyon_sandstone() -> Color {
+    Color::new(0.85, 0.72, 0.52)
+}
+pub fn pal_canyon_dried_mud() -> Color {
+    Color::new(0.72, 0.58, 0.40)
+}
+pub fn pal_canyon_iron_stain() -> Color {
+    Color::new(0.55, 0.22, 0.10)
+}
+pub fn pal_canyon_dusty_rose() -> Color {
+    Color::new(0.72, 0.45, 0.38)
+}
+pub fn pal_canyon_shadow() -> Color {
+    Color::new(0.28, 0.18, 0.14)
+}
+pub fn pal_canyon_sun_bleached() -> Color {
+    Color::new(0.90, 0.84, 0.70)
+}
+pub fn pal_canyon_lantern_glow() -> Color {
+    Color::new(0.95, 0.80, 0.40)
+}
+pub fn pal_canyon_wrought_iron() -> Color {
+    Color::new(0.20, 0.18, 0.16)
+}
+pub fn pal_canyon_copper_patina() -> Color {
+    Color::new(0.30, 0.55, 0.45)
+}
+
+pub fn pal_canyon_mat_terracotta() -> PBRMaterial {
+    pbr(pal_canyon_terracotta(), 0.75, 0.0, 0)
+}
+pub fn pal_canyon_mat_ochre() -> PBRMaterial {
+    pbr(pal_canyon_ochre(), 0.70, 0.0, 0)
+}
+pub fn pal_canyon_mat_rust() -> PBRMaterial {
+    pbr(pal_canyon_rust(), 0.85, 0.15, 0)
+}
+pub fn pal_canyon_mat_sage() -> PBRMaterial {
+    pbr(pal_canyon_sage(), 0.65, 0.0, 0)
+}
+pub fn pal_canyon_mat_brass() -> PBRMaterial {
+    pbr(pal_canyon_brass(), 0.35, 0.90, 0)
+}
+pub fn pal_canyon_mat_weathered_wood() -> PBRMaterial {
+    pbr(pal_canyon_weathered_wood(), 0.90, 0.0, 0)
+}
+pub fn pal_canyon_mat_sandstone() -> PBRMaterial {
+    pbr(pal_canyon_sandstone(), 0.80, 0.0, 0)
+}
+pub fn pal_canyon_mat_dried_mud() -> PBRMaterial {
+    pbr(pal_canyon_dried_mud(), 0.85, 0.0, 0)
+}
+pub fn pal_canyon_mat_iron_stain() -> PBRMaterial {
+    pbr(pal_canyon_iron_stain(), 0.80, 0.20, 0)
+}
+pub fn pal_canyon_mat_dusty_rose() -> PBRMaterial {
+    pbr(pal_canyon_dusty_rose(), 0.70, 0.0, 0)
+}
+pub fn pal_canyon_mat_shadow() -> PBRMaterial {
+    pbr(pal_canyon_shadow(), 0.90, 0.0, 0)
+}
+pub fn pal_canyon_mat_sun_bleached() -> PBRMaterial {
+    pbr(pal_canyon_sun_bleached(), 0.75, 0.0, 0)
+}
+pub fn pal_canyon_mat_lantern_glow() -> PBRMaterial {
+    pbr(pal_canyon_lantern_glow(), 0.30, 0.0, 0)
+}
+pub fn pal_canyon_mat_wrought_iron() -> PBRMaterial {
+    pbr(pal_canyon_wrought_iron(), 0.60, 0.85, 0)
+}
+pub fn pal_canyon_mat_copper_patina() -> PBRMaterial {
+    pbr(pal_canyon_copper_patina(), 0.70, 0.30, 0)
+}
+
+// ===========================================================================
+// 9. Palette: Kitchen
+// ===========================================================================
+
+pub fn pal_kitchen_warm_marble() -> Color {
+    Color::new(0.92, 0.88, 0.82)
+}
+pub fn pal_kitchen_ceramic_cream() -> Color {
+    Color::new(0.96, 0.93, 0.85)
+}
+pub fn pal_kitchen_cast_iron() -> Color {
+    Color::new(0.18, 0.17, 0.16)
+}
+pub fn pal_kitchen_emerald_glass() -> Color {
+    Color::new(0.12, 0.55, 0.38)
+}
+pub fn pal_kitchen_golden_oil() -> Color {
+    Color::new(0.88, 0.72, 0.22)
+}
+pub fn pal_kitchen_curd_white() -> Color {
+    Color::new(0.98, 0.97, 0.94)
+}
+pub fn pal_kitchen_walnut_wood() -> Color {
+    Color::new(0.45, 0.30, 0.18)
+}
+pub fn pal_kitchen_copper_accent() -> Color {
+    Color::new(0.78, 0.42, 0.25)
+}
+
+pub fn pal_kitchen_mat_warm_marble() -> PBRMaterial {
+    pbr(pal_kitchen_warm_marble(), 0.25, 0.0, 1)
+}
+pub fn pal_kitchen_mat_ceramic_cream() -> PBRMaterial {
+    pbr(pal_kitchen_ceramic_cream(), 0.35, 0.0, 2)
+}
+pub fn pal_kitchen_mat_cast_iron() -> PBRMaterial {
+    pbr(pal_kitchen_cast_iron(), 0.65, 0.85, 0)
+}
+pub fn pal_kitchen_mat_emerald_glass() -> PBRMaterial {
+    PBRMaterial::new(pal_kitchen_emerald_glass())
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(pal_kitchen_emerald_glass(), 0.15)
+        .with_pattern(3)
+}
+pub fn pal_kitchen_mat_golden_oil() -> PBRMaterial {
+    PBRMaterial::new(pal_kitchen_golden_oil())
+        .with_roughness(0.10)
+        .with_metalness(0.30)
+        .with_emissive(pal_kitchen_golden_oil(), 0.08)
+        .with_pattern(4)
+}
+pub fn pal_kitchen_mat_curd_white() -> PBRMaterial {
+    pbr(pal_kitchen_curd_white(), 0.55, 0.0, 5)
+}
+pub fn pal_kitchen_mat_walnut_wood() -> PBRMaterial {
+    pbr(pal_kitchen_walnut_wood(), 0.50, 0.0, 2)
+}
+pub fn pal_kitchen_mat_copper_accent() -> PBRMaterial {
+    pbr(pal_kitchen_copper_accent(), 0.30, 0.90, 0)
+}
+
+// ===========================================================================
+// 10. Palette: Studio
+// ===========================================================================
+
+pub fn pal_studio_teal_dark() -> Color {
+    Color::new(0.063, 0.137, 0.161)
+}
+pub fn pal_studio_gold() -> Color {
+    Color::new(1.0, 0.816, 0.392)
+}
+pub fn pal_studio_jade() -> Color {
+    Color::new(0.208, 0.816, 0.498)
+}
+pub fn pal_studio_alert_red() -> Color {
+    Color::new(1.0, 0.302, 0.310)
+}
+pub fn pal_studio_chrome() -> Color {
+    Color::new(0.82, 0.84, 0.86)
+}
+pub fn pal_studio_chrome_dark() -> Color {
+    Color::new(0.38, 0.40, 0.42)
+}
+pub fn pal_studio_ambient_sky() -> Color {
+    Color::new(0.04, 0.08, 0.10)
+}
+pub fn pal_studio_ambient_ground() -> Color {
+    Color::new(0.02, 0.03, 0.04)
+}
+
+pub fn pal_studio_mat_teal_dark() -> PBRMaterial {
+    pbr(pal_studio_teal_dark(), 0.70, 0.02, 0)
+}
+pub fn pal_studio_mat_gold() -> PBRMaterial {
+    pbr(pal_studio_gold(), 0.25, 0.95, 0)
+}
+pub fn pal_studio_mat_jade() -> PBRMaterial {
+    pbr(pal_studio_jade(), 0.35, 0.10, 0)
+}
+pub fn pal_studio_mat_alert_red() -> PBRMaterial {
+    PBRMaterial::new(pal_studio_alert_red())
+        .with_roughness(0.30)
+        .with_metalness(0.05)
+        .with_emissive(pal_studio_alert_red(), 0.60)
+        .with_pattern(0)
+}
+pub fn pal_studio_mat_chrome() -> PBRMaterial {
+    pbr(pal_studio_chrome(), 0.08, 1.0, 0)
+}
+pub fn pal_studio_mat_chrome_dark() -> PBRMaterial {
+    pbr(pal_studio_chrome_dark(), 0.15, 0.90, 0)
+}
+
+// ===========================================================================
+// 11. Layout helpers
+// ===========================================================================
+
+pub fn stack_y(base_y: f64, h: f64) -> f64 {
+    base_y + h
+}
+
+pub fn stack_y_center(base_y: f64, h: f64) -> f64 {
+    base_y + h * 0.5
+}
+
+pub fn stack_y_gap(base_y: f64, h: f64, gap: f64) -> f64 {
+    base_y + h + gap
+}
+
+pub fn stack_total_height(item_h: f64, count: f64, gap: f64) -> f64 {
+    if count <= 0.0 {
+        return 0.0;
+    }
+    count * item_h + (count - 1.0) * gap
+}
+
+// X/Z plane grid position (3D layout).
+pub fn grid_pos(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    Vec3::new(col * spacing, 0.0, row * spacing)
+}
+
+pub fn grid_pos_centered(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    let half = (cols - 1.0) * spacing * 0.5;
+    Vec3::new(col * spacing - half, 0.0, row * spacing - half)
+}
+
+// X/Y plane grid position (2D layout).
+pub fn grid_pos_xy(idx: f64, cols: f64, spacing: f64) -> Vec3 {
+    let col = idx % cols;
+    let row = (idx - col) / cols;
+    Vec3::new(col * spacing, row * spacing, 0.0)
+}
+
+pub fn grid_rows(count: f64, cols: f64) -> f64 {
+    if cols <= 0.0 {
+        return 0.0;
+    }
+    let r = count / cols;
+    let floored = r.floor();
+    if r > floored { floored + 1.0 } else { floored }
+}
+
+// AnimeRattle consolidated 2D SDF library — sdf2d_clean.rt
+// Pure Rattle. Concatenate below studio_engine.rt (or import as a library crate).
+// Requires: PI, Color, clamp01, fmin, fmax from the engine.
+//
+// Conventions:
+//   * All coordinates are 2D in pixels/world units; +Y is up; angles in radians.
+//   * Every sd2_* function returns a signed distance: negative inside, zero on
+//     the boundary, positive outside.
+//   * Stroke thickness parameters (`thick`, `stroke`) are full widths; the
+//     half-width is thick * 0.5. `r` in capsule/ring functions is the radius.
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn sd2_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn sd2_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+// ---------------------------------------------------------------------------
+// Core primitives (all exact signed distances except ellipse approximation)
+// ---------------------------------------------------------------------------
+
+pub fn sd2_circle(px: f64, py: f64, r: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    d - r
+}
+
+// First-order gradient-corrected ellipse distance (exact sign & boundary).
+pub fn sd2_ellipse(px: f64, py: f64, rx: f64, ry: f64) -> f64 {
+    let arx = rx.abs();
+    let ary = ry.abs();
+    if arx < 1.0e-9 || ary < 1.0e-9 {
+        return (px * px + py * py).sqrt() - fmax(arx, ary);
+    }
+    let ax = px / arx;
+    let ay = py / ary;
+    let k0 = (ax * ax + ay * ay).sqrt();
+    if k0 < 1.0e-9 {
+        return -fmin(arx, ary);
+    }
+    let bx = px / (arx * arx);
+    let by = py / (ary * ary);
+    let k1 = (bx * bx + by * by).sqrt();
+    if k1 < 1.0e-12 {
+        return -fmin(arx, ary);
+    }
+    k0 * (k0 - 1.0) / k1
+}
+
+// bx/by are outer half-extents (the rounding radius r is included inside them).
+pub fn sd2_round_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let rr = fmax(fmin(r, fmin(bx, by)), 0.0);
+    let qx = px.abs() - (bx - rr);
+    let qy = py.abs() - (by - rr);
+    let ox = fmax(qx, 0.0);
+    let oy = fmax(qy, 0.0);
+    let outside = (ox * ox + oy * oy).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - rr
+}
+
+pub fn sd2_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_seg_dist(px, py, ax, ay, bx, by) - r
+}
+
+// Exact signed distance to a triangle given by three vertices (winding agnostic).
+pub fn sd2_triangle(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+) -> f64 {
+    let d0 = sd2_seg_dist(px, py, ax, ay, bx, by);
+    let d1 = sd2_seg_dist(px, py, bx, by, cx, cy);
+    let d2 = sd2_seg_dist(px, py, cx, cy, ax, ay);
+    let d = fmin(d0, fmin(d1, d2));
+
+    let s0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    let s1 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    let s2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    let has_neg = (s0 < 0.0) || (s1 < 0.0) || (s2 < 0.0);
+    let has_pos = (s0 > 0.0) || (s1 > 0.0) || (s2 > 0.0);
+    if has_neg && has_pos {
+        d
+    } else {
+        -d
+    }
+}
+
+// Five-point star pointing +Y. r = outer radius, rf = inner/outer radius ratio.
+pub fn sd2_star5(px: f64, py: f64, r: f64, rf: f64) -> f64 {
+    let k1x = 0.809016994375;
+    let k1y = -0.587785252292;
+    let k2x = -k1x;
+    let k2y = k1y;
+
+    let mut qx = px.abs();
+    let mut qy = py;
+
+    let d1 = qx * k1x + qy * k1y;
+    if d1 > 0.0 {
+        qx -= 2.0 * d1 * k1x;
+        qy -= 2.0 * d1 * k1y;
+    }
+    let d2 = qx * k2x + qy * k2y;
+    if d2 > 0.0 {
+        qx -= 2.0 * d2 * k2x;
+        qy -= 2.0 * d2 * k2y;
+    }
+    qx = qx.abs();
+    qy -= r;
+
+    let bax = rf * (-k1y);
+    let bay = rf * k1x - 1.0;
+    let denom = bax * bax + bay * bay;
+    let h = if denom < 1.0e-12 {
+        0.0
+    } else {
+        fmax(fmin((qx * bax + qy * bay) / denom, r), 0.0)
+    };
+    let ex = qx - bax * h;
+    let ey = qy - bay * h;
+    let dist = (ex * ex + ey * ey).sqrt();
+    let cross = qy * bax - qx * bay;
+    if cross < 0.0 {
+        -dist
+    } else {
+        dist
+    }
+}
+
+// Circular arc of radius r and full thickness `thick`, centred on the -Y axis
+// (a U/smile arc), spanning +/- half_angle radians.
+pub fn sd2_arc(px: f64, py: f64, r: f64, half_angle: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let ha = half_angle.abs();
+    let half_t = thick * 0.5;
+
+    if ha >= PI {
+        return (d - r).abs() - half_t;
+    }
+
+    let mut ang = py.atan2(px) + PI * 0.5;
+    if ang > PI {
+        ang -= 2.0 * PI;
+    }
+    if ang < -PI {
+        ang += 2.0 * PI;
+    }
+
+    if ang.abs() <= ha {
+        (d - r).abs() - half_t
+    } else {
+        let a1 = -PI * 0.5 + ha;
+        let a2 = -PI * 0.5 - ha;
+        let e1x = r * a1.cos();
+        let e1y = r * a1.sin();
+        let e2x = r * a2.cos();
+        let e2y = r * a2.sin();
+        let d1 = ((px - e1x) * (px - e1x) + (py - e1y) * (py - e1y)).sqrt();
+        let d2 = ((px - e2x) * (px - e2x) + (py - e2y) * (py - e2y)).sqrt();
+        fmin(d1, d2) - half_t
+    }
+}
+
+pub fn sd2_ring(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    (d - r).abs() - thick * 0.5
+}
+
+// Stroke distance to a quadratic bezier polyline, 32 segments.
+// `thick` is the full stroke width.
+pub fn sd2_bezier_quad(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+    thick: f64,
+) -> f64 {
+    let steps = 32;
+    let mut best = 1.0e18;
+    let mut prev_x = ax;
+    let mut prev_y = ay;
+    let mut i = 1;
+    while i <= steps {
+        let t = (i as f64) / (steps as f64);
+        let mt = 1.0 - t;
+        let w0 = mt * mt;
+        let w1 = 2.0 * mt * t;
+        let w2 = t * t;
+        let cur_x = w0 * ax + w1 * bx + w2 * cx;
+        let cur_y = w0 * ay + w1 * by + w2 * cy;
+        let dist = sd2_seg_dist(px, py, prev_x, prev_y, cur_x, cur_y);
+        if dist < best {
+            best = dist;
+        }
+        prev_x = cur_x;
+        prev_y = cur_y;
+        i += 1;
+    }
+    best - thick * 0.5
+}
+
+// ---------------------------------------------------------------------------
+// Iconographic SDFs
+// ---------------------------------------------------------------------------
+
+pub fn sd2_speech_bubble(px: f64, py: f64, w: f64, h: f64) -> f64 {
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let r = fmin(hw, hh) * 0.35;
+    let body = sd2_round_box(px, py, hw, hh, r);
+
+    let bx = -hw * 0.30;
+    let tax = bx - w * 0.11;
+    let tbx = bx + w * 0.11;
+    let tipx = -hw * 0.62;
+    let tipy = -hh - h * 0.42;
+    let tail = sd2_triangle(px, py, tax, -hh, tbx, -hh, tipx, tipy);
+    fmin(body, tail)
+}
+
+// Signed check-mark glyph scaled by `scale` (stroke half-width 0.10 * scale).
+pub fn sd2_check(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let short = sd2_capsule(x, y, -0.42, 0.04, -0.12, -0.26, 0.10);
+    let long = sd2_capsule(x, y, -0.12, -0.26, 0.44, 0.34, 0.10);
+    fmin(short, long) * s
+}
+
+// Diagonal X glyph scaled by `scale` (stroke radius 0.10 * scale, half arm 0.36).
+pub fn sd2_cross(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let a = 0.36;
+    let d1 = sd2_capsule(x, y, -a, -a, a, a, 0.10);
+    let d2 = sd2_capsule(x, y, -a, a, a, -a, 0.10);
+    fmin(d1, d2) * s
+}
+
+// Rounded triangle with an exclamation cut-out.
+pub fn sd2_warning_icon(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let tri = sd2_triangle(x, y, 0.0, 0.46, -0.42, -0.30, 0.42, -0.30);
+    let bar = sd2_capsule(x, y, 0.0, 0.18, 0.0, 0.02, 0.055);
+    let dot = sd2_circle(x, y + 0.14, 0.055);
+    let excl = fmin(bar, dot);
+    fmax(tri, -excl) * s
+}
+
+// ---------------------------------------------------------------------------
+// Boolean ops + ink compositing
+// ---------------------------------------------------------------------------
+
+// Quadratic smooth-min: C1-continuous union of two SDFs with blend radius k.
+pub fn op_smooth_union(d1: f64, d2: f64, k: f64) -> f64 {
+    if k <= 0.0 {
+        return fmin(d1, d2);
+    }
+    let h = clamp01(0.5 + 0.5 * (d2 - d1) / k);
+    d2 + (d1 - d2) * h - k * h * (1.0 - h)
+}
+
+// Composite an inked shape over a base layer.
+// Fill covers d <= 0; the ink outline occupies d in [0, stroke] (outer stroke).
+pub fn ink_layer(
+    base: Color,
+    base_a: f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) -> (Color, f64) {
+    let aaw = fmax(aa, 1.0e-6);
+    let fill_cov = 1.0 - sd2_sstep(-aaw, aaw, d);
+    let ink_cov = 1.0 - sd2_sstep(-aaw, aaw, d - stroke);
+
+    let c1 = base.mix(ink, ink_cov);
+    let a1 = ink_cov + clamp01(base_a) * (1.0 - ink_cov);
+    let c2 = c1.mix(fill, fill_cov);
+    let a2 = fill_cov + a1 * (1.0 - fill_cov);
+    (c2, clamp01(a2))
+}
+
+// AnimeRattle consolidated 3D asset library — assets_clean.rt
+// Pure Rattle. Concatenate below studio_engine.rt (or import as a library crate).
+// Requires: Vec3, Color, PBRMaterial, PointLight, Scene, add_box, add_sphere,
+// add_ellipsoid, xf_at, xf_child, pbr, clamp01, fract, fmin, fmax, PI.
+//
+// Every asset exports the uniform signature:
+//   add_clean_<asset>(scene: &mut Scene, pos: Vec3, t: f64)
+// Anchor conventions (documented per asset):
+//   * rice_macro, bacillus_spores, prebiotic_fibers, temp_gauge_3d: pos = center
+//   * oil_droplets, label_flip_pack, sparkle_burst, rail_lantern: pos = base/origin
+//   * dining_table, wooden_crate: pos = floor anchor (y = ground)
+//   * chalkboard: pos = board center
+//   * cloud_deck: pos = deck group origin (all decks are offset from pos)
+//
+// All ellipsoid/sphere scales are strictly positive (no zero-scale geometry)
+// and no opaque primitive encloses a hidden detail layer.
+
+// Deterministic hash-based RNG, independent of engine-private helpers.
+fn ac_rand(i: usize, k: usize) -> f64 {
+    let mut s: u64 = (i as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (k as u64).wrapping_mul(0xBF58476D1CE4E5B9)
+        ^ 0x94D049BB133111EB;
+    s ^= s >> 30;
+    s = s.wrapping_mul(0xBF58476D1CE4E5B9);
+    s ^= s >> 27;
+    s = s.wrapping_mul(0x94D049BB133111EB);
+    s ^= s >> 31;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+fn ac_temp_color(x: f64) -> Color {
+    let v = clamp01(x);
+    let cool = Color::new(0.10, 0.20, 1.00);
+    let mid = Color::new(0.10, 0.90, 0.30);
+    let warm = Color::new(1.00, 0.70, 0.05);
+    let hot = Color::new(1.00, 0.10, 0.05);
+    if v < 0.33 {
+        cool.mix(mid, v / 0.33)
+    } else if v < 0.66 {
+        mid.mix(warm, (v - 0.33) / 0.33)
+    } else {
+        warm.mix(hot, (v - 0.66) / 0.34)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Food-tech macro: rice grains + steam
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_rice_macro(scene: &mut Scene, pos: Vec3, t: f64) {
+    let grain_mat = PBRMaterial::new(Color::new(0.95, 0.92, 0.85))
+        .with_roughness(0.35)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.05, 0.04, 0.02), 0.02);
+    let wet_mat = PBRMaterial::new(Color::new(0.90, 0.88, 0.80))
+        .with_roughness(0.15)
+        .with_metalness(0.0);
+    let steam_mat = PBRMaterial::new(Color::new(1.0, 1.0, 1.0))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.90, 0.90, 0.85), 0.05);
+
+    let mut i = 0;
+    while i < 18 {
+        let fi = i as f64;
+        let angle = fi * 2.399963 + t * 0.3;
+        let r = 0.25 + 0.55 * ac_rand(i, 0);
+        let h_off = (ac_rand(i, 1) - 0.5) * 0.45;
+        let gx = pos.x + r * angle.cos() * 0.55;
+        let gy = pos.y + h_off;
+        let gz = pos.z + r * angle.sin() * 0.55;
+
+        let rx = (ac_rand(i, 2) - 0.5) * 1.1 + t * 0.08;
+        let ry = (ac_rand(i, 3) - 0.5) * 1.1;
+        let rz = (ac_rand(i, 4) - 0.5) * 0.8;
+
+        let thick = 0.24 + ac_rand(i, 6) * 0.08;
+        let elong = 1.9 + ac_rand(i, 5) * 0.5;
+        let mat = if ac_rand(i, 7) > 0.6 { wet_mat } else { grain_mat };
+
+        let xf = xf_at(Vec3::new(gx, gy, gz), rx, ry, rz);
+        add_ellipsoid(scene, xf, thick, thick * elong, thick, mat);
+        i += 1;
+    }
+
+    let mut j = 0;
+    while j < 10 {
+        let fj = j as f64;
+        let a = fj * 1.8 + t * 0.15;
+        let rr = 0.15 + ac_rand(j, 10) * 0.4;
+        let sx = pos.x + rr * a.cos();
+        let sy = pos.y + (ac_rand(j, 11) - 0.5) * 0.35;
+        let sz = pos.z + rr * a.sin();
+        let srx = ac_rand(j, 12) * PI;
+        let sry = ac_rand(j, 13) * PI;
+        let srz = ac_rand(j, 14) * PI;
+        let st = 0.10 + ac_rand(j, 15) * 0.06;
+        let xf = xf_at(Vec3::new(sx, sy, sz), srx, sry, srz);
+        add_ellipsoid(scene, xf, st, st * 2.0, st, grain_mat);
+        j += 1;
+    }
+
+    let mut k = 0;
+    while k < 5 {
+        let fk = k as f64;
+        let phase = fract(t * 0.42 + fk * 0.2);
+        let env = (phase * PI).sin();
+        if env > 0.02 {
+            let sy = pos.y + 0.45 + phase * 1.25;
+            let sway = (phase * 5.0 + fk * 1.3).sin() * 0.08;
+            let sx = pos.x + (ac_rand(k, 20) - 0.5) * 0.35 + sway;
+            let sz = pos.z + (ac_rand(k, 21) - 0.5) * 0.35;
+            let sr = 0.045 + 0.13 * env;
+            let xf = xf_at(Vec3::new(sx, sy, sz), 0.0, 0.0, 0.0);
+            add_sphere(scene, xf, sr, Vec3::new(1.0, 1.0, 1.0), steam_mat);
+        }
+        k += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Food-tech micro: bacillus rods + attached/free spores
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_bacillus_spores(scene: &mut Scene, pos: Vec3, t: f64) {
+    let rod_mat = pbr(Color::new(0.35, 0.65, 0.30), 0.55, 0.0, 0);
+    let spore_mat = PBRMaterial::new(Color::new(0.90, 0.85, 0.40))
+        .with_roughness(0.30)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.80, 0.20), 0.7)
+        .with_pattern(0);
+
+    let mut i = 0;
+    while i < 12 {
+        let fi = i as f64;
+        let angle = fi * 2.618 + t * 0.3;
+        let radius = 0.75 + ac_rand(i, 0) * 1.25;
+        let height_off = (ac_rand(i, 1) - 0.5) * 1.1;
+
+        let px = pos.x + angle.cos() * radius;
+        let py = pos.y + height_off + (t * 0.15 + fi * 0.5).sin() * 0.12;
+        let pz = pos.z + angle.sin() * radius;
+
+        let rod_rx = (t * 0.4 + fi).sin() * 0.3;
+        let rod_ry = angle + t * 0.2;
+        let rod_rz = (t * 0.3 + fi * 0.7).cos() * 0.25;
+
+        let rod_xf = xf_at(Vec3::new(px, py, pz), rod_rx, rod_ry, rod_rz);
+        add_ellipsoid(scene, rod_xf, 0.42, 0.11, 0.11, rod_mat);
+
+        if ac_rand(i, 2) > 0.45 {
+            let spore_xf = xf_child(rod_xf, Vec3::new(0.32, 0.0, 0.0), 0.0, 0.0, 0.0);
+            let pulse = 1.0 + (t * 2.5 + fi * 1.3).sin() * 0.12;
+            add_ellipsoid(scene, spore_xf, 0.13 * pulse, 0.10 * pulse, 0.10 * pulse, spore_mat);
+        }
+        if ac_rand(i, 3) > 0.65 {
+            let spore_xf2 = xf_child(rod_xf, Vec3::new(-0.28, 0.0, 0.0), 0.0, 0.0, 0.0);
+            let pulse2 = 1.0 + (t * 2.0 + fi * 0.9).sin() * 0.10;
+            add_ellipsoid(scene, spore_xf2, 0.11 * pulse2, 0.09 * pulse2, 0.09 * pulse2, spore_mat);
+        }
+        i += 1;
+    }
+
+    let mut j = 0;
+    while j < 6 {
+        let fj = j as f64;
+        let a = fj * 1.8 + t * 0.18;
+        let r = 1.8 + ac_rand(j, 10) * 0.9;
+        let fx = pos.x + a.cos() * r;
+        let fy = pos.y + (ac_rand(j, 11) - 0.5) * 0.7;
+        let fz = pos.z + a.sin() * r;
+        let bob = (t * 1.8 + fj * 2.1).sin() * 0.08;
+        let glow = 1.0 + (t * 3.0 + fj).sin() * 0.15;
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(fx, fy + bob, fz), 0.0, a, 0.0),
+            0.10 * glow,
+            0.09 * glow,
+            0.09 * glow,
+            spore_mat,
+        );
+        j += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Food-tech science: prebiotic fiber helix strands + microbes
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_prebiotic_fibers(scene: &mut Scene, pos: Vec3, t: f64) {
+    let strand_mat = pbr(Color::new(0.92, 0.85, 0.55), 0.45, 0.0, 3);
+    let microbe_mat = pbr(Color::new(0.30, 0.85, 0.40), 0.30, 0.0, 1);
+
+    let num_strands = 7;
+    let segs_per_strand = 18;
+    let helix_radius = 0.60;
+
+    let mut s = 0;
+    while s < num_strands {
+        let fs = s as f64;
+        let phase_offset = fs * 2.0 * PI / (num_strands as f64);
+        let strand_tilt = (fs / (num_strands as f64)) * PI;
+
+        let mut seg = 0;
+        while seg < segs_per_strand {
+            let u = (seg as f64) / ((segs_per_strand - 1) as f64);
+            let angle = u * 4.0 * PI + phase_offset + t * 0.5;
+            let height = (u - 0.5) * 2.4;
+
+            let r = helix_radius * (0.7 + 0.3 * (u * PI * 2.0 + t).cos());
+            let lx = r * (angle + strand_tilt).cos();
+            let ly = height + 0.1 * (angle * 2.0 + t * 1.3).sin();
+            let lz = r * (angle + strand_tilt).sin();
+            let seg_pos = pos.add(Vec3::new(lx, ly, lz));
+
+            let seg_scale = 0.04 + 0.02 * (u * PI).sin();
+            let xf = xf_at(seg_pos, angle * 0.3, angle, 0.0);
+            add_ellipsoid(scene, xf, seg_scale * 2.5, seg_scale, seg_scale, strand_mat);
+
+            if seg % 4 == 0 && seg > 0 {
+                let mo = 0.08 * (t * 3.0 + fs * 1.7 + seg as f64).sin();
+                let mpos = seg_pos.add(Vec3::new(mo, 0.06, mo * 0.5));
+                let mxf = xf_at(mpos, t * 2.0, t * 1.5 + fs, 0.0);
+                let msize = 0.025 + 0.01 * (t * 4.0 + seg as f64).sin();
+                add_sphere(scene, mxf, msize, Vec3::new(1.0, 0.7, 1.0), microbe_mat);
+            }
+            seg += 1;
+        }
+        s += 1;
+    }
+
+    let base_mat = pbr(Color::new(0.75, 0.65, 0.40), 0.60, 0.0, 2);
+    let base_xf = xf_at(pos.add(Vec3::new(0.0, -1.3, 0.0)), 0.0, t * 0.2, 0.0);
+    add_ellipsoid(scene, base_xf, 0.90, 0.12, 0.90, base_mat);
+
+    let mut i = 0;
+    while i < 12 {
+        let fi = i as f64;
+        let a = fi * 2.0 * PI / 12.0 + t * 0.3;
+        let rr = 0.50 + 0.14 * (t * 2.0 + fi).sin();
+        let px = rr * a.cos();
+        let pz = rr * a.sin();
+        let py = -1.10 + 0.05 * (t * 3.0 + fi * 0.8).sin();
+        let bxf = xf_at(pos.add(Vec3::new(px, py, pz)), 0.0, a, 0.0);
+        add_sphere(scene, bxf, 0.035, Vec3::new(1.0, 0.6, 1.0), microbe_mat);
+        i += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Food-tech: olive oil stream + orbiting drops + splash beads
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_oil_droplets(scene: &mut Scene, pos: Vec3, t: f64) {
+    let oil_mat = pbr(Color::new(0.82, 0.72, 0.18), 0.08, 0.0, 0)
+        .with_emissive(Color::new(0.15, 0.12, 0.02), 0.05);
+
+    let stream_segs = 12;
+    let mut i = 0.0;
+    while i < stream_segs as f64 {
+        let frac = i / (stream_segs as f64);
+        let sy = pos.y + frac * 1.8;
+        let wobble_x = (frac * 6.0 + t * 2.5).sin() * 0.04;
+        let wobble_z = (frac * 5.0 + t * 3.1).cos() * 0.03;
+        let sp = Vec3::new(pos.x + wobble_x, sy, pos.z + wobble_z);
+        let radius = 0.06 - frac * 0.025;
+        let stretch = 1.0 + frac * 0.6;
+        let xf = xf_at(sp, 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, xf, radius, radius * stretch, radius, oil_mat);
+        i += 1.0;
+    }
+
+    let mut j = 0;
+    while j < 18 {
+        let seed_a = ac_rand(j, 0);
+        let seed_b = ac_rand(j, 1);
+        let seed_c = ac_rand(j, 2);
+        let seed_d = ac_rand(j, 3);
+
+        let phase = fract(seed_a + t * (0.3 + seed_b * 0.4));
+        let angle = seed_c * 2.0 * PI + t * (0.5 + seed_d * 0.8);
+        let orbit_r = 0.15 + seed_b * 0.55;
+        let height = pos.y + 0.2 + phase * 1.6;
+        let dp = Vec3::new(pos.x + angle.cos() * orbit_r, height, pos.z + angle.sin() * orbit_r);
+
+        let base_r = 0.02 + seed_d * 0.045;
+        let pulse = 1.0 + (t * 3.0 + seed_a * 6.0).sin() * 0.08;
+        let xf = xf_at(dp, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, base_r * pulse, Vec3::new(1.0, 1.0, 1.0), oil_mat);
+        j += 1;
+    }
+
+    let mut k = 0;
+    while k < 8 {
+        let sa = ac_rand(k, 10);
+        let sb = ac_rand(k, 11);
+        let ang = sa * 2.0 * PI + t * 1.2;
+        let dist = 0.3 + sb * 0.4 + (t * 0.8 + sa * 4.0).sin() * 0.1;
+        let sy = pos.y - 0.05 + (t * 2.0 + sa * 5.0).sin() * 0.06;
+        let sp = Vec3::new(pos.x + ang.cos() * dist, sy, pos.z + ang.sin() * dist);
+        let sr = 0.015 + sb * 0.02;
+        let xf = xf_at(sp, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, sr, Vec3::new(1.0, 0.7, 1.0), oil_mat);
+        k += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Food-tech hero prop: label flip pack (pos = base anchor, body centered +0.5)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_label_flip_pack(scene: &mut Scene, pos: Vec3, t: f64) {
+    let flip_angle = t * PI;
+    let wobble = (t * 4.0 * PI).sin() * 0.03;
+
+    let packet_mat = pbr(Color::new(0.90, 0.15, 0.10), 0.35, 0.0, 0);
+    let xf_body = xf_at(pos.add(Vec3::new(0.0, 0.5, 0.0)), wobble, flip_angle, 0.0);
+    add_box(scene, xf_body, 0.70, 0.90, 0.08, packet_mat);
+
+    let front_mat = pbr(Color::new(0.95, 0.92, 0.85), 0.50, 0.0, 0);
+    let xf_front = xf_child(xf_body, Vec3::new(0.0, 0.0, 0.048), 0.0, 0.0, 0.0);
+    add_box(scene, xf_front, 0.55, 0.70, 0.01, front_mat);
+
+    let text_mat = pbr(Color::new(0.10, 0.10, 0.10), 0.60, 0.0, 0);
+    let mut i = 0.0;
+    while i < 3.0 {
+        let y_off = 0.15 - i * 0.15;
+        let bar_w = 0.40 - i * 0.08;
+        let xf_line = xf_child(xf_front, Vec3::new(0.0, y_off, 0.008), 0.0, 0.0, 0.0);
+        add_box(scene, xf_line, bar_w, 0.04, 0.005, text_mat);
+        i += 1.0;
+    }
+
+    let back_mat = pbr(Color::new(0.85, 0.88, 0.90), 0.50, 0.0, 0);
+    let xf_back = xf_child(xf_body, Vec3::new(0.0, 0.0, -0.048), 0.0, PI, 0.0);
+    add_box(scene, xf_back, 0.55, 0.70, 0.01, back_mat);
+
+    let ing_mat = pbr(Color::new(0.20, 0.20, 0.20), 0.60, 0.0, 0);
+    let mut j = 0.0;
+    while j < 5.0 {
+        let y_off = 0.25 - j * 0.12;
+        let bar_w = 0.35 - (j % 2.0) * 0.06;
+        let xf_iline = xf_child(xf_back, Vec3::new(0.0, y_off, 0.008), 0.0, 0.0, 0.0);
+        add_box(scene, xf_iline, bar_w, 0.025, 0.005, ing_mat);
+        j += 1.0;
+    }
+
+    let crimp_mat = pbr(Color::new(0.70, 0.10, 0.08), 0.40, 0.10, 0);
+    let xf_crimp = xf_child(xf_body, Vec3::new(0.0, 0.48, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_crimp, 0.60, 0.06, 0.06, crimp_mat);
+    let xf_bcrimp = xf_child(xf_body, Vec3::new(0.0, -0.48, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_bcrimp, 0.60, 0.06, 0.06, crimp_mat);
+
+    let notch_mat = pbr(Color::new(0.95, 0.80, 0.00), 0.30, 0.0, 0);
+    let xf_notch_l = xf_child(xf_body, Vec3::new(-0.36, 0.35, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_notch_l, 0.04, 0.02, 0.06, notch_mat);
+    let xf_notch_r = xf_child(xf_body, Vec3::new(0.36, 0.35, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_notch_r, 0.04, 0.02, 0.06, notch_mat);
+
+    let facing = flip_angle.cos();
+    if facing > 0.0 {
+        let glow_mat = PBRMaterial::new(Color::new(1.0, 0.9, 0.7))
+            .with_roughness(0.30)
+            .with_emissive(Color::new(1.0, 0.85, 0.5), facing * 0.3);
+        let xf_glow = xf_child(xf_front, Vec3::new(0.0, 0.28, 0.01), 0.0, 0.0, 0.0);
+        add_box(scene, xf_glow, 0.45, 0.08, 0.005, glow_mat);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Story prop: 12-segment temperature gauge (pos = center, t = temp 0..1)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_temp_gauge_3d(scene: &mut Scene, pos: Vec3, t: f64) {
+    let temp = clamp01(t);
+    let bar_h = 3.0;
+    let bar_w = 0.40;
+    let seg_count = 12;
+    let seg_h = bar_h / (seg_count as f64);
+
+    let back_mat = pbr(Color::new(0.08, 0.08, 0.10), 0.80, 0.10, 0);
+    let back_xf = xf_at(pos.add(Vec3::new(0.0, 0.0, -0.05)), 0.0, 0.0, 0.0);
+    add_box(scene, back_xf, bar_w + 0.15, bar_h + 0.15, 0.06, back_mat);
+
+    let rail_mat = pbr(Color::new(0.30, 0.30, 0.35), 0.40, 0.70, 0);
+    let rail_l = xf_at(pos.add(Vec3::new(-(bar_w * 0.5 + 0.05), 0.0, 0.0)), 0.0, 0.0, 0.0);
+    let rail_r = xf_at(pos.add(Vec3::new(bar_w * 0.5 + 0.05, 0.0, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, rail_l, 0.06, bar_h + 0.20, 0.14, rail_mat);
+    add_box(scene, rail_r, 0.06, bar_h + 0.20, 0.14, rail_mat);
+
+    let mut i = 0;
+    while i < seg_count {
+        let seg_center = (i as f64 + 0.5) / (seg_count as f64);
+        let y_off = -bar_h * 0.5 + seg_h * (i as f64 + 0.5);
+        let xf = xf_at(pos.add(Vec3::new(0.0, y_off, 0.0)), 0.0, 0.0, 0.0);
+        if seg_center <= temp {
+            let c = ac_temp_color(seg_center);
+            let glow = 2.5 + 1.5 * seg_center;
+            let mat = PBRMaterial::new(c)
+                .with_roughness(0.25)
+                .with_metalness(0.10)
+                .with_emissive(c, glow);
+            add_box(scene, xf, bar_w, seg_h * 0.82, 0.10, mat);
+        } else {
+            let mat = pbr(Color::new(0.05, 0.05, 0.07), 0.90, 0.05, 0);
+            add_box(scene, xf, bar_w, seg_h * 0.82, 0.10, mat);
+        }
+        i += 1;
+    }
+
+    let ind_y = -bar_h * 0.5 + bar_h * temp;
+    let ind_c = ac_temp_color(temp);
+    let ind_mat = PBRMaterial::new(ind_c)
+        .with_roughness(0.15)
+        .with_metalness(0.30)
+        .with_emissive(ind_c, 4.0);
+    let ind_xf = xf_at(pos.add(Vec3::new(0.0, ind_y, 0.12)), 0.0, 0.0, 0.0);
+    add_sphere(scene, ind_xf, 0.14, Vec3::new(1.0, 1.0, 1.0), ind_mat);
+
+    let cap_mat = pbr(Color::new(0.90, 0.10, 0.05), 0.30, 0.20, 0);
+    let cap_xf = xf_at(pos.add(Vec3::new(0.0, bar_h * 0.5 + 0.11, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, cap_xf, bar_w + 0.20, 0.06, 0.14, cap_mat);
+
+    let bcap_mat = pbr(Color::new(0.10, 0.20, 0.90), 0.30, 0.20, 0);
+    let bcap_xf = xf_at(pos.add(Vec3::new(0.0, -(bar_h * 0.5 + 0.11), 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, bcap_xf, bar_w + 0.20, 0.06, 0.14, bcap_mat);
+}
+
+// ---------------------------------------------------------------------------
+// 7. Story FX: cyclic sparkle burst (pos = burst center)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_sparkle_burst(scene: &mut Scene, pos: Vec3, t: f64) {
+    let period = 2.6;
+    let dt = fract(t / period) * period;
+    let expansion = 1.0 - (-dt * 3.0).exp();
+    let fade = clamp01(1.0 - dt / 2.0);
+    let sparkle_flicker = 0.5 + 0.5 * (dt * 18.0).sin();
+
+    let gold = Color::new(1.00, 0.85, 0.20);
+    let bright_gold = Color::new(1.00, 0.95, 0.50);
+    let warm_white = Color::new(1.00, 0.97, 0.85);
+
+    // Persistent core glint so the emitter is always visible.
+    let core_mat = PBRMaterial::new(warm_white)
+        .with_roughness(0.10)
+        .with_metalness(0.80)
+        .with_emissive(warm_white, 1.0 + 3.0 * fade);
+    let core_r = 0.030 + 0.030 * fade;
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), core_r, Vec3::new(1.0, 1.0, 1.0), core_mat);
+
+    let max_radius = 2.4;
+    let mut i = 0;
+    while i < 48 {
+        let fi = i as f64;
+        let theta = ac_rand(i, 0) * 2.0 * PI;
+        let phi = ac_rand(i, 1) * PI;
+        let speed = 0.5 + ac_rand(i, 2) * 1.3;
+        let r = max_radius * expansion * speed;
+
+        let sx = theta.cos() * phi.sin();
+        let sy = phi.cos();
+        let sz = theta.sin() * phi.sin();
+        let gravity = -0.8 * dt * dt;
+        let p = pos.add(Vec3::new(sx * r, sy * r + gravity, sz * r));
+
+        let size = (0.02 + ac_rand(i, 3) * 0.035) * fade;
+        if size > 0.004 {
+            let flicker = 0.4 + 0.6 * ((dt * 22.0 + fi * 1.7).sin() * 0.5 + 0.5);
+            let intensity = fade * flicker * 3.0;
+            let choice = ac_rand(i, 4);
+            let base_color = if choice < 0.4 {
+                gold
+            } else if choice < 0.7 {
+                bright_gold
+            } else {
+                warm_white
+            };
+            let mat = PBRMaterial::new(base_color)
+                .with_roughness(0.10)
+                .with_metalness(0.90)
+                .with_emissive(base_color, intensity);
+            add_sphere(scene, xf_at(p, 0.0, 0.0, 0.0), size, Vec3::new(1.0, 1.0, 1.0), mat);
+        }
+
+        if i < 10 && fade > 0.3 {
+            let trail_t = dt * 0.6;
+            let trail_r = max_radius * (1.0 - (-trail_t * 3.0).exp()) * speed * 0.7;
+            let trail_pos = pos.add(Vec3::new(sx * trail_r, sy * trail_r + gravity * 0.3, sz * trail_r));
+            let trail_size = 0.015 * fade;
+            let trail_mat = PBRMaterial::new(gold)
+                .with_roughness(0.20)
+                .with_metalness(0.80)
+                .with_emissive(gold, fade * 1.5 * sparkle_flicker);
+            add_sphere(scene, xf_at(trail_pos, 0.0, 0.0, 0.0), trail_size, Vec3::new(1.0, 1.0, 1.0), trail_mat);
+        }
+        i += 1;
+    }
+
+    if dt < 0.15 {
+        let k = 1.0 - dt / 0.15;
+        let flash_size = 0.15 * k;
+        if flash_size > 0.005 {
+            let flash_mat = PBRMaterial::new(warm_white)
+                .with_roughness(0.0)
+                .with_metalness(0.0)
+                .with_emissive(warm_white, 8.0 * k);
+            add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), flash_size, Vec3::new(1.0, 1.0, 1.0), flash_mat);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Interior: dining table (pos = floor anchor, top surface at +0.7825)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_dining_table(scene: &mut Scene, pos: Vec3, t: f64) {
+    let table_h = 0.76;
+    let top_w = 1.80;
+    let top_d = 0.95;
+    let top_thick = 0.045;
+
+    let oak = pbr(Color::new(0.72, 0.52, 0.30), 0.55, 0.0, 2);
+    let oak_dark = pbr(Color::new(0.58, 0.40, 0.22), 0.60, 0.0, 2);
+
+    let top_xf = xf_at(pos.add(Vec3::new(0.0, table_h, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, top_w, top_thick, top_d, oak);
+
+    let apron_h = 0.08;
+    let apron_t = 0.03;
+    let apron_y = table_h - top_thick * 0.5 - apron_h * 0.5;
+
+    let apron_fxf = xf_at(pos.add(Vec3::new(0.0, apron_y, top_d * 0.5 - apron_t)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_fxf, top_w - 0.12, apron_h, apron_t, oak_dark);
+    let apron_bxf = xf_at(pos.add(Vec3::new(0.0, apron_y, -(top_d * 0.5 - apron_t))), 0.0, 0.0, 0.0);
+    add_box(scene, apron_bxf, top_w - 0.12, apron_h, apron_t, oak_dark);
+
+    let apron_lxf = xf_at(pos.add(Vec3::new(-(top_w * 0.5 - apron_t), apron_y, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_lxf, apron_t, apron_h, top_d - 0.12, oak_dark);
+    let apron_rxf = xf_at(pos.add(Vec3::new(top_w * 0.5 - apron_t, apron_y, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_rxf, apron_t, apron_h, top_d - 0.12, oak_dark);
+
+    let leg_top_w = 0.065;
+    let leg_bot_w = 0.040;
+    let leg_h = table_h - top_thick;
+    let inset = 0.08;
+    let lx = top_w * 0.5 - inset;
+    let lz = top_d * 0.5 - inset;
+    let segments = 5;
+
+    let corners: [(f64, f64); 4] = [(lx, lz), (-lx, lz), (lx, -lz), (-lx, -lz)];
+    let mut ci = 0;
+    while ci < 4 {
+        let cx = corners[ci].0;
+        let cz = corners[ci].1;
+        let mut si = 0;
+        while si < segments {
+            let t0 = (si as f64) / (segments as f64);
+            let t1 = ((si + 1) as f64) / (segments as f64);
+            let tmid = (t0 + t1) * 0.5;
+            let w = leg_top_w + (leg_bot_w - leg_top_w) * tmid;
+            let seg_h = leg_h / (segments as f64);
+            let seg_y = leg_h - tmid * leg_h;
+            let leg_xf = xf_at(pos.add(Vec3::new(cx, seg_y, cz)), 0.0, 0.0, 0.0);
+            add_box(scene, leg_xf, w, seg_h, w, oak_dark);
+            si += 1;
+        }
+        ci += 1;
+    }
+
+    let runner_mat = pbr(Color::new(0.92, 0.89, 0.82), 0.85, 0.0, 1);
+    let runner_w = 0.40;
+    let runner_thick = 0.004;
+    let runner_xf = xf_at(
+        pos.add(Vec3::new(0.0, table_h + top_thick * 0.5 + runner_thick * 0.5, 0.0)),
+        0.0, 0.0, 0.0,
+    );
+    add_box(scene, runner_xf, runner_w, runner_thick, top_d + 0.06, runner_mat);
+
+    let strip_mat = pbr(Color::new(0.82, 0.78, 0.70), 0.80, 0.0, 1);
+    let strip_thick = 0.002;
+    let strip_y = table_h + top_thick * 0.5 + runner_thick + strip_thick * 0.5;
+    let mut si2 = 0;
+    while si2 < 3 {
+        let offset = ((si2 as f64) - 1.0) * 0.12;
+        let sxf = xf_at(pos.add(Vec3::new(offset, strip_y, 0.0)), 0.0, 0.0, 0.0);
+        add_box(scene, sxf, 0.015, strip_thick, top_d + 0.04, strip_mat);
+        si2 += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. Interior: chalkboard wall (pos = board center)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_chalkboard(scene: &mut Scene, pos: Vec3, t: f64) {
+    let w = 1.60;
+    let h = 1.10;
+    let frame_w = 0.06;
+    let frame_d = 0.04;
+
+    let slate_mat = pbr(Color::new(0.06, 0.07, 0.08), 0.85, 0.0, 0);
+    let board_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, board_xf, w, h, 0.02, slate_mat);
+
+    let frame_mat = pbr(Color::new(0.35, 0.22, 0.12), 0.60, 0.0, 1);
+    let top_xf = xf_child(board_xf, Vec3::new(0.0, h * 0.5 + frame_w * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, w + frame_w * 2.0, frame_w, frame_d, frame_mat);
+    let bot_xf = xf_child(board_xf, Vec3::new(0.0, -(h * 0.5 + frame_w * 0.5), 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, bot_xf, w + frame_w * 2.0, frame_w, frame_d, frame_mat);
+    let left_xf = xf_child(board_xf, Vec3::new(-(w * 0.5 + frame_w * 0.5), 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, left_xf, frame_w, h, frame_d, frame_mat);
+    let right_xf = xf_child(board_xf, Vec3::new(w * 0.5 + frame_w * 0.5, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, right_xf, frame_w, h, frame_d, frame_mat);
+
+    let ledge_mat = pbr(Color::new(0.32, 0.20, 0.10), 0.55, 0.0, 1);
+    let ledge_xf = xf_child(
+        board_xf,
+        Vec3::new(0.0, -(h * 0.5 + frame_w + 0.015), 0.03),
+        0.0, 0.0, 0.0,
+    );
+    add_box(scene, ledge_xf, w * 0.9, 0.03, 0.06, ledge_mat);
+
+    let chalk_mat = pbr(Color::new(0.92, 0.90, 0.85), 0.90, 0.0, 0);
+    let chalk1_xf = xf_child(ledge_xf, Vec3::new(-0.20, 0.021, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, chalk1_xf, 0.07, 0.012, 0.012, chalk_mat);
+    let chalk2_xf = xf_child(ledge_xf, Vec3::new(0.10, 0.021, 0.0), 0.0, 0.3, 0.0);
+    add_box(scene, chalk2_xf, 0.06, 0.012, 0.012, chalk_mat);
+
+    let chalk_write_mat = PBRMaterial::new(Color::new(0.70, 0.68, 0.62))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.14, 0.12), 0.3);
+    let line1_xf = xf_child(board_xf, Vec3::new(-0.10, 0.25, 0.015), 0.0, 0.0, 0.0);
+    add_box(scene, line1_xf, 0.80, 0.015, 0.002, chalk_write_mat);
+    let line2_xf = xf_child(board_xf, Vec3::new(-0.05, 0.12, 0.015), 0.0, 0.0, 0.0);
+    add_box(scene, line2_xf, 0.60, 0.015, 0.002, chalk_write_mat);
+    let line3_xf = xf_child(board_xf, Vec3::new(0.0, 0.0, 0.015), 0.0, 0.0, 0.0);
+    add_box(scene, line3_xf, 0.70, 0.015, 0.002, chalk_write_mat);
+}
+
+// ---------------------------------------------------------------------------
+// 10. Cinematic practical: rail lantern (pos = base anchor)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_rail_lantern(scene: &mut Scene, pos: Vec3, t: f64) {
+    let brass = pbr(Color::new(0.72, 0.55, 0.22), 0.35, 0.85, 1);
+    let dark_brass = pbr(Color::new(0.45, 0.35, 0.12), 0.45, 0.80, 2);
+    let guard_mat = pbr(Color::new(0.30, 0.28, 0.20), 0.50, 0.70, 0);
+    let handle_mat = pbr(Color::new(0.25, 0.22, 0.18), 0.60, 0.60, 0);
+
+    let flicker = 0.85 + 0.15 * (t * 7.3).sin() * (t * 11.1).cos() + 0.08 * (t * 23.7).sin();
+    let flick = fmax(0.5, flicker);
+
+    let glass_mat = PBRMaterial::new(Color::new(0.98, 0.85, 0.55))
+        .with_roughness(0.15)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.65, 0.22), 0.6 + 1.4 * flick);
+
+    let base_xf = xf_at(pos.add(Vec3::new(0.0, 0.02, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 0.26, 0.04, 0.26, dark_brass);
+
+    let tank_xf = xf_child(base_xf, Vec3::new(0.0, 0.09, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tank_xf, 0.11, 0.07, 0.11, brass);
+
+    let globe_xf = xf_child(tank_xf, Vec3::new(0.0, 0.165, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, globe_xf, 0.095, 0.135, 0.095, glass_mat);
+
+    let mut i = 0.0;
+    while i < 4.0 {
+        let a = i * PI * 0.5;
+        let gx = a.cos() * 0.092;
+        let gz = a.sin() * 0.092;
+        let rib_xf = xf_child(globe_xf, Vec3::new(gx, 0.0, gz), 0.0, 0.0, 0.0);
+        add_box(scene, rib_xf, 0.008, 0.24, 0.008, guard_mat);
+        i += 1.0;
+    }
+
+    let cap_xf = xf_child(globe_xf, Vec3::new(0.0, 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cap_xf, 0.24, 0.03, 0.24, brass);
+
+    let chimney_xf = xf_child(cap_xf, Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, chimney_xf, 0.05, 0.055, 0.05, dark_brass);
+
+    let cowl_xf = xf_child(chimney_xf, Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cowl_xf, 0.08, 0.02, 0.08, brass);
+
+    let h1 = xf_child(cowl_xf, Vec3::new(-0.06, 0.055, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h1, 0.008, 0.08, 0.008, handle_mat);
+    let h2 = xf_child(cowl_xf, Vec3::new(0.06, 0.055, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h2, 0.008, 0.08, 0.008, handle_mat);
+    let h3 = xf_child(cowl_xf, Vec3::new(0.0, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, h3, 0.13, 0.008, 0.008, handle_mat);
+
+    let flame_color = Color::new(1.0, 0.65, 0.18);
+    add_point_light_clean(scene, pos.add(Vec3::new(0.0, 0.275, 0.0)), flame_color, 3.5 * flick);
+}
+
+fn add_point_light_clean(scene: &mut Scene, p: Vec3, c: Color, intensity: f64) {
+    scene.add_point_light(PointLight {
+        position: p,
+        color: c,
+        intensity: intensity,
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 11. Cinematic prop: wooden crate (pos = floor anchor, default size 0.9)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_wooden_crate(scene: &mut Scene, pos: Vec3, t: f64) {
+    let size = 0.90;
+    let half = size * 0.5;
+    let c = pos.add(Vec3::new(0.0, half, 0.0));
+
+    let plank_t = size * 0.04;
+    let frame_t = size * 0.07;
+    let brace_t = size * 0.03;
+    let brace_len = size * 0.22;
+    let cap_size = size * 0.06;
+
+    let wood_dark = pbr(Color::new(0.35, 0.22, 0.10), 0.85, 0.0, 3);
+    let wood_mid = pbr(Color::new(0.45, 0.30, 0.15), 0.80, 0.0, 3);
+    let wood_light = pbr(Color::new(0.52, 0.36, 0.18), 0.78, 0.0, 3);
+    let wood_frame = pbr(Color::new(0.38, 0.24, 0.11), 0.82, 0.0, 3);
+    let wood_brace = pbr(Color::new(0.30, 0.18, 0.08), 0.88, 0.0, 3);
+    let cap_mat = pbr(Color::new(0.25, 0.25, 0.28), 0.40, 0.80, 0);
+
+    let inner_size = size - plank_t * 2.0;
+    add_box(scene, xf_at(c, 0.0, 0.0, 0.0), inner_size, inner_size, inner_size, wood_dark);
+
+    let num_planks = 5;
+    let plank_gap = size * 0.02;
+    let plank_h = (size - plank_gap * ((num_planks as f64) - 1.0)) / (num_planks as f64);
+    let mats = [wood_mid, wood_light, wood_mid, wood_light, wood_mid];
+    let mut pi = 0;
+    while pi < num_planks {
+        let py = -half + plank_h * 0.5 + (plank_h + plank_gap) * (pi as f64);
+        let mat = mats[pi % 5];
+        add_box(scene, xf_at(c.add(Vec3::new(0.0, py, half - plank_t * 0.5)), 0.0, 0.0, 0.0),
+                size, plank_h, plank_t, mat);
+        add_box(scene, xf_at(c.add(Vec3::new(0.0, py, -half + plank_t * 0.5)), 0.0, 0.0, 0.0),
+                size, plank_h, plank_t, mat);
+        add_box(scene, xf_at(c.add(Vec3::new(-half + plank_t * 0.5, py, 0.0)), 0.0, 0.0, 0.0),
+                plank_t, plank_h, size, mat);
+        add_box(scene, xf_at(c.add(Vec3::new(half - plank_t * 0.5, py, 0.0)), 0.0, 0.0, 0.0),
+                plank_t, plank_h, size, mat);
+        pi += 1;
+    }
+
+    let top_planks = 4;
+    let top_gap = size * 0.02;
+    let top_d = (size - top_gap * ((top_planks as f64) - 1.0)) / (top_planks as f64);
+    let mut ti = 0;
+    while ti < top_planks {
+        let pz = -half + top_d * 0.5 + (top_d + top_gap) * (ti as f64);
+        let mat = if ti % 2 == 0 { wood_light } else { wood_mid };
+        add_box(scene, xf_at(c.add(Vec3::new(0.0, half - plank_t * 0.5, pz)), 0.0, 0.0, 0.0),
+                size, plank_t, top_d, mat);
+        add_box(scene, xf_at(c.add(Vec3::new(0.0, -half + plank_t * 0.5, pz)), 0.0, 0.0, 0.0),
+                size, plank_t, top_d, mat);
+        ti += 1;
+    }
+
+    let vs = frame_t;
+    let edge = half - vs * 0.35;
+    let strut_len = size + vs * 0.30;
+    let corners_xz = [
+        Vec3::new(-edge, 0.0, -edge),
+        Vec3::new(edge, 0.0, -edge),
+        Vec3::new(-edge, 0.0, edge),
+        Vec3::new(edge, 0.0, edge),
+    ];
+    let mut ci = 0;
+    while ci < 4 {
+        add_box(scene, xf_at(c.add(corners_xz[ci]), 0.0, 0.0, 0.0),
+                vs, strut_len, vs, wood_frame);
+        ci += 1;
+    }
+
+    let h_positions = [
+        Vec3::new(0.0, edge, -edge),
+        Vec3::new(0.0, edge, edge),
+        Vec3::new(0.0, -edge, -edge),
+        Vec3::new(0.0, -edge, edge),
+    ];
+    let mut hi = 0;
+    while hi < 4 {
+        add_box(scene, xf_at(c.add(h_positions[hi]), 0.0, 0.0, 0.0),
+                strut_len, vs, vs, wood_frame);
+        hi += 1;
+    }
+
+    let z_positions = [
+        Vec3::new(-edge, edge, 0.0),
+        Vec3::new(edge, edge, 0.0),
+        Vec3::new(-edge, -edge, 0.0),
+        Vec3::new(edge, -edge, 0.0),
+    ];
+    let mut zi = 0;
+    while zi < 4 {
+        add_box(scene, xf_at(c.add(z_positions[zi]), 0.0, 0.0, 0.0),
+                vs, vs, strut_len, wood_frame);
+        zi += 1;
+    }
+
+    let signs = [
+        (1.0, 1.0, 1.0), (-1.0, 1.0, 1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0),
+        (1.0, -1.0, 1.0), (-1.0, -1.0, 1.0), (1.0, -1.0, -1.0), (-1.0, -1.0, -1.0),
+    ];
+    let mut bi = 0;
+    while bi < 8 {
+        let sx = signs[bi].0;
+        let sy = signs[bi].1;
+        let sz = signs[bi].2;
+        let bx = c.x + sx * (half - brace_len * 0.5);
+        let by = c.y + sy * (half - brace_t * 0.35);
+        let bz = c.z + sz * (half - brace_t * 0.35);
+        add_box(scene, xf_at(Vec3::new(bx, by, bz), 0.0, 0.0, 0.0),
+                brace_len, brace_t, brace_t, wood_brace);
+        add_box(scene, xf_at(
+            Vec3::new(c.x + sx * (half - brace_t * 0.35), by, c.z + sz * (half - brace_len * 0.5)),
+            0.0, 0.0, 0.0,
+        ), brace_t, brace_t, brace_len, wood_brace);
+        add_box(scene, xf_at(
+            Vec3::new(c.x + sx * (half - brace_t * 0.35), c.y + sy * (half - brace_len * 0.5), bz),
+            0.0, 0.0, 0.0,
+        ), brace_t, brace_len, brace_t, wood_brace);
+        bi += 1;
+    }
+
+    let mut cj = 0;
+    while cj < 8 {
+        let sx = signs[cj].0;
+        let sy = signs[cj].1;
+        let sz = signs[cj].2;
+        add_box(scene, xf_at(c.add(Vec3::new(sx * half, sy * half, sz * half)), 0.0, 0.0, 0.0),
+                cap_size, cap_size, cap_size, cap_mat);
+        cj += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 12. Cinematic backdrop: four depth-separated cloud decks (pos = origin offset)
+// ---------------------------------------------------------------------------
+
+pub fn add_clean_cloud_deck(scene: &mut Scene, pos: Vec3, t: f64) {
+    let cloud_mat = PBRMaterial::new(Color::new(0.95, 0.95, 0.98))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.12, 0.10), 0.25);
+    let shadow_mat = PBRMaterial::new(Color::new(0.72, 0.74, 0.82))
+        .with_roughness(0.98)
+        .with_metalness(0.0)
+        .with_pattern(1);
+
+    let drift = t * 0.04;
+    let ox = pos.x;
+    let oy = pos.y;
+    let oz = pos.z;
+
+    let b1x = ox - 2.0 + drift;
+    let b1y = oy + 3.5;
+    let b1z = oz + 6.0;
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x, b1y, b1z), 0.0, 0.0, 0.0), 1.8, 1.1, 1.4, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x + 1.6, b1y + 0.3, b1z + 0.2), 0.0, 0.0, 0.0), 1.4, 1.0, 1.2, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x - 1.5, b1y + 0.2, b1z - 0.1), 0.0, 0.0, 0.0), 1.3, 0.9, 1.1, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x + 0.7, b1y + 0.9, b1z + 0.3), 0.0, 0.0, 0.0), 1.2, 0.8, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x - 0.6, b1y + 0.8, b1z - 0.2), 0.0, 0.0, 0.0), 1.1, 0.7, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x + 2.8, b1y + 0.1, b1z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.7, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x - 2.6, b1y, b1z), 0.0, 0.0, 0.0), 0.9, 0.6, 0.8, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x + 0.2, b1y - 0.5, b1z + 0.1), 0.0, 0.0, 0.0), 1.6, 0.5, 1.2, shadow_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b1x + 1.8, b1y - 0.3, b1z), 0.0, 0.0, 0.0), 1.1, 0.4, 0.9, shadow_mat);
+
+    let b2x = ox + 3.0 + drift * 0.7;
+    let b2y = oy + 4.2;
+    let b2z = oz + 8.0;
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x, b2y, b2z), 0.0, 0.0, 0.0), 1.2, 0.8, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x + 1.1, b2y + 0.2, b2z + 0.1), 0.0, 0.0, 0.0), 0.9, 0.6, 0.8, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x - 0.9, b2y + 0.1, b2z - 0.1), 0.0, 0.0, 0.0), 0.8, 0.5, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x + 0.4, b2y + 0.5, b2z + 0.2), 0.0, 0.0, 0.0), 0.7, 0.5, 0.6, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x, b2y - 0.3, b2z), 0.0, 0.0, 0.0), 1.0, 0.35, 0.8, shadow_mat);
+
+    let b3x = ox - 5.0 + drift * 0.5;
+    let b3y = oy + 5.0;
+    let b3z = oz + 12.0;
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x, b3y, b3z), 0.0, 0.0, 0.0), 2.0, 0.5, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x + 2.2, b3y + 0.1, b3z), 0.0, 0.0, 0.0), 1.5, 0.4, 0.8, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x - 1.8, b3y + 0.05, b3z), 0.0, 0.0, 0.0), 1.3, 0.35, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x + 1.0, b3y + 0.3, b3z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.3, 0.6, cloud_mat);
+
+    let b4x = ox + 6.0 + drift * 0.3;
+    let b4y = oy + 2.5;
+    let b4z = oz + 10.0;
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x, b4y, b4z), 0.0, 0.0, 0.0), 1.5, 0.6, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x + 1.3, b4y + 0.15, b4z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.5, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x - 1.0, b4y + 0.1, b4z - 0.1), 0.0, 0.0, 0.0), 0.9, 0.4, 0.6, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x + 0.3, b4y - 0.2, b4z), 0.0, 0.0, 0.0), 1.2, 0.3, 0.7, shadow_mat);
+}
+
+
+// ===========================================================================
+// Studio Library Test Suite (studio_engine + math_clean + sdf2d_clean + assets_clean)
+// ===========================================================================
+
+fn tsl_close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol
+}
+
+fn tsl_finite(x: f64) -> bool {
+    (x == x) && (x.abs() < 1.0e30)
+}
+
+fn tsl_assert(cond: bool, label: &str) {
+    if !cond {
+        panic!("STUDIO_LIB_ASSERT_FAIL");
+    }
+}
+
+fn tsl_assert_finite(x: f64, label: &str) {
+    if !tsl_finite(x) {
+        panic!("STUDIO_LIB_NONFINITE");
+    }
+}
+
+fn test_sdf2d_signs() {
+    // circle
+    tsl_assert(tsl_close(sd2_circle(0.0, 0.0, 1.0), -1.0, 1.0e-12), "circle center");
+    tsl_assert(tsl_close(sd2_circle(2.0, 0.0, 1.0), 1.0, 1.0e-12), "circle outside");
+    tsl_assert(tsl_close(sd2_circle(1.0, 0.0, 1.0), 0.0, 1.0e-12), "circle boundary");
+
+    // ellipse
+    tsl_assert(sd2_ellipse(0.0, 0.0, 1.0, 0.5) < -0.4, "ellipse center");
+    tsl_assert(tsl_close(sd2_ellipse(1.0, 0.0, 1.0, 0.5), 0.0, 1.0e-9), "ellipse boundary");
+    tsl_assert(sd2_ellipse(3.0, 0.0, 1.0, 0.5) > 1.5, "ellipse outside");
+
+    // round box (outer half extents include rounding radius)
+    tsl_assert(tsl_close(sd2_round_box(0.0, 0.0, 1.5, 1.0, 0.2), -1.0, 1.0e-12), "round_box center");
+    tsl_assert(tsl_close(sd2_round_box(1.5, 0.0, 1.5, 1.0, 0.2), 0.0, 1.0e-12), "round_box edge");
+    tsl_assert(sd2_round_box(3.0, 3.0, 1.5, 1.0, 0.2) > 1.0, "round_box outside");
+
+    // capsule
+    tsl_assert(tsl_close(sd2_capsule(1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.5), -0.5, 1.0e-12), "capsule mid");
+    tsl_assert(tsl_close(sd2_capsule(0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.5), -0.5, 1.0e-12), "capsule cap");
+    tsl_assert(tsl_close(sd2_capsule(1.0, 3.0, 0.0, 0.0, 2.0, 0.0, 0.5), 2.5, 1.0e-12), "capsule outside");
+
+    // exact signed triangle, both windings
+    tsl_assert(sd2_triangle(0.0, -0.333, 0.0, 1.0, -1.0, -1.0, 1.0, -1.0) < -0.5, "triangle inside cw");
+    tsl_assert(sd2_triangle(0.0, -0.333, 0.0, 1.0, 1.0, -1.0, -1.0, -1.0) < -0.5, "triangle inside ccw");
+    tsl_assert(tsl_close(sd2_triangle(0.0, -1.0, 0.0, 1.0, -1.0, -1.0, 1.0, -1.0), 0.0, 1.0e-12), "triangle edge");
+    tsl_assert(sd2_triangle(0.0, 2.0, 0.0, 1.0, -1.0, -1.0, 1.0, -1.0) > 0.9, "triangle outside");
+
+    // five-point star
+    tsl_assert(sd2_star5(0.0, 0.0, 1.0, 0.45) < -0.3, "star center");
+    tsl_assert(tsl_close(sd2_star5(0.0, 1.0, 1.0, 0.45), 0.0, 1.0e-6), "star tip");
+    tsl_assert(sd2_star5(0.0, 2.0, 1.0, 0.45) > 0.8, "star outside");
+
+    // arc (U-shaped, centred -Y) and ring
+    tsl_assert(tsl_close(sd2_arc(0.0, -1.0, 1.0, 1.0, 0.2), -0.1, 1.0e-9), "arc band");
+    tsl_assert(sd2_arc(0.0, 1.0, 1.0, 1.0, 0.2) > 0.5, "arc outside");
+    tsl_assert(sd2_arc(0.8415, -0.5403, 1.0, 1.0, 0.2) < 0.1, "arc endpoint region");
+    tsl_assert(tsl_close(sd2_ring(1.0, 0.0, 1.0, 0.2), -0.1, 1.0e-12), "ring band");
+    tsl_assert(tsl_close(sd2_ring(0.0, 0.0, 1.0, 0.2), 0.9, 1.0e-12), "ring hole");
+    tsl_assert(tsl_close(sd2_ring(2.0, 0.0, 1.0, 0.2), 0.9, 1.0e-12), "ring outside");
+
+    // quadratic bezier stroke
+    tsl_assert(sd2_bezier_quad(1.0, 0.5, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0, 0.1) < -0.04, "bezier on curve");
+    tsl_assert(sd2_bezier_quad(5.0, 5.0, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0, 0.1) > 1.0, "bezier outside");
+
+    // speech bubble: body + tail
+    tsl_assert(sd2_speech_bubble(0.0, 0.0, 2.0, 1.0) < -0.3, "bubble body");
+    tsl_assert(sd2_speech_bubble(-0.4067, -0.64, 2.0, 1.0) < 0.0, "bubble tail");
+    tsl_assert(sd2_speech_bubble(3.0, 3.0, 2.0, 1.0) > 1.0, "bubble outside");
+
+    // check mark
+    tsl_assert(sd2_check(-0.12, -0.26, 1.0) < -0.05, "check stroke");
+    tsl_assert(sd2_check(-0.24, -0.52, 2.0) < -0.05, "check scaled");
+    tsl_assert(sd2_check(2.0, 2.0, 1.0) > 1.0, "check outside");
+
+    // cross X
+    tsl_assert(sd2_cross(0.0, 0.0, 1.0) < -0.05, "cross center");
+    tsl_assert(sd2_cross(0.2, 0.2, 1.0) < 0.0, "cross arm");
+    tsl_assert(sd2_cross(2.0, 2.0, 1.0) > 1.0, "cross outside");
+
+    // warning icon (triangle minus exclamation)
+    tsl_assert(sd2_warning_icon(0.0, 0.30, 1.0) < 0.0, "warning body");
+    tsl_assert(sd2_warning_icon(0.0, 0.10, 1.0) > 0.0, "warning cutout");
+    tsl_assert(sd2_warning_icon(2.0, 2.0, 1.0) > 1.0, "warning outside");
+
+    // smooth union
+    tsl_assert(tsl_close(op_smooth_union(0.0, 0.0, 0.5), -0.125, 1.0e-12), "smooth union midpoint");
+    tsl_assert(tsl_close(op_smooth_union(1.0, 2.0, 0.2), 1.0, 1.0e-12), "smooth union far");
+    tsl_assert(tsl_close(op_smooth_union(1.0, 2.0, 0.0), 1.0, 1.0e-12), "smooth union k0");
+
+    // ink layer compositing
+    let base = Color::new(0.0, 0.0, 0.0);
+    let fill = Color::new(1.0, 0.0, 0.0);
+    let ink = Color::new(0.0, 0.0, 1.0);
+    let inside = ink_layer(base, 0.0, -1.0, fill, ink, 0.1, 0.01);
+    tsl_assert(tsl_close(inside.0.r, 1.0, 1.0e-9), "ink_layer fill r");
+    tsl_assert(tsl_close(inside.0.b, 0.0, 1.0e-9), "ink_layer fill b");
+    tsl_assert(tsl_close(inside.1, 1.0, 1.0e-9), "ink_layer fill a");
+    let edge = ink_layer(base, 0.0, 0.05, fill, ink, 0.1, 0.01);
+    tsl_assert(tsl_close(edge.0.b, 1.0, 1.0e-9), "ink_layer stroke b");
+    tsl_assert(tsl_close(edge.0.r, 0.0, 1.0e-9), "ink_layer stroke r");
+    tsl_assert(tsl_close(edge.1, 1.0, 1.0e-9), "ink_layer stroke a");
+    let outside = ink_layer(base, 0.0, 2.0, fill, ink, 0.1, 0.01);
+    tsl_assert(tsl_close(outside.1, 0.0, 1.0e-9), "ink_layer outside a");
+}
+
+fn test_sdf2d_finite_grid() {
+    let mut ix = -3;
+    while ix <= 3 {
+        let mut iy = -3;
+        while iy <= 3 {
+            let x = (ix as f64) * 0.7 + 0.13;
+            let y = (iy as f64) * 0.7 - 0.21;
+            tsl_assert_finite(sd2_circle(x, y, 1.0), "circle grid");
+            tsl_assert_finite(sd2_ellipse(x, y, 1.0, 0.5), "ellipse grid");
+            tsl_assert_finite(sd2_round_box(x, y, 1.0, 0.6, 0.2), "round_box grid");
+            tsl_assert_finite(sd2_capsule(x, y, -1.0, -0.5, 1.0, 0.5, 0.2), "capsule grid");
+            tsl_assert_finite(sd2_triangle(x, y, 0.0, 1.0, -1.0, -1.0, 1.0, -1.0), "triangle grid");
+            tsl_assert_finite(sd2_star5(x, y, 1.0, 0.45), "star grid");
+            tsl_assert_finite(sd2_arc(x, y, 1.0, 1.0, 0.2), "arc grid");
+            tsl_assert_finite(sd2_ring(x, y, 1.0, 0.2), "ring grid");
+            tsl_assert_finite(sd2_bezier_quad(x, y, -1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.1), "bezier grid");
+            tsl_assert_finite(sd2_speech_bubble(x, y, 2.0, 1.0), "bubble grid");
+            tsl_assert_finite(sd2_check(x, y, 1.0), "check grid");
+            tsl_assert_finite(sd2_cross(x, y, 1.0), "cross grid");
+            tsl_assert_finite(sd2_warning_icon(x, y, 1.0), "warning grid");
+            tsl_assert_finite(op_smooth_union(x, y, 0.3), "smooth grid");
+            iy += 1;
+        }
+        ix += 1;
+    }
+}
+
+fn check_scene_meshes(scene: &Scene, label: &str) {
+    let n = scene.meshes.len();
+    tsl_assert(n > 0, label);
+    tsl_assert(n < 600, label);
+    let mut i = 0;
+    while i < n {
+        let m = scene.meshes[i];
+        tsl_assert(m.ext.x > 0.0 && m.ext.y > 0.0 && m.ext.z > 0.0, label);
+        tsl_assert_finite(m.ext.x, label);
+        tsl_assert_finite(m.ext.y, label);
+        tsl_assert_finite(m.ext.z, label);
+        tsl_assert_finite(m.center.x, label);
+        tsl_assert_finite(m.center.y, label);
+        tsl_assert_finite(m.center.z, label);
+        tsl_assert_finite(m.rot.ex.x, label);
+        tsl_assert_finite(m.rot.ey.y, label);
+        tsl_assert_finite(m.rot.ez.z, label);
+        i += 1;
+    }
+}
+
+fn test_assets_spawn() {
+    let p = Vec3::new(0.5, 0.2, -1.0);
+    let t = 0.6;
+
+    let mut s = Scene::new();
+    add_clean_rice_macro(&mut s, p, t);
+    check_scene_meshes(&s, "rice_macro");
+
+    let mut s = Scene::new();
+    add_clean_bacillus_spores(&mut s, p, t);
+    check_scene_meshes(&s, "bacillus_spores");
+
+    let mut s = Scene::new();
+    add_clean_prebiotic_fibers(&mut s, p, t);
+    check_scene_meshes(&s, "prebiotic_fibers");
+
+    let mut s = Scene::new();
+    add_clean_oil_droplets(&mut s, p, t);
+    check_scene_meshes(&s, "oil_droplets");
+
+    let mut s = Scene::new();
+    add_clean_label_flip_pack(&mut s, p, t);
+    check_scene_meshes(&s, "label_flip_pack");
+    let mut s2 = Scene::new();
+    add_clean_label_flip_pack(&mut s2, p, 0.0);
+    check_scene_meshes(&s2, "label_flip_pack_front");
+
+    let mut s = Scene::new();
+    add_clean_temp_gauge_3d(&mut s, p, t);
+    check_scene_meshes(&s, "temp_gauge_3d");
+
+    let mut s = Scene::new();
+    add_clean_sparkle_burst(&mut s, p, t);
+    check_scene_meshes(&s, "sparkle_burst");
+    let mut s2 = Scene::new();
+    add_clean_sparkle_burst(&mut s2, p, 0.0);
+    check_scene_meshes(&s2, "sparkle_burst_flash");
+
+    let mut s = Scene::new();
+    add_clean_dining_table(&mut s, p, t);
+    check_scene_meshes(&s, "dining_table");
+
+    let mut s = Scene::new();
+    add_clean_chalkboard(&mut s, p, t);
+    check_scene_meshes(&s, "chalkboard");
+
+    let mut s = Scene::new();
+    add_clean_rail_lantern(&mut s, p, t);
+    check_scene_meshes(&s, "rail_lantern");
+    tsl_assert(s.point_lights.len() == 1, "rail_lantern light");
+
+    let mut s = Scene::new();
+    add_clean_wooden_crate(&mut s, p, t);
+    check_scene_meshes(&s, "wooden_crate");
+
+    let mut s = Scene::new();
+    add_clean_cloud_deck(&mut s, p, t);
+    check_scene_meshes(&s, "cloud_deck");
+}
+
+fn test_studio_lib_combined_scene() {
+    let mut scene = Scene::new();
+    let table_pos = Vec3::new(0.0, 0.0, -0.85);
+    add_clean_dining_table(&mut scene, table_pos, 0.0);
+    add_clean_chalkboard(&mut scene, Vec3::new(0.0, 1.85, -2.35), 0.0);
+    add_clean_rail_lantern(&mut scene, Vec3::new(-1.1, 0.7825, -0.85), 0.5);
+    add_clean_wooden_crate(&mut scene, Vec3::new(-1.4, 0.0, -1.6), 0.0);
+    add_clean_rice_macro(&mut scene, Vec3::new(0.2, 1.05, -0.85), 0.4);
+    add_clean_oil_droplets(&mut scene, Vec3::new(0.35, 0.80, -0.85), 0.4);
+    add_clean_label_flip_pack(&mut scene, Vec3::new(0.75, 0.785, -1.05), 0.3);
+    add_clean_temp_gauge_3d(&mut scene, Vec3::new(1.25, 1.75, -2.15), 0.45);
+    add_clean_prebiotic_fibers(&mut scene, Vec3::new(1.55, 1.65, -1.55), 0.5);
+    add_clean_bacillus_spores(&mut scene, Vec3::new(-1.45, 1.55, -1.55), 0.5);
+    add_clean_sparkle_burst(&mut scene, Vec3::new(0.0, 1.55, -0.75), 0.6);
+    add_clean_cloud_deck(&mut scene, Vec3::new(0.0, 0.0, -10.0), 0.5);
+    check_scene_meshes(&scene, "combined_scene");
+}
+
+fn main() {
+    test_sdf2d_signs();
+    test_sdf2d_finite_grid();
+    test_assets_spawn();
+    test_studio_lib_combined_scene();
+    println!("STUDIO_LIB_ALL_PASS");
+}

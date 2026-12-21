@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+
+"""AnimeRattle's Three.js-parity rendering library, written in Rattle."""
+
+module(name = "anime_rattle")
+
+# The Rattle toolchain and standard library. The path points at the checked-out
+# compiler repository (the folder that holds `bazel/`, `library/` and `antt/`).
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "/home/alfred/intaedit/rattle-3d/rattle/rattle",
+)

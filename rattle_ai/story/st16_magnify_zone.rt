@@ -1,0 +1,110 @@
+// AnimeRattle AI-Native Module: st16_magnify_zone (story)
+// Verified compiling with real bin/rattle
+
+fn add_magnify_zone(scene: &mut Scene, pos: Vec3, r: f64, t: f64) {
+    // --- Lens frame: torus approximated by ring of small spheres ---
+    let frame_mat = PBRMaterial::new(Color::new(0.85, 0.75, 0.30))
+        .with_roughness(0.25)
+        .with_metalness(0.90)
+        .with_emissive(Color::new(0.40, 0.35, 0.10), 0.6);
+
+    let segs = 36usize;
+    let mut i = 0usize;
+    while i < segs {
+        let a = (i as f64) / (segs as f64) * 2.0 * PI;
+        let lx = (a).cos() * r;
+        let ly = (a).sin() * r;
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(lx, ly, 0.0), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, r * 0.06, Vec3::new(1.0, 1.0, 1.0), frame_mat);
+        i += 1;
+    }
+
+    // --- Outer glow ring (emissive, slightly larger) ---
+    let glow_mat = PBRMaterial::new(Color::new(0.20, 0.60, 1.00))
+        .with_roughness(0.90)
+        .with_metalness(0.00)
+        .with_emissive(Color::new(0.30, 0.70, 1.00), 2.5);
+
+    let glow_segs = 48usize;
+    let glow_r = r * 1.08;
+    let mut j = 0usize;
+    while j < glow_segs {
+        let a = (j as f64) / (glow_segs as f64) * 2.0 * PI;
+        let lx = a.cos() * glow_r;
+        let ly = a.sin() * glow_r;
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(lx, ly, 0.0), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, r * 0.04, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+        j += 1;
+    }
+
+    // --- Lens glass: thin transparent-looking ellipsoid disc ---
+    let glass_mat = PBRMaterial::new(Color::new(0.70, 0.85, 1.00))
+        .with_roughness(0.05)
+        .with_metalness(0.10)
+        .with_emissive(Color::new(0.15, 0.30, 0.60), 0.8);
+
+    let lens_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, lens_xf, r * 0.92, r * 0.92, r * 0.04, glass_mat);
+
+    // --- Microscopic cutaway zone: tiny structures inside the lens ---
+    let detail_mat = PBRMaterial::new(Color::new(0.90, 0.40, 0.20))
+        .with_roughness(0.50)
+        .with_metalness(0.30)
+        .with_emissive(Color::new(0.60, 0.20, 0.05), 1.2);
+
+    let detail_mat2 = PBRMaterial::new(Color::new(0.20, 0.90, 0.50))
+        .with_roughness(0.40)
+        .with_metalness(0.20)
+        .with_emissive(Color::new(0.10, 0.50, 0.25), 1.0);
+
+    // Scatter tiny spheres inside the lens to suggest microscopic detail
+    let n_details = 12usize;
+    let mut k = 0usize;
+    while k < n_details {
+        let u = rand_unit(k, 0, 0);
+        let v = rand_unit(k, 1, 0);
+        let w = rand_unit(k, 2, 0);
+        let angle = u * 2.0 * PI;
+        let dist = v * r * 0.70;
+        let lx = angle.cos() * dist;
+        let ly = angle.sin() * dist;
+        let lz = (w - 0.5) * r * 0.06;
+        let dot_r = r * (0.04 + 0.03 * w);
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(lx, ly, lz), 0.0, 0.0, 0.0);
+        let mat = if k % 2 == 0 { detail_mat } else { detail_mat2 };
+        add_sphere(scene, xf, dot_r, Vec3::new(1.0, 1.0, 1.0), mat);
+        k += 1;
+    }
+
+    // --- Central magnified specimen: a small elongated ellipsoid ---
+    let spec_mat = PBRMaterial::new(Color::new(1.00, 0.80, 0.30))
+        .with_roughness(0.30)
+        .with_metalness(0.10)
+        .with_emissive(Color::new(1.00, 0.60, 0.10), 1.8);
+
+    let spec_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, spec_xf, r * 0.18, r * 0.12, r * 0.08, spec_mat);
+
+    // --- Point light at center for inner glow ---
+    scene.add_point_light(PointLight {
+        position: pos,
+        color: Color::new(0.40, 0.70, 1.00),
+        intensity: 1.5 + t * 2.0,
+    });
+
+    // --- Handle struts connecting frame to a back plate ---
+    let strut_mat = PBRMaterial::new(Color::new(0.50, 0.50, 0.55))
+        .with_roughness(0.35)
+        .with_metalness(0.85);
+
+    let strut_count = 4usize;
+    let mut s = 0usize;
+    while s < strut_count {
+        let a = (s as f64) / (strut_count as f64) * 2.0 * PI + PI / 4.0;
+        let mx = a.cos() * r * 0.5;
+        let my = a.sin() * r * 0.5;
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(mx, my, -r * 0.08), 0.0, 0.0, 0.0);
+        add_box(scene, xf, r * 0.04, r * 0.04, r * 0.12, strut_mat);
+        s += 1;
+    }
+}

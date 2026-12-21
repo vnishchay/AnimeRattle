@@ -1,0 +1,623 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! AI-Native Director Demo: Canyon 2D Hero
+//!
+//! Cast: striped-cap Worker with crowbar, purple-faced angry Boss with cane,
+//! top-hat Mogul, and happy FoodScientist with spoon — all analytic 2D SDF
+//! billboards living inside the 3D canyon world with a steam locomotive.
+
+#![dialect(Rust)]
+
+use std::io::{self, Write};
+use std::thread;
+use studio_engine::{
+    add_box, add_ellipsoid, add_sphere, clamp01, fmax, fmin, fract, pbr, xf_at, xf_child,
+    Camera, Char2D, Color, PBRMaterial, PointLight, Renderer, Scene, Vec3,
+    FPS, FRAMES, HEIGHT, WIDTH,
+};
+
+// ---------------------------------------------------------------------------
+// Canyon set: stratified red sandstone walls, track, steam locomotive, dressing
+// ---------------------------------------------------------------------------
+
+fn canyon_setback(layer: usize) -> f64 {
+    if layer == 0 {
+        0.0
+    } else if layer == 1 {
+        0.22
+    } else if layer == 2 {
+        0.54
+    } else {
+        0.90
+    }
+}
+
+fn canyon_depth(layer: usize) -> f64 {
+    if layer == 0 {
+        1.75
+    } else if layer == 1 {
+        2.30
+    } else if layer == 2 {
+        2.85
+    } else {
+        3.45
+    }
+}
+
+fn canyon_height(layer: usize) -> f64 {
+    if layer == 0 {
+        1.70
+    } else if layer == 1 {
+        1.60
+    } else if layer == 2 {
+        1.95
+    } else {
+        2.50
+    }
+}
+
+fn add_canyon(scene: &mut Scene) {
+    let terracotta = pbr(Color::new(0.80, 0.21, 0.08), 0.82, 0.0, 1);
+    let ochre = pbr(Color::new(0.92, 0.44, 0.13), 0.80, 0.0, 1);
+    let deep = pbr(Color::new(0.50, 0.11, 0.07), 0.86, 0.0, 1);
+    let sand = pbr(Color::new(0.93, 0.52, 0.22), 0.90, 0.0, 3);
+
+    let inner_face = 1.52;
+    let seg_len = 3.60;
+    let seg_gap = 0.06;
+    let z_front = 1.25;
+
+    let mut s = 0usize;
+    while s < 2 {
+        let side = if s == 0 { -1.0 } else { 1.0 };
+        let phase1 = if s == 0 { 0.0 } else { 1.7 };
+        let phase2 = if s == 0 { 2.1 } else { 0.4 };
+        let mut j = 0usize;
+        while j < 8 {
+            let jf = j as f64;
+            let z0 = z_front - jf * seg_len;
+            let zc = z0 - seg_len * 0.5;
+            let wave = (0.9 * jf + phase1).sin();
+            let wave2 = (1.7 * jf + phase2).sin();
+            let mut y_cursor = 0.0;
+            let mut li = 0usize;
+            while li < 4 {
+                let lif = li as f64;
+                let mut h = canyon_height(li) + 0.28 * (1.3 * jf + lif * 1.9 + side).sin();
+                if h < 0.95 {
+                    h = 0.95;
+                }
+                let depth_wave = if li > 0 { 0.22 * wave } else { 0.22 * wave * 0.35 };
+                let d = canyon_depth(li) + depth_wave;
+                let inset_wave = if li == 0 { 0.10 * wave2 } else { 0.10 * wave2 * 0.3 };
+                let inner = inner_face + canyon_setback(li) + inset_wave;
+                let x_center = side * (inner + d * 0.5);
+                let y_center = y_cursor + h * 0.5;
+
+                let mut mat_code = if li == 1 || li == 3 { 1u32 } else { 0u32 };
+                let jj = j as u32;
+                let lii = li as u32;
+                if li == 0 {
+                    if (jj + if s == 0 { 0u32 } else { 1u32 }) % 4 == 0 {
+                        mat_code = 2;
+                    }
+                } else if li == 1 {
+                    if j % 4 == 3 {
+                        mat_code = 0;
+                    }
+                } else if li == 2 {
+                    if (jj + lii + if s == 0 { 0u32 } else { 2u32 }) % 3 == 0 {
+                        mat_code = 2;
+                    }
+                } else {
+                    if j % 5 == 1 {
+                        mat_code = 0;
+                    } else if j % 5 == 3 {
+                        mat_code = 2;
+                    }
+                }
+                let block_mat = if mat_code == 0 {
+                    terracotta
+                } else if mat_code == 1 {
+                    ochre
+                } else {
+                    deep
+                };
+                add_box(
+                    scene,
+                    xf_at(Vec3::new(x_center, y_center, zc), 0.0, 0.0, 0.0),
+                    d, h, seg_len - seg_gap, block_mat,
+                );
+                y_cursor = y_cursor + h - 0.12;
+                li += 1;
+            }
+            let foot_h = 0.42 + 0.22 * (0.5 + 0.5 * wave2);
+            let foot_d = 0.48 + 0.16 * (0.5 + 0.5 * wave);
+            let foot_x = side * (inner_face - foot_d * 0.5 + 0.05);
+            let foot_mat = if j % 2 == 0 { sand } else { deep };
+            add_box(
+                scene,
+                xf_at(Vec3::new(foot_x, foot_h * 0.5, zc + 0.35 * wave), 0.0, 0.0, 0.0),
+                foot_d, foot_h, seg_len * 0.62, foot_mat,
+            );
+            j += 1;
+        }
+        let mut c = 0usize;
+        while c < 3 {
+            let cf = c as f64;
+            let zc = -2.0 - cf * 7.2;
+            let cap_h = 1.25 + 0.35 * (1.1 * cf + side).sin();
+            let cap_mat = if (c as u32 + if s == 0 { 0u32 } else { 1u32 }) % 2 == 0 {
+                ochre
+            } else {
+                terracotta
+            };
+            add_box(
+                scene,
+                xf_at(Vec3::new(side * (inner_face + 2.55), 7.35 + cap_h * 0.5 - 0.2, zc), 0.0, 0.0, 0.0),
+                2.6, cap_h, 3.3, cap_mat,
+            );
+            c += 1;
+        }
+        add_box(
+            scene,
+            xf_at(Vec3::new(side * 7.2, 2.7, -35.0), 0.0, 0.0, 0.0),
+            7.5, 5.4, 5.0, deep,
+        );
+        add_box(
+            scene,
+            xf_at(Vec3::new(side * 5.0, 1.9, -39.0), 0.0, 0.0, 0.0),
+            5.5, 3.8, 4.0, terracotta,
+        );
+        s += 1;
+    }
+}
+
+fn add_track(scene: &mut Scene) {
+    let ballast = pbr(Color::new(0.24, 0.19, 0.15), 0.95, 0.0, 3);
+    let dirt = pbr(Color::new(0.47, 0.24, 0.12), 0.96, 0.0, 3);
+    let pebble_dark = pbr(Color::new(0.16, 0.12, 0.10), 0.92, 0.0, 3);
+    let pebble_warm = pbr(Color::new(0.48, 0.30, 0.18), 0.90, 0.0, 3);
+    let pebble_pale = pbr(Color::new(0.62, 0.55, 0.46), 0.88, 0.0, 3);
+    let tie_wood = pbr(Color::new(0.155, 0.072, 0.034), 0.86, 0.0, 2);
+    let rail_steel = pbr(Color::new(0.47, 0.52, 0.60), 0.18, 0.95, 4);
+    let rail_brass = pbr(Color::new(0.95, 0.64, 0.18), 0.24, 0.88, 4);
+    let gap_void = pbr(Color::new(0.016, 0.012, 0.010), 1.0, 0.0, 0);
+
+    add_box(scene, xf_at(Vec3::new(0.0, -0.40, -12.0), 0.0, 0.0, 0.0), 16.0, 0.78, 42.0, dirt);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.16, -10.5), 0.0, 0.0, 0.0), 3.55, 0.32, 34.0, ballast);
+
+    let tie_count = 22usize;
+    let tie_step = 0.95;
+    let mut i = 0usize;
+    while i < tie_count {
+        let z = 4.0 - (i as f64) * tie_step;
+        add_box(
+            scene,
+            xf_at(Vec3::new(0.0, 0.0525, z), 0.0, 0.0, 0.0),
+            1.92, 0.105, 0.23, tie_wood,
+        );
+        if i < 5 {
+            let mut side_idx = 0usize;
+            while side_idx < 2 {
+                let side = if side_idx == 0 { -1.0 } else { 1.0 };
+                add_box(
+                    scene,
+                    xf_at(Vec3::new(side * 0.55, 0.117, z), 0.0, 0.0, 0.0),
+                    0.17, 0.025, 0.17, rail_brass,
+                );
+                side_idx += 1;
+            }
+        }
+        i += 1;
+    }
+
+    add_box(
+        scene,
+        xf_at(Vec3::new(-0.55, 0.19, -10.0), 0.0, 0.0, 0.0),
+        0.088, 0.18, 28.0, rail_steel,
+    );
+
+    let gap_z0 = 0.55;
+    let gap_z1 = 0.85;
+    let front_len = 4.0 - gap_z1;
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.19, gap_z1 + front_len * 0.5), 0.0, 0.0, 0.0),
+        0.088, 0.18, front_len, rail_steel,
+    );
+    let back_len = gap_z0 - (-24.0);
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.19, -24.0 + back_len * 0.5), 0.0, 0.0, 0.0),
+        0.088, 0.18, back_len, rail_steel,
+    );
+
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.19, 0.5 * (gap_z0 + gap_z1)), 0.0, 0.0, 0.0),
+        0.092, 0.188, (gap_z1 - gap_z0) - 0.02, gap_void,
+    );
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.19, gap_z1 + 0.020), 0.0, 0.0, 0.0),
+        0.110, 0.195, 0.032, rail_brass,
+    );
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.19, gap_z0 - 0.020), 0.0, 0.0, 0.0),
+        0.110, 0.195, 0.032, rail_brass,
+    );
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.285, gap_z0 - 0.035), 0.0, 0.0, 0.0),
+        0.115, 0.022, 0.12, rail_brass,
+    );
+    add_box(
+        scene,
+        xf_at(Vec3::new(0.55, 0.285, gap_z1 + 0.035), 0.0, 0.0, 0.0),
+        0.115, 0.022, 0.12, rail_brass,
+    );
+
+    let mut p = 0usize;
+    while p < 18 {
+        let iu = p;
+        let u = rand_fract(iu, 11, 1);
+        let v = rand_fract(iu, 11, 2);
+        let w = rand_fract(iu, 11, 3);
+        let x = -1.45 + 2.9 * u;
+        let z = 4.2 - 6.6 * v;
+        let r = 0.028 + 0.055 * w;
+        let peb_mat = if p % 3 == 0 {
+            pebble_dark
+        } else if p % 3 == 1 {
+            pebble_warm
+        } else {
+            pebble_pale
+        };
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(x, r * 0.42, z), 0.0, (p % 5) as f64 * 0.7, 0.0),
+            r, r * 0.62, r * (0.8 + 0.35 * u), peb_mat,
+        );
+        p += 1;
+    }
+}
+
+fn add_locomotive(scene: &mut Scene, t: f64) {
+    let u = clamp01(t / 2.5);
+    let e = u * u * (3.0 - 2.0 * u);
+    let train_z = -15.0 + 9.6 * e;
+    let train_y = 0.010 * (t * 11.0).sin();
+    let root = xf_at(Vec3::new(0.0, train_y, train_z), 0.0, 0.0, 0.0);
+
+    let boiler = pbr(Color::new(0.05, 0.18, 0.11), 0.42, 0.30, 0);
+    let iron = pbr(Color::new(0.065, 0.070, 0.080), 0.46, 0.66, 4);
+    let brass = pbr(Color::new(0.95, 0.68, 0.24), 0.22, 0.92, 4);
+    let red = pbr(Color::new(0.82, 0.07, 0.045), 0.36, 0.18, 0);
+    let window_mat = pbr(Color::new(1.0, 0.74, 0.32), 0.25, 0.0, 0)
+        .with_emissive(Color::new(1.0, 0.62, 0.20), 2.2);
+    let headlamp = pbr(Color::new(1.0, 0.76, 0.32), 0.12, 0.10, 0)
+        .with_emissive(Color::new(1.0, 0.58, 0.14), 3.2);
+    let smoke = pbr(Color::new(0.080, 0.070, 0.070), 0.95, 0.0, 3);
+    let steel = pbr(Color::new(0.73, 0.77, 0.83), 0.24, 0.90, 4);
+
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.78, -0.06), 0.0, 0.0, 0.0), 1.16, 0.25, 4.15, iron);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.78, 2.08), 0.0, 0.0, 0.0), 1.42, 0.22, 0.20, red);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.74, 2.26), 0.0, 0.0, 0.0), 0.15, 0.15, 0.24, iron);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.47, 2.06), -0.60, 0.0, 0.0), 1.05, 0.22, 0.56, iron);
+
+    let mut s = 0usize;
+    while s < 2 {
+        let side = if s == 0 { -1.0 } else { 1.0 };
+        add_ellipsoid(
+            scene,
+            xf_child(root, Vec3::new(side * 0.44, 0.78, 2.23), 0.0, 0.0, 0.0),
+            0.085, 0.085, 0.14, brass,
+        );
+        s += 1;
+    }
+
+    let wheel_z = [-1.40, -0.35, 1.15];
+    let rod_dy = 0.045 * (t * 14.0).sin();
+    let mut wi = 0usize;
+    while wi < 3 {
+        let wz = wheel_z[wi];
+        let mut si = 0usize;
+        while si < 2 {
+            let side = if si == 0 { -1.0 } else { 1.0 };
+            add_ellipsoid(
+                scene,
+                xf_child(root, Vec3::new(side * 0.55, 0.53, wz), 0.0, 0.0, 0.0),
+                0.075, 0.25, 0.25, iron,
+            );
+            add_ellipsoid(
+                scene,
+                xf_child(root, Vec3::new(side * 0.56, 0.53, wz), 0.0, 0.0, 0.0),
+                0.10, 0.085, 0.085, brass,
+            );
+            if wi < 2 {
+                add_box(
+                    scene,
+                    xf_child(root, Vec3::new(side * 0.635, 0.50 + rod_dy, -0.05 * (wi as f64)), 0.0, 0.0, 0.0),
+                    0.045, 0.065, 2.35, steel,
+                );
+            }
+            si += 1;
+        }
+        wi += 1;
+    }
+
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.32, -0.15), 0.0, 0.0, 0.0), 0.52, 0.52, 1.14, boiler);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.32, 1.18), 0.0, 0.0, 0.0), 0.565, 0.565, 0.19, iron);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.32, 1.395), 0.0, 0.0, 0.0), 0.48, 0.48, 0.04, boiler);
+
+    let ring_z = [0.95, 0.12, -0.72];
+    let mut ri = 0usize;
+    while ri < 3 {
+        add_ellipsoid(
+            scene,
+            xf_child(root, Vec3::new(0.0, 1.32, ring_z[ri]), 0.0, 0.0, 0.0),
+            0.55, 0.55, 0.035, brass,
+        );
+        ri += 1;
+    }
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.32, 1.365), 0.0, 0.0, 0.0), 0.59, 0.59, 0.035, brass);
+
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.88, -0.18), 0.0, 0.0, 0.0), 0.20, 0.19, 0.27, brass);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.88, 0.55), 0.0, 0.0, 0.0), 0.24, 0.05, 0.24, brass);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 2.25, 0.55), 0.0, 0.0, 0.0), 0.16, 0.34, 0.16, iron);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 2.12, 0.55), 0.0, 0.0, 0.0), 0.175, 0.025, 0.175, brass);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 2.64, 0.55), 0.0, 0.0, 0.0), 0.25, 0.09, 0.25, iron);
+
+    add_box(scene, xf_child(root, Vec3::new(0.0, 1.36, -1.26), 0.0, 0.0, 0.0), 1.42, 1.20, 1.12, boiler);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 2.02, -1.26), 0.0, 0.0, 0.0), 1.58, 0.095, 1.34, iron);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 2.13, -1.26), 0.0, 0.0, 0.0), 1.62, 0.035, 1.38, brass);
+    let mut cs = 0usize;
+    while cs < 2 {
+        let side = if cs == 0 { -1.0 } else { 1.0 };
+        add_box(
+            scene,
+            xf_child(root, Vec3::new(side * 0.52, 1.68, -0.685), 0.0, 0.0, 0.0),
+            0.15, 0.21, 0.035, window_mat,
+        );
+        cs += 1;
+    }
+
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.73, 1.40), 0.0, 0.0, 0.0), 0.225, 0.225, 0.13, brass);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.73, 1.53), 0.0, 0.0, 0.0), 0.225, 0.225, 0.04, brass);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.73, 1.565), 0.0, 0.0, 0.0), 0.175, 0.175, 0.175, headlamp);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 1.55, 1.30), 0.0, 0.0, 0.0), 0.15, 0.17, 0.34, iron);
+
+    let puff_dy = t * 0.26;
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.02, 2.98 + puff_dy, 0.53), 0.0, 0.0, 0.0), 0.25, 0.23, 0.25, smoke);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.10, 3.30 + puff_dy * 1.25, 0.45 - puff_dy * 0.2), 0.0, 0.0, 0.0), 0.31, 0.285, 0.31, smoke);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.06, 3.65 + puff_dy * 1.5, 0.35 - puff_dy * 0.4), 0.0, 0.0, 0.0), 0.37, 0.34, 0.37, smoke);
+
+    let lamp_world = root.pos.add(root.rot.mul_vec(Vec3::new(0.0, 1.73, 1.60)));
+    scene.lamp_position = lamp_world;
+    let light_pos = root.pos.add(root.rot.mul_vec(Vec3::new(0.0, 1.73, 2.15)));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.72, 0.24),
+        intensity: 12.0,
+    });
+    scene.add_ao_blob(Vec3::new(0.0, 0.0, train_z - 0.25), 1.10, 2.75, 0.60);
+}
+
+fn add_dressing(scene: &mut Scene) {
+    let cactus = pbr(Color::new(0.16, 0.46, 0.30), 0.78, 0.0, 3);
+    let pole_wood = pbr(Color::new(0.20, 0.125, 0.075), 0.88, 0.0, 2);
+    let insulator = pbr(Color::new(0.20, 0.52, 0.68), 0.20, 0.15, 0);
+    let boulder = pbr(Color::new(0.52, 0.17, 0.12), 0.86, 0.0, 1);
+
+    let cx = [-1.24, 1.27];
+    let cz = [-3.1, -7.4];
+    let ch = [1.75, 1.55];
+    let mut ci = 0usize;
+    while ci < 2 {
+        let croot = xf_at(Vec3::new(cx[ci], 0.0, cz[ci]), 0.0, 0.0, 0.0);
+        let h = ch[ci];
+        add_ellipsoid(scene, xf_child(croot, Vec3::new(0.0, h * 0.5, 0.0), 0.0, 0.0, 0.0), 0.12, h * 0.5, 0.12, cactus);
+        let arm_y = h * 0.56;
+        add_ellipsoid(scene, xf_child(croot, Vec3::new(-0.20, arm_y + 0.08, 0.0), 0.0, 0.0, 1.02), 0.075, 0.24, 0.075, cactus);
+        add_ellipsoid(scene, xf_child(croot, Vec3::new(-0.31, arm_y + 0.37, 0.0), 0.0, 0.0, 0.0), 0.072, 0.22, 0.072, cactus);
+        add_ellipsoid(scene, xf_child(croot, Vec3::new(0.18, arm_y - 0.08, 0.0), 0.0, 0.0, -1.05), 0.070, 0.19, 0.070, cactus);
+        add_ellipsoid(scene, xf_child(croot, Vec3::new(0.27, arm_y + 0.14, 0.0), 0.0, 0.0, 0.0), 0.066, 0.18, 0.066, cactus);
+        scene.add_ao_blob(Vec3::new(cx[ci], 0.0, cz[ci]), 0.42, 0.42, 0.48);
+        ci += 1;
+    }
+
+    let pole_root = xf_at(Vec3::new(-1.34, 0.0, -4.35), 0.0, 0.0, 0.0);
+    add_box(scene, xf_child(pole_root, Vec3::new(0.0, 2.125, 0.0), 0.0, 0.0, 0.0), 0.10, 4.25, 0.12, pole_wood);
+    add_box(scene, xf_child(pole_root, Vec3::new(0.0, 3.92, 0.0), 0.0, 0.0, 0.04), 1.12, 0.080, 0.085, pole_wood);
+    add_box(scene, xf_child(pole_root, Vec3::new(0.0, 3.56, 0.0), 0.0, 0.0, -0.03), 0.86, 0.070, 0.075, pole_wood);
+    let ins_x = [-0.44, -0.16, 0.16, 0.44];
+    let mut pi = 0usize;
+    while pi < 4 {
+        add_ellipsoid(
+            scene,
+            xf_child(pole_root, Vec3::new(ins_x[pi], 4.015, 0.0), 0.0, 0.0, 0.0),
+            0.052, 0.052, 0.052, insulator,
+        );
+        pi += 1;
+    }
+    scene.add_ao_blob(Vec3::new(-1.34, 0.0, -4.35), 0.30, 0.30, 0.50);
+
+    let bx = [-1.35, 1.36, -1.33, 1.34];
+    let bz = [0.4, -1.9, -6.6, -11.0];
+    let bs = [0.34, 0.42, 0.48, 0.52];
+    let mut bi = 0usize;
+    while bi < 4 {
+        add_ellipsoid(
+            scene,
+            xf_at(Vec3::new(bx[bi], bs[bi] * 0.42, bz[bi]), 0.2, (bi as f64) * 0.8, 0.1),
+            bs[bi], bs[bi] * 0.72, bs[bi] * 1.18, boulder,
+        );
+        scene.add_ao_blob(Vec3::new(bx[bi], 0.0, bz[bi]), bs[bi] * 1.2, bs[bi] * 1.4, 0.50);
+        bi += 1;
+    }
+}
+
+fn add_cast(scene: &mut Scene, t: f64) {
+    // Worker — turquoise vest, striped cap, red bandana, crowbar
+    scene.add_char(Char2D {
+        anchor: Vec3::new(-0.82, 0.0, 1.72),
+        height: 1.48,
+        lean: -0.05,
+        facing: 1.0,
+        role: 0,
+        mood: 0,
+        prop: 1,
+        phase: t * 4.8 + 0.4,
+        purple: 0.0,
+    pose: 0,
+    viseme: 0,
+    hat: -1,
+    glasses: false,
+    blink: 0.0,
+    });
+
+    // Boss — purple face, gold waistcoat, bowler, cane, angry steam
+    scene.add_char(Char2D {
+        anchor: Vec3::new(0.84, 0.0, 1.30),
+        height: 1.52,
+        lean: 0.05,
+        facing: -1.0,
+        role: 1,
+        mood: 1,
+        prop: 2,
+        phase: t * 5.6 + 1.7,
+        purple: 1.0,
+    pose: 0,
+    viseme: 0,
+    hat: -1,
+    glasses: false,
+    blink: 0.0,
+    });
+
+    // Mogul — black tuxedo, tall top hat, smug, cane
+    scene.add_char(Char2D {
+        anchor: Vec3::new(0.64, 0.0, -2.35),
+        height: 1.72,
+        lean: 0.03,
+        facing: 1.0,
+        role: 2,
+        mood: 3,
+        prop: 2,
+        phase: t * 4.0 + 2.5,
+        purple: 0.0,
+    pose: 0,
+    viseme: 0,
+    hat: -1,
+    glasses: false,
+    blink: 0.0,
+    });
+
+    // FoodScientist — white lab coat, sage kurta, happy, spoon
+    scene.add_char(Char2D {
+        anchor: Vec3::new(-0.64, 0.0, -2.45),
+        height: 1.68,
+        lean: -0.03,
+        facing: -1.0,
+        role: 3,
+        mood: 4,
+        prop: 3,
+        phase: t * 5.0 + 0.9,
+        purple: 0.0,
+    pose: 0,
+    viseme: 0,
+    hat: -1,
+    glasses: true,
+    blink: 0.0,
+    });
+}
+
+fn rand_fract(px: usize, py: usize, k: usize) -> f64 {
+    let mut s: u64 = (px as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (py as u64).wrapping_mul(0xC2B2AE3D27D4EB4F)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+fn build_scene(t: f64) -> Scene {
+    let mut scene = Scene::new();
+
+    // Golden key sun (front-left), warm low back rim, cool sky hemisphere fill
+    scene.sun.direction = Vec3::new(-5.2, 6.8, 4.2).normalize();
+    scene.sun.color = Color::new(1.0, 0.78, 0.54);
+    scene.sun.intensity = 2.80;
+    scene.rim.direction = Vec3::new(3.4, 3.8, -4.2).normalize();
+    scene.rim.color = Color::new(1.0, 0.80, 0.56);
+    scene.rim.intensity = 0.90;
+    scene.sky_sun = Vec3::new(-0.55, 2.45, -10.8).normalize();
+    scene.ambient_sky = Color::new(0.44, 0.62, 0.94);
+    scene.ambient_ground = Color::new(0.62, 0.35, 0.18);
+    scene.fog_density = 0.015;
+    scene.bloom_strength = 0.85;
+    scene.vignette = 0.30;
+
+    add_canyon(&mut scene);
+    add_track(&mut scene);
+    add_locomotive(&mut scene, t);
+    add_dressing(&mut scene);
+    add_cast(&mut scene, t);
+    scene
+}
+
+fn build_camera(t: f64) -> Camera {
+    let u = clamp01(t / 2.5);
+    let e = u * u * (3.0 - 2.0 * u);
+    let pos = Vec3::new(
+        -0.03 + 0.07 * e,
+        1.60 - 0.07 * e,
+        6.35 - 0.40 * e,
+    );
+    let target = Vec3::new(0.0, 0.88 - 0.03 * e, -1.85);
+    Camera::perspective(52.0, 360.0 / 640.0)
+        .with_position(pos)
+        .with_target(target)
+}
+
+fn render_frame(frame_idx: usize) -> Vec<u8> {
+    let t = (frame_idx as f64) / FPS;
+    let scene = build_scene(t);
+    let camera = build_camera(t);
+    let renderer = Renderer::new(WIDTH, HEIGHT, 4);
+    renderer.render(&scene, &camera)
+}
+
+fn render_range(start: usize, end: usize, threads: usize) -> Vec<u8> {
+    if threads <= 1 || end - start <= 1 {
+        let mut out: Vec<u8> = Vec::new();
+        let mut f = start;
+        while f < end {
+            let mut frame = render_frame(f);
+            out.append(&mut frame);
+            f += 1;
+        }
+        return out;
+    }
+    let mid = start + (end - start) / 2;
+    let t1 = threads / 2;
+    let t2 = threads - t1;
+    let (a, b) = thread::join(
+        move || render_range(start, mid, t1),
+        move || render_range(mid, end, t2),
+    );
+    let mut out = a;
+    out.extend_from_slice(&b);
+    out
+}
+
+fn main() {
+    let bytes = render_range(0, FRAMES, 8);
+    let mut out = io::stdout();
+    out.write_all(&bytes).unwrap();
+    out.flush().unwrap();
+}

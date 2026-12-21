@@ -1,0 +1,8 @@
+include_collaboration_mode_instructions = false  # tokeneconomizer:collaboration
+
+[agents]  # tokeneconomizer:collaboration
+enabled = false  # tokeneconomizer:collaboration
+
+[features]  # tokeneconomizer:collaboration
+goals = false  # tokeneconomizer:goals
+multi_agent = false  # tokeneconomizer:collaboration

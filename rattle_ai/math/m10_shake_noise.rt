@@ -1,0 +1,77 @@
+// AnimeRattle AI-Native Module: m10_shake_noise (math)
+// Verified compiling with real bin/rattle
+
+fn cam_shake(t: f64, freq: f64, amp: f64) -> Vec3 {
+    let sx = (t * freq * 1.0).sin() * 0.7
+         + (t * freq * 2.3 + 1.1).sin() * 0.3;
+    let sy = (t * freq * 1.1 + 2.7).sin() * 0.6
+         + (t * freq * 3.1 + 0.5).sin() * 0.4;
+    let sz = (t * freq * 0.9 + 4.3).sin() * 0.5
+         + (t * freq * 2.7 + 3.2).sin() * 0.5;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+fn cam_shake_smooth(t: f64, freq: f64, amp: f64, seed: f64) -> Vec3 {
+    let phase = seed * 17.31;
+    let sx = (t * freq + phase).sin() * 0.5
+         + (t * freq * 1.7 + phase + 1.0).sin() * 0.3
+         + (t * freq * 3.1 + phase + 2.5).sin() * 0.2;
+    let sy = (t * freq * 1.1 + phase + 0.5).sin() * 0.5
+         + (t * freq * 2.1 + phase + 1.7).sin() * 0.3
+         + (t * freq * 3.7 + phase + 3.1).sin() * 0.2;
+    let sz = (t * freq * 0.9 + phase + 1.3).sin() * 0.5
+         + (t * freq * 2.5 + phase + 2.3).sin() * 0.3
+         + (t * freq * 4.1 + phase + 0.7).sin() * 0.2;
+    Vec3::new(sx * amp, sy * amp, sz * amp)
+}
+
+fn cam_shake_decay(t: f64, freq: f64, amp: f64, duration: f64) -> Vec3 {
+    if t < 0.0 || t > duration {
+        return Vec3::zero();
+    }
+    let progress = t / duration;
+    let envelope = (1.0 - progress) * (1.0 - progress);
+    let sx = (t * freq * 1.0).sin() * 0.7
+         + (t * freq * 2.3 + 1.1).sin() * 0.3;
+    let sy = (t * freq * 1.1 + 2.7).sin() * 0.6
+         + (t * freq * 3.1 + 0.5).sin() * 0.4;
+    let sz = (t * freq * 0.9 + 4.3).sin() * 0.5
+         + (t * freq * 2.7 + 3.2).sin() * 0.5;
+    Vec3::new(sx * amp * envelope, sy * amp * envelope, sz * amp * envelope)
+}
+
+fn cam_shake_impulse(t: f64, freq: f64, amp: f64, impulse_time: f64) -> Vec3 {
+    let dt = t - impulse_time;
+    if dt < 0.0 {
+        return Vec3::zero();
+    }
+    let decay = (-dt * 8.0).exp();
+    let sx = (dt * freq * 1.0).sin() * 0.8
+         + (dt * freq * 2.5 + 0.9).sin() * 0.2;
+    let sy = (dt * freq * 1.2 + 1.5).sin() * 0.7
+         + (dt * freq * 3.0 + 2.1).sin() * 0.3;
+    let sz = (dt * freq * 0.8 + 3.0).sin() * 0.6
+         + (dt * freq * 2.2 + 1.4).sin() * 0.4;
+    Vec3::new(sx * amp * decay, sy * amp * decay, sz * amp * decay)
+}
+
+fn cam_shake_octaves(t: f64, freq: f64, amp: f64, octaves: i32) -> Vec3 {
+    let mut result = Vec3::zero();
+    let mut amplitude = amp;
+    let mut current_freq = freq;
+    let mut i = 0;
+    while i < octaves {
+        let fi = i as f64;
+        let ox = (t * current_freq + fi * 1.3).sin()
+               + (t * current_freq * 1.9 + fi * 2.7).sin() * 0.5;
+        let oy = (t * current_freq * 1.1 + fi * 0.7 + 2.1).sin()
+               + (t * current_freq * 2.3 + fi * 1.5 + 0.3).sin() * 0.5;
+        let oz = (t * current_freq * 0.9 + fi * 1.9 + 3.5).sin()
+               + (t * current_freq * 1.7 + fi * 0.4 + 1.8).sin() * 0.5;
+        result = result.add(Vec3::new(ox * amplitude, oy * amplitude, oz * amplitude));
+        amplitude = amplitude * 0.5;
+        current_freq = current_freq * 2.0;
+        i += 1;
+    }
+    result
+}

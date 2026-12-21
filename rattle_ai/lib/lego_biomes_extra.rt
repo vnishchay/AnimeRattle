@@ -1,0 +1,493 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_autumn_maple(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let bark_mat = PBRMaterial::new(Color::new(0.22, 0.14, 0.08)).with_roughness(0.9).with_metalness(0.0);
+
+    // Trunk
+    let trunk_h = 3.2 * scale;
+    let trunk_r = 0.22 * scale;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, trunk_h * 0.5, 0.0), 0.0, 0.0, 0.0), trunk_r, trunk_h, bark_mat);
+
+    // Branch data: (angle_around, tilt_degrees, length, height_frac, radius)
+    let branches: [(f64, f64, f64, f64, f64); 5] = [
+        (0.0, 35.0, 1.6, 0.72, 0.09),
+        (1.26, 40.0, 1.4, 0.65, 0.08),
+        (2.51, 38.0, 1.5, 0.78, 0.08),
+        (3.77, 42.0, 1.3, 0.60, 0.07),
+        (5.03, 36.0, 1.5, 0.82, 0.08),
+    ];
+    let mut bi = 0;
+    while bi < 5 {
+        let (ang, tilt, len, hfrac, rad) = branches[bi];
+        let tilt_r = tilt * PI / 180.0;
+        let b_len = len * scale;
+        let b_rad = rad * scale;
+        let bx = ang.cos() * b_len * 0.45;
+        let bz = ang.sin() * b_len * 0.45;
+        let by = trunk_h * hfrac + b_len * tilt_r.cos() * 0.3;
+        let branch_xf = xf_child(root, Vec3::new(bx, by, bz), 0.0, ang, 0.0);
+        add_capsule(scene, branch_xf, b_rad, b_len, bark_mat);
+        bi += 1;
+    }
+
+    // Canopy puff colors: crimson, gold, orange, deep red, amber, scarlet, gold
+    let canopy_colors: [Color; 7] = [
+        Color::new(0.85, 0.12, 0.05),
+        Color::new(0.92, 0.72, 0.08),
+        Color::new(0.90, 0.35, 0.05),
+        Color::new(0.78, 0.08, 0.03),
+        Color::new(0.95, 0.58, 0.06),
+        Color::new(0.82, 0.15, 0.04),
+        Color::new(0.88, 0.68, 0.10),
+    ];
+    // Canopy puff positions and radii: (dx, dy, dz, rx, ry, rz)
+    let puffs: [(f64, f64, f64, f64, f64, f64); 7] = [
+        (0.0, 3.6, 0.0, 1.3, 1.1, 1.3),
+        (0.9, 3.2, 0.5, 0.9, 0.8, 0.9),
+        (-0.8, 3.4, -0.6, 0.95, 0.85, 0.9),
+        (0.3, 4.2, -0.8, 0.85, 0.75, 0.8),
+        (-0.5, 3.0, 0.9, 0.8, 0.7, 0.85),
+        (0.7, 4.0, 0.7, 0.75, 0.65, 0.75),
+        (-0.3, 4.4, 0.2, 0.7, 0.6, 0.7),
+    ];
+    let mut ci = 0;
+    while ci < 7 {
+        let (dx, dy, dz, rx, ry, rz) = puffs[ci];
+        let puff_mat = PBRMaterial::new(canopy_colors[ci]).with_roughness(0.75).with_metalness(0.0);
+        let puff_xf = xf_child(root, Vec3::new(dx * scale, dy * scale, dz * scale), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, puff_xf, rx * scale, ry * scale, rz * scale, puff_mat);
+        ci += 1;
+    }
+}
+
+pub fn lego_bamboo_grove(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let stalk_mat = PBRMaterial::new(Color::new(0.18, 0.52, 0.22))
+        .with_roughness(0.45).with_metalness(0.0).with_bump(0.25);
+    let node_mat = PBRMaterial::new(Color::new(0.14, 0.42, 0.17))
+        .with_roughness(0.55).with_metalness(0.0);
+    let leaf_mat = PBRMaterial::new(Color::new(0.22, 0.58, 0.28))
+        .with_roughness(0.60).with_metalness(0.0);
+    let offsets = [
+        Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.55, 0.0, 0.35),
+        Vec3::new(-0.45, 0.0, 0.50), Vec3::new(0.30, 0.0, -0.55),
+        Vec3::new(-0.50, 0.0, -0.30), Vec3::new(0.65, 0.0, -0.10),
+        Vec3::new(-0.20, 0.0, 0.70),
+    ];
+    let heights = [3.2, 2.7, 3.5, 2.4, 3.0, 2.2, 2.9];
+    let mut i = 0usize;
+    while i < 7 {
+        let phase = (i as f64) * 1.1;
+        let sway_x = (time * 0.8 + phase).sin() * 0.04;
+        let sway_z = (time * 0.6 + phase * 1.3).cos() * 0.03;
+        let h = heights[i] * scale;
+        let base = offsets[i].scale(scale);
+        let n_segs = 5;
+        let seg_h = h / (n_segs as f64);
+        let mut j = 0;
+        while j < n_segs {
+            let t = (j as f64) / (n_segs as f64);
+            let sx = sway_x * t * t * scale;
+            let sz = sway_z * t * t * scale;
+            let seg_pos = base.add(Vec3::new(sx, (j as f64) * seg_h, sz));
+            let r = (0.06 - t * 0.015) * scale;
+            let seg_xf = xf_child(root, seg_pos, 0.0, 0.0, 0.0);
+            add_cylinder(scene, seg_xf, r, seg_h * 0.92, stalk_mat);
+            if j > 0 {
+                let ring_xf = xf_child(root, base.add(Vec3::new(sx, (j as f64) * seg_h, sz)), 0.0, 0.0, 0.0);
+                add_cylinder(scene, ring_xf, r * 1.35, seg_h * 0.06, node_mat);
+            }
+            j += 1;
+        }
+        let top_sx = sway_x * scale;
+        let top_sz = sway_z * scale;
+        let canopy_pos = base.add(Vec3::new(top_sx, h, top_sz));
+        let c_xf = xf_child(root, canopy_pos, 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, c_xf, 0.28 * scale, 0.12 * scale, 0.28 * scale, leaf_mat);
+        let l1 = xf_child(root, canopy_pos.add(Vec3::new(0.18 * scale, -0.08 * scale, 0.0)), 0.0, 0.3, 0.15);
+        add_ellipsoid(scene, l1, 0.22 * scale, 0.04 * scale, 0.08 * scale, leaf_mat);
+        let l2 = xf_child(root, canopy_pos.add(Vec3::new(-0.15 * scale, -0.12 * scale, 0.12 * scale)), 0.0, -0.2, -0.25);
+        add_ellipsoid(scene, l2, 0.20 * scale, 0.04 * scale, 0.07 * scale, leaf_mat);
+        i += 1;
+    }
+}
+
+pub fn lego_desert_oasis(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let sand_mat = PBRMaterial::new(Color::new(0.82, 0.72, 0.45))
+        .with_roughness(0.9).with_metalness(0.0).with_bump(0.6);
+    let water_mat = PBRMaterial::glass(Color::new(0.1, 0.75, 0.8), 1.33);
+    let trunk_mat = PBRMaterial::new(Color::new(0.45, 0.3, 0.15))
+        .with_roughness(0.85).with_metalness(0.0).with_bump(0.4);
+    let frond_mat = PBRMaterial::new(Color::new(0.15, 0.55, 0.1))
+        .with_roughness(0.7).with_metalness(0.0);
+
+    // Golden sand dune ring
+    let mut i = 0.0;
+    while i < 10.0 {
+        let a = i / 10.0 * 2.0 * PI;
+        let r = 2.8 * scale;
+        let dx = a.cos() * r;
+        let dz = a.sin() * r;
+        let dune_xf = xf_child(root, Vec3::new(dx, 0.0, dz), 0.0, a, 0.0);
+        add_ellipsoid(scene, dune_xf, 1.4 * scale, 0.5 * scale, 0.8 * scale, sand_mat);
+        i += 1.0;
+    }
+
+    // Turquoise water pool
+    let pool_xf = xf_child(root, Vec3::new(0.0, 0.02 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pool_xf, 2.2 * scale, 0.08 * scale, water_mat);
+
+    // Palm tree 1
+    let p1_root = xf_child(root, Vec3::new(1.5 * scale, 0.0, 1.2 * scale), 0.0, 0.3, 0.0);
+    let mut j = 0.0;
+    while j < 5.0 {
+        let t = j / 5.0;
+        let seg_xf = xf_child(p1_root, Vec3::new(t * 0.3 * scale, 0.3 * scale + t * 1.8 * scale, t * 0.15 * scale), 0.0, 0.0, t * 0.2);
+        add_capsule(scene, seg_xf, 0.12 * scale * (1.0 - t * 0.3), 0.5 * scale, trunk_mat);
+        j += 1.0;
+    }
+    let crown1 = xf_child(p1_root, Vec3::new(1.5 * scale, 4.2 * scale, 0.75 * scale), 0.0, 0.0, 0.0);
+    let mut k = 0.0;
+    while k < 7.0 {
+        let fa = k / 7.0 * 2.0 * PI;
+        let frond_xf = xf_child(crown1, Vec3::new(fa.cos() * 0.6 * scale, -0.1 * scale, fa.sin() * 0.6 * scale), 0.0, fa, 0.0);
+        add_capsule(scene, frond_xf, 0.06 * scale, 1.0 * scale, frond_mat);
+        k += 1.0;
+    }
+
+    // Palm tree 2
+    let p2_root = xf_child(root, Vec3::new(-1.3 * scale, 0.0, -1.5 * scale), 0.0, -0.5, 0.0);
+    j = 0.0;
+    while j < 4.0 {
+        let t = j / 4.0;
+        let seg_xf = xf_child(p2_root, Vec3::new(-t * 0.2 * scale, 0.3 * scale + t * 1.5 * scale, t * 0.1 * scale), 0.0, 0.0, -t * 0.15);
+        add_capsule(scene, seg_xf, 0.1 * scale * (1.0 - t * 0.3), 0.45 * scale, trunk_mat);
+        j += 1.0;
+    }
+    let crown2 = xf_child(p2_root, Vec3::new(-0.8 * scale, 3.5 * scale, 0.4 * scale), 0.0, 0.0, 0.0);
+    k = 0.0;
+    while k < 6.0 {
+        let fa = k / 6.0 * 2.0 * PI;
+        let frond_xf = xf_child(crown2, Vec3::new(fa.cos() * 0.5 * scale, -0.1 * scale, fa.sin() * 0.5 * scale), 0.0, fa, 0.0);
+        add_capsule(scene, frond_xf, 0.05 * scale, 0.85 * scale, frond_mat);
+        k += 1.0;
+    }
+}
+
+pub fn lego_glacier_arch(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let ice_deep = PBRMaterial::glass(Color::new(0.55, 0.82, 0.92), 1.31);
+    let ice_mid = PBRMaterial::glass(Color::new(0.68, 0.90, 0.97), 1.31);
+    let ice_light = PBRMaterial::glass(Color::new(0.82, 0.94, 1.00), 1.31);
+    let ice_frost = PBRMaterial::glass(Color::new(0.90, 0.96, 1.00), 1.28);
+
+    let pillar_w = 0.45 * scale;
+    let pillar_h = 1.80 * scale;
+    let pillar_d = 0.55 * scale;
+    let arch_span = 1.60 * scale;
+    let seg_count = 7;
+    let arch_r = arch_span * 0.5;
+
+    // Left pillar — stacked blocks
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let t = i / 4.0;
+        let bx = -arch_r + (fract(i * 3.7) - 0.5) * 0.06 * scale;
+        let bz = (fract(i * 5.1) - 0.5) * 0.08 * scale;
+        let xf = xf_child(root, Vec3::new(bx, i * 0.46 * scale, bz), 0.0, fract(i * 2.3) * 0.08, 0.0);
+        let mat = if i < 1.5 { ice_deep } else if i < 3.0 { ice_mid } else { ice_light };
+        add_round_box(scene, xf, pillar_w * (1.0 - t * 0.15), 0.48 * scale, pillar_d * (1.0 - t * 0.1), 0.06 * scale, mat);
+        i += 1.0;
+    }
+
+    // Right pillar — stacked blocks
+    i = 0.0;
+    while i < 4.0 {
+        let t = i / 4.0;
+        let bx = arch_r + (fract(i * 4.3) - 0.5) * 0.06 * scale;
+        let bz = (fract(i * 6.7) - 0.5) * 0.08 * scale;
+        let xf = xf_child(root, Vec3::new(bx, i * 0.46 * scale, bz), 0.0, -fract(i * 1.9) * 0.08, 0.0);
+        let mat = if i < 1.5 { ice_deep } else if i < 3.0 { ice_mid } else { ice_light };
+        add_round_box(scene, xf, pillar_w * (1.0 - t * 0.15), 0.48 * scale, pillar_d * (1.0 - t * 0.1), 0.06 * scale, mat);
+        i += 1.0;
+    }
+
+    // Arch keystone segments along a semicircular arc
+    i = 0.0;
+    while i < seg_count as f64 {
+        let frac = (i + 0.5) / seg_count as f64;
+        let angle = frac * PI;
+        let ax = -arch_r * (angle - PI * 0.5).cos();
+        let ay = pillar_h + arch_r * (angle - PI * 0.5).sin() + arch_r * 0.35;
+        let taper = 1.0 - (frac - 0.5).abs() * 0.4;
+        let xf = xf_child(root, Vec3::new(ax, ay, 0.0), 0.0, 0.0, (angle - PI * 0.5) * 0.35);
+        let mat = if i == (seg_count as f64) * 0.5 { ice_frost } else { ice_mid };
+        add_round_box(scene, xf, 0.30 * scale * taper, 0.38 * scale, pillar_d * 0.85 * taper, 0.05 * scale, mat);
+        i += 1.0;
+    }
+
+    // Icicles hanging from arch underside
+    let icicle_count = 9;
+    i = 0.0;
+    while i < icicle_count as f64 {
+        let frac = (i + 0.5) / icicle_count as f64;
+        let angle = frac * PI;
+        let ix = -arch_r * (angle - PI * 0.5).cos();
+        let ic_len = (0.18 + fract(i * 7.3) * 0.32) * scale;
+        let iy = pillar_h + arch_r * (angle - PI * 0.5).sin() + arch_r * 0.35 - 0.20 * scale - ic_len * 0.5;
+        let xf = xf_child(root, Vec3::new(ix, iy, (fract(i * 3.1) - 0.5) * 0.15 * scale), 0.0, 0.0, 0.0);
+        add_cone(scene, xf, 0.04 * scale, ic_len, ice_light);
+        i += 1.0;
+    }
+
+    // Frost caps on pillar tops
+    let mut j = 0;
+    while j < 2 {
+        let px = if j == 0 { -arch_r } else { arch_r };
+        let xf = xf_child(root, Vec3::new(px, pillar_h + 0.06 * scale, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, xf, pillar_w * 1.15, 0.12 * scale, pillar_d * 1.1, 0.04 * scale, ice_frost);
+        j += 1;
+    }
+
+    // Ground ice scatter
+    i = 0.0;
+    while i < 6.0 {
+        let gx = (fract(i * 4.9) - 0.5) * arch_span * 1.4;
+        let gz = (fract(i * 8.3) - 0.5) * 0.6 * scale;
+        let gh = (0.08 + fract(i * 2.7) * 0.14) * scale;
+        let xf = xf_child(root, Vec3::new(gx, gh * 0.5, gz), 0.0, fract(i * 1.3) * 0.3, 0.0);
+        add_round_box(scene, xf, 0.14 * scale, gh, 0.14 * scale, 0.03 * scale, ice_mid);
+        i += 1.0;
+    }
+
+    // Interior glow light
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, pillar_h * 0.6, 0.0)),
+        color: Color::new(0.50, 0.80, 1.00),
+        intensity: 2.5 * scale,
+    });
+}
+
+pub fn lego_neon_pagoda(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let dark_wood = PBRMaterial::new(Color::new(0.08, 0.04, 0.03)).with_roughness(0.7).with_metalness(0.0).with_bump(0.5);
+    let neon_magenta = PBRMaterial::new(Color::new(1.0, 0.0, 0.8)).with_emissive(Color::new(1.0, 0.0, 0.8), 2.0);
+    let neon_cyan = PBRMaterial::new(Color::new(0.0, 1.0, 1.0)).with_emissive(Color::new(0.0, 1.0, 1.0), 2.0);
+
+    let mut y_off = 0.0;
+    let mut i = 0;
+    while i < 3 {
+        let tier_scale = 1.0 - (i as f64) * 0.25;
+        let body_w = 2.0 * scale * tier_scale;
+        let body_h = 1.2 * scale;
+        let body_d = 2.0 * scale * tier_scale;
+        
+        let body_xf = xf_child(root, Vec3::new(0.0, y_off + body_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, body_xf, body_w, body_h, body_d, 0.05 * scale, dark_wood);
+
+        let eave_w = body_w + 1.0 * scale;
+        let eave_h = 0.15 * scale;
+        let eave_d = body_d + 1.0 * scale;
+        let eave_y = y_off + body_h;
+
+        let eave_xf = xf_child(root, Vec3::new(0.0, eave_y + eave_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, eave_xf, eave_w, eave_h, eave_d, 0.02 * scale, dark_wood);
+
+        let strip_w = eave_w + 0.05 * scale;
+        let strip_h = 0.05 * scale;
+        let strip_d = eave_d + 0.05 * scale;
+        let strip_y = eave_y + eave_h;
+        
+        let strip_mat = if i % 2 == 0 { neon_magenta } else { neon_cyan };
+        let strip_xf = xf_child(root, Vec3::new(0.0, strip_y + strip_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, strip_xf, strip_w, strip_h, strip_d, 0.01 * scale, strip_mat);
+
+        y_off += body_h + eave_h + strip_h;
+        i += 1;
+    }
+
+    let spire_h = 1.5 * scale;
+    let spire_xf = xf_child(root, Vec3::new(0.0, y_off + spire_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, spire_xf, 0.2 * scale, spire_h, dark_wood);
+
+    let light_pos = Vec3::new(0.0, y_off + spire_h + 0.5 * scale, 0.0);
+    scene.add_point_light(PointLight { position: light_pos, color: Color::new(1.0, 0.0, 1.0), intensity: 5.0 });
+}
+
+pub fn lego_sky_island(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let bob = (time * 0.7).sin() * 0.15 * scale;
+    let base = pos.add(Vec3::new(0.0, bob, 0.0));
+    let root = xf_at(base, 0.0, yaw, 0.0);
+
+    // Inverted rocky cone underside — tip pointing downward
+    let rock_mat = PBRMaterial::new(Color::new(0.42, 0.34, 0.26))
+        .with_roughness(0.88).with_metalness(0.05).with_bump(0.7);
+    let rock_xf = xf_child(root, Vec3::new(0.0, 1.6 * scale, 0.0), PI, 0.0, 0.0);
+    add_cone(scene, rock_xf, 1.5 * scale, 3.2 * scale, rock_mat);
+
+    // Rocky mid-section transition
+    let mid_mat = PBRMaterial::new(Color::new(0.38, 0.44, 0.28))
+        .with_roughness(0.82).with_metalness(0.05).with_bump(0.5);
+    let mid_xf = xf_child(root, Vec3::new(0.0, 3.0 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, mid_xf, 1.7 * scale, 0.6 * scale, mid_mat);
+
+    // Lush emerald grass plateau top
+    let grass_mat = PBRMaterial::new(Color::new(0.18, 0.62, 0.22))
+        .with_roughness(0.72).with_metalness(0.0).with_bump(0.3);
+    let grass_xf = xf_child(root, Vec3::new(0.0, 3.5 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, grass_xf, 1.6 * scale, 0.4 * scale, grass_mat);
+
+    // Tree trunk
+    let trunk_mat = PBRMaterial::new(Color::new(0.45, 0.28, 0.12))
+        .with_roughness(0.9).with_metalness(0.0).with_bump(0.4);
+    let trunk_xf = xf_child(root, Vec3::new(0.3 * scale, 4.2 * scale, 0.2 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, trunk_xf, 0.1 * scale, 0.9 * scale, trunk_mat);
+
+    // Tree canopy — layered ellipsoids
+    let leaf_mat = PBRMaterial::new(Color::new(0.12, 0.55, 0.18))
+        .with_roughness(0.78).with_metalness(0.0).with_bump(0.35);
+    let canopy_xf = xf_child(root, Vec3::new(0.3 * scale, 5.0 * scale, 0.2 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, canopy_xf, 0.55 * scale, 0.45 * scale, 0.5 * scale, leaf_mat);
+    let canopy2_xf = xf_child(root, Vec3::new(0.3 * scale, 5.35 * scale, 0.2 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, canopy2_xf, 0.35 * scale, 0.3 * scale, 0.32 * scale, leaf_mat);
+
+    // Hanging glowing crystal beneath the island
+    let crystal_mat = PBRMaterial::new(Color::new(0.3, 0.7, 1.0))
+        .with_roughness(0.15).with_metalness(0.3)
+        .with_emissive(Color::new(0.2, 0.6, 1.0), 3.0);
+    let crystal_xf = xf_child(root, Vec3::new(-0.4 * scale, 0.4 * scale, 0.3 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crystal_xf, 0.12 * scale, 0.35 * scale, 0.12 * scale, crystal_mat);
+
+    // Second smaller crystal
+    let crystal2_mat = PBRMaterial::new(Color::new(0.5, 0.4, 1.0))
+        .with_roughness(0.12).with_metalness(0.3)
+        .with_emissive(Color::new(0.4, 0.3, 1.0), 2.5);
+    let crystal2_xf = xf_child(root, Vec3::new(0.5 * scale, 0.7 * scale, -0.3 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crystal2_xf, 0.08 * scale, 0.22 * scale, 0.08 * scale, crystal2_mat);
+
+    // Ambient glow light from crystals
+    scene.add_point_light(PointLight {
+        position: base.add(Vec3::new(0.0, 1.0 * scale, 0.0)),
+        color: Color::new(0.3, 0.55, 1.0),
+        intensity: 2.0 * scale,
+    });
+}
+
+pub fn lego_sunken_ruins(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let marble = PBRMaterial::new(Color::new(0.82, 0.78, 0.70))
+        .with_roughness(0.75).with_metalness(0.0).with_bump(0.4);
+    let mossy = PBRMaterial::new(Color::new(0.55, 0.58, 0.45))
+        .with_roughness(0.85).with_metalness(0.0).with_bump(0.5);
+    let stone = PBRMaterial::new(Color::new(0.60, 0.56, 0.50))
+        .with_roughness(0.80).with_metalness(0.0).with_bump(0.6);
+
+    // Left standing column (taller, broken top)
+    let l_col = xf_child(root, Vec3::new(-1.2 * scale, 0.0, -0.3 * scale), 0.0, 0.0, 0.05);
+    add_cylinder(scene, l_col, 0.35 * scale, 3.0 * scale, marble);
+    // Left column base
+    let l_base = xf_child(root, Vec3::new(-1.2 * scale, 0.0, -0.3 * scale), 0.0, 0.0, 0.05);
+    add_round_box(scene, l_base, 0.9 * scale, 0.25 * scale, 0.9 * scale, 0.05 * scale, stone);
+
+    // Right standing column (shorter, more broken)
+    let r_col = xf_child(root, Vec3::new(1.0 * scale, 0.0, 0.2 * scale), 0.0, 0.0, -0.08);
+    add_cylinder(scene, r_col, 0.32 * scale, 1.8 * scale, mossy);
+    // Right column base
+    let r_base = xf_child(root, Vec3::new(1.0 * scale, 0.0, 0.2 * scale), 0.0, 0.0, -0.08);
+    add_round_box(scene, r_base, 0.85 * scale, 0.25 * scale, 0.85 * scale, 0.05 * scale, stone);
+
+    // Fallen column drum lying on the ground
+    let drum = xf_child(root, Vec3::new(0.0 * scale, 0.0, 1.2 * scale), 0.0, 1.5708, 0.4);
+    add_cylinder(scene, drum, 0.30 * scale, 0.8 * scale, marble);
+
+    // Second fallen drum piece nearby
+    let drum2 = xf_child(root, Vec3::new(0.7 * scale, 0.0, 1.5 * scale), 0.0, 1.5708, 1.1);
+    add_cylinder(scene, drum2, 0.28 * scale, 0.5 * scale, mossy);
+
+    // Carved stone lintel slab resting across the columns (tilted slightly)
+    let lintel = xf_child(root, Vec3::new(-0.1 * scale, 2.8 * scale, -0.05 * scale), 0.0, 0.0, 0.03);
+    add_round_box(scene, lintel, 3.0 * scale, 0.4 * scale, 0.6 * scale, 0.06 * scale, stone);
+
+    // Smaller rubble blocks scattered around
+    let rub1 = xf_child(root, Vec3::new(-0.5 * scale, 0.0, 0.8 * scale), 0.0, 0.3, 0.7);
+    add_round_box(scene, rub1, 0.4 * scale, 0.3 * scale, 0.35 * scale, 0.04 * scale, stone);
+    let rub2 = xf_child(root, Vec3::new(1.5 * scale, 0.0, -0.5 * scale), 0.0, -0.2, 1.2);
+    add_round_box(scene, rub2, 0.3 * scale, 0.25 * scale, 0.4 * scale, 0.03 * scale, mossy);
+    let rub3 = xf_child(root, Vec3::new(-1.8 * scale, 0.0, 0.6 * scale), 0.0, 0.5, -0.3);
+    add_round_box(scene, rub3, 0.35 * scale, 0.2 * scale, 0.3 * scale, 0.04 * scale, marble);
+
+    // Subtle warm light to accent the ruins
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 2.0 * scale, 0.0)),
+        color: Color::new(1.0, 0.92, 0.75),
+        intensity: 0.4,
+    });
+}
+
+pub fn lego_volcano_crater(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Dark basalt volcanic cone with canyon rock strata
+    let basalt = pbr(Color::new(0.12, 0.08, 0.06), 0.85, 0.05, 6u32);
+    let cone_h = 2.8 * scale;
+    let cone_r = 1.6 * scale;
+    add_cone(scene, root, cone_r, cone_h, basalt);
+
+    // Glowing molten lava caldera at the summit
+    let lava_flicker = 0.7 + 0.3 * fract(time * 1.3);
+    let lava_mat = PBRMaterial::new(Color::new(1.0, 0.35, 0.05))
+        .with_roughness(0.3)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.45, 0.08).scale(lava_flicker), 2.5);
+    let caldera_y = cone_h - 0.15 * scale;
+    let caldera_xf = xf_child(root, Vec3::new(0.0, caldera_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, caldera_xf, 0.55 * scale, 0.3 * scale, lava_mat);
+
+    // Inner lava glow pool (brighter core)
+    let core_mat = PBRMaterial::new(Color::new(1.0, 0.7, 0.15))
+        .with_roughness(0.2)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.8, 0.2).scale(lava_flicker * 1.2), 3.5);
+    let core_xf = xf_child(root, Vec3::new(0.0, caldera_y + 0.1 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, core_xf, 0.3 * scale, 0.15 * scale, core_mat);
+
+    // Rising volumetric ash plume
+    let ash_density = 0.6 + 0.15 * fract(time * 0.4);
+    let ash_mat = PBRMaterial::volumetric(
+        Color::new(0.25, 0.2, 0.18),
+        ash_density,
+        1.8
+    );
+    let plume_base_y = caldera_y + 0.3 * scale;
+    let plume_h = 2.2 * scale;
+    let plume_xf = xf_child(root, Vec3::new(0.0, plume_base_y + plume_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, plume_xf, 0.9 * scale, plume_h, ash_mat);
+
+    // Secondary thinner ash wisp offset slightly
+    let wisp_mat = PBRMaterial::volumetric(
+        Color::new(0.18, 0.14, 0.12),
+        ash_density * 0.5,
+        2.2
+    );
+    let wisp_h = 1.6 * scale;
+    let wisp_xf = xf_child(root, Vec3::new(0.15 * scale, plume_base_y + wisp_h * 0.5, 0.1 * scale), 0.0, 0.0, 0.0);
+    add_cone(scene, wisp_xf, 0.45 * scale, wisp_h, wisp_mat);
+
+    // Fiery point light at the caldera
+    let light_intensity = 12.0 * lava_flicker;
+    let light_pos = pos.add(Vec3::new(0.0, (pos.y + caldera_y + 0.2 * scale), 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.4, 0.05),
+        intensity: light_intensity,
+    });
+}

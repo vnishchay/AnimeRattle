@@ -1,0 +1,14 @@
+// AnimeRattle AI-Native Module: c01_ink_outline (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_inked_disc(scene: &mut Scene, xf: Xform, rx: f64, ry: f64, fill: Color, ink: Color) {
+    // Bold black outline ring: slightly larger ellipsoid behind
+    let outline_scale = 1.08;
+    let ink_mat = pbr(ink, 0.9, 0.0, 0);
+    add_ellipsoid(scene, xf, rx * outline_scale, ry * outline_scale, 0.01, ink_mat);
+
+    // Crisp fill disc: slightly in front of the outline
+    let fill_xf = xf_child(xf, Vec3::new(0.0, 0.0, 0.02), 0.0, 0.0, 0.0);
+    let fill_mat = pbr(fill, 0.8, 0.0, 0);
+    add_ellipsoid(scene, fill_xf, rx, ry, 0.01, fill_mat);
+}

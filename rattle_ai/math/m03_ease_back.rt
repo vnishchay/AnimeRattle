@@ -1,0 +1,116 @@
+// AnimeRattle AI-Native Module: m03_ease_back (math)
+// Verified compiling with real bin/rattle
+
+/// Overshoot parameter for back easing.
+/// Classic value is 1.70158 (10% overshoot).
+const BACK_OVERSHOOT: f64 = 1.70158;
+
+/// Ease-out with back overshoot.
+/// Starts fast, slightly overshoots the target, then settles back.
+/// Great for "pop in" cartoon animations.
+fn ease_out_back(t: f64) -> f64 {
+    let t1 = t - 1.0;
+    1.0 + t1 * t1 * ((BACK_OVERSHOOT + 1.0) * t1 + BACK_OVERSHOOT)
+}
+
+/// Ease-in with back anticipation.
+/// Starts by pulling backward (anticipation), then accelerates forward.
+/// Great for "wind up" before a punch or jump.
+fn ease_in_back(t: f64) -> f64 {
+    let t1 = t;
+    t1 * t1 * ((BACK_OVERSHOOT + 1.0) * t1 - BACK_OVERSHOOT)
+}
+
+/// Ease-in-out with back overshoot on both ends.
+/// Anticipates backward, overshoots forward, then settles.
+/// Perfect for snappy cartoon transitions.
+fn ease_in_out_back(t: f64) -> f64 {
+    let s = BACK_OVERSHOOT * 1.525;
+    if t < 0.5 {
+        let t2 = 2.0 * t;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 - s))
+    } else {
+        let t2 = 2.0 * t - 2.0;
+        0.5 * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0)
+    }
+}
+
+/// Custom overshoot ease-out back with configurable overshoot amount.
+/// Larger overshoot = more exaggerated cartoon snap.
+fn ease_out_back_custom(t: f64, overshoot: f64) -> f64 {
+    let t1 = t - 1.0;
+    1.0 + t1 * t1 * ((overshoot + 1.0) * t1 + overshoot)
+}
+
+/// Custom overshoot ease-in back with configurable overshoot amount.
+fn ease_in_back_custom(t: f64, overshoot: f64) -> f64 {
+    let t1 = t;
+    t1 * t1 * ((overshoot + 1.0) * t1 - overshoot)
+}
+
+/// Elastic ease-out for extra bouncy cartoon feel.
+/// Oscillates around the target before settling.
+fn ease_out_elastic(t: f64) -> f64 {
+    if t == 0.0 || t == 1.0 {
+        return t;
+    }
+    let p = 0.3;
+    let s = p / 4.0;
+    let t1 = t - 1.0;
+    (2.0f64.powf(-10.0 * t) * ((4.0 * t1 - s) * (2.0 * PI / p).sin() + 1.0))
+}
+
+/// Bounce ease-out for ball-drop cartoon motion.
+/// Bounces at the end like a ball hitting the ground.
+fn ease_out_bounce(t: f64) -> f64 {
+    let n1 = 7.5625;
+    let d1 = 2.75;
+    if t < 1.0 / d1 {
+        n1 * t * t
+    } else if t < 2.0 / d1 {
+        let t2 = t - 1.5 / d1;
+        n1 * t2 * t2 + 0.75
+    } else if t < 2.5 / d1 {
+        let t2 = t - 2.25 / d1;
+        n1 * t2 * t2 + 0.9375
+    } else {
+        let t2 = t - 2.625 / d1;
+        n1 * t2 * t2 + 0.984375
+    }
+}
+
+/// Smooth damp: critically-damped spring interpolation.
+/// Frame-rate independent smoothing toward target.
+fn smooth_damp(current: f64, target: f64, velocity: &mut f64, smooth_time: f64, dt: f64) -> f64 {
+    let omega = 2.0 / smooth_time;
+    let x = omega * dt;
+    let exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    let change = current - target;
+    let temp = (*velocity + omega * change) * dt;
+    *velocity = (*velocity - omega * temp) * exp;
+    let output = target + (change + temp) * exp;
+    if (target - current > 0.0) == (output > target) {
+        *velocity = (output - target) / dt;
+        return target;
+    }
+    output
+}
+
+/// Spring-based overshoot interpolation.
+/// Simulates a spring with configurable stiffness and damping.
+/// Returns new position and velocity.
+fn spring_step(pos: f64, vel: &mut f64, target: f64, stiffness: f64, damping: f64, dt: f64) -> f64 {
+    let displacement = pos - target;
+    let spring_force = -stiffness * displacement;
+    let damp_force = -damping * *vel;
+    let accel = spring_force + damp_force;
+    *vel += accel * dt;
+    pos + *vel * dt
+}
+
+/// Overshoot interpolation: moves toward target with cartoon overshoot.
+/// Combines exponential approach with a spring-like overshoot.
+fn overshoot_lerp(current: f64, target: f64, t: f64, overshoot: f64) -> f64 {
+    let eased = ease_out_back_custom(t, overshoot);
+    current + (target - current) * eased
+}

@@ -1,0 +1,585 @@
+// AnimeRattle 2D Motion Graphics, Kinetic Typography & 3D World-Anchored
+// Callout Overlay Engine — mograph2d.rt
+//
+// Pure Rattle. Link as a library crate above studio_engine + sdf2d_clean (or
+// concatenate after stripping this import block). No `fn main()`.
+//
+// Requires from the engine: Vec3, Color, Camera, PI, fmin, fmax, clamp01.
+// Requires from sdf2d_clean.rt: sd2_round_box, sd2_triangle.
+//
+// Conventions:
+//   * Buffers are RGB24 (`w * h * 3` bytes), row 0 at the top, like the
+//     engine's Renderer output.
+//   * Overlay positions are pixel coordinates; pixel (x, y) covers
+//     [x, x+1) x [y, y+1) with its centre at (x+0.5, y+0.5).
+//   * Color channels are linear 0..1 floats, converted to 8-bit on write.
+//   * `glyph_row` bit layout: bits 4..0 are glyph columns 0..4 left-to-right.
+
+use std::f64::consts::PI;
+use studio_engine::{clamp01, fmax, fmin, Camera, Color, Vec3};
+use sdf2d_clean::{sd2_round_box, sd2_triangle};
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn mg_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    if e1 <= e0 {
+        return if x < e0 { 0.0 } else { 1.0 };
+    }
+    let t = clamp01((x - e0) / (e1 - e0));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn mg_to_u8(v: f64) -> u8 {
+    (clamp01(v) * 255.0 + 0.5) as u8
+}
+
+fn mg_put_px(rgb: &mut Vec<u8>, w: usize, h: usize, x: i32, y: i32, c: Color) {
+    if x < 0 || y < 0 {
+        return;
+    }
+    let xu = x as usize;
+    let yu = y as usize;
+    if xu >= w || yu >= h {
+        return;
+    }
+    let idx = (yu * w + xu) * 3;
+    if idx + 2 >= rgb.len() {
+        return;
+    }
+    rgb[idx] = mg_to_u8(c.r);
+    rgb[idx + 1] = mg_to_u8(c.g);
+    rgb[idx + 2] = mg_to_u8(c.b);
+}
+
+fn mg_blend_px(rgb: &mut Vec<u8>, w: usize, h: usize, x: i32, y: i32, c: Color, a: f64) {
+    if x < 0 || y < 0 {
+        return;
+    }
+    let xu = x as usize;
+    let yu = y as usize;
+    if xu >= w || yu >= h {
+        return;
+    }
+    let alpha = clamp01(a);
+    if alpha <= 0.0 {
+        return;
+    }
+    let idx = (yu * w + xu) * 3;
+    if idx + 2 >= rgb.len() {
+        return;
+    }
+    let sr = clamp01(c.r) * 255.0;
+    let sg = clamp01(c.g) * 255.0;
+    let sb = clamp01(c.b) * 255.0;
+    let dr = rgb[idx] as f64;
+    let dg = rgb[idx + 1] as f64;
+    let db = rgb[idx + 2] as f64;
+    let nr = dr + (sr - dr) * alpha;
+    let ng = dg + (sg - dg) * alpha;
+    let nb = db + (sb - db) * alpha;
+    rgb[idx] = mg_to_u8(nr / 255.0);
+    rgb[idx + 1] = mg_to_u8(ng / 255.0);
+    rgb[idx + 2] = mg_to_u8(nb / 255.0);
+}
+
+fn mg_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn mg_text_cell_bit(bytes: &[u8], col: i32, row: i32) -> bool {
+    if row < 0 || row >= 7 || col < 0 {
+        return false;
+    }
+    let cu = col as usize;
+    let ci = cu / 6;
+    let cc = cu % 6;
+    if ci >= bytes.len() || cc >= 5 {
+        return false;
+    }
+    let bits = glyph_row(bytes[ci], row as usize);
+    ((bits >> (4 - cc)) & 1) != 0
+}
+
+// ---------------------------------------------------------------------------
+// Built-in 5x7 crisp bitmap font
+// ---------------------------------------------------------------------------
+
+// Returns one 5-bit row (bits 4..0 = columns 0..4 left-to-right) of the 5x7
+// glyph for `ch`. Lowercase letters map to uppercase. Space returns 0.
+// Unknown characters and rows outside 0..7 return 0.
+pub fn glyph_row(ch: u8, row: usize) -> u8 {
+    if row >= 7 {
+        return 0;
+    }
+    let mut c: u8 = ch;
+    if c >= 97 && c <= 122 {
+        c = c - 32;
+    }
+    let rows: [u8; 7] = match c {
+        65 => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // A
+        66 => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E], // B
+        67 => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E], // C
+        68 => [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E], // D
+        69 => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F], // E
+        70 => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10], // F
+        71 => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F], // G
+        72 => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11], // H
+        73 => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E], // I
+        74 => [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C], // J
+        75 => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11], // K
+        76 => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F], // L
+        77 => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11], // M
+        78 => [0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11], // N
+        79 => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // O
+        80 => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10], // P
+        81 => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D], // Q
+        82 => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11], // R
+        83 => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E], // S
+        84 => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04], // T
+        85 => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], // U
+        86 => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04], // V
+        87 => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11], // W
+        88 => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11], // X
+        89 => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04], // Y
+        90 => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F], // Z
+        48 => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E], // 0
+        49 => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E], // 1
+        50 => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F], // 2
+        51 => [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E], // 3
+        52 => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02], // 4
+        53 => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E], // 5
+        54 => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E], // 6
+        55 => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08], // 7
+        56 => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E], // 8
+        57 => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C], // 9
+        33 => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04], // !
+        63 => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04], // ?
+        46 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04], // .
+        44 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x08], // ,
+        58 => [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00], // :
+        45 => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00], // -
+        43 => [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00], // +
+        37 => [0x19, 0x1A, 0x04, 0x08, 0x10, 0x03, 0x03], // %
+        47 => [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10], // /
+        _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    };
+    rows[row]
+}
+
+// ---------------------------------------------------------------------------
+// Text overlay: crisp centered bitmap captions with 1-cell dark outline
+// ---------------------------------------------------------------------------
+
+// Draws `text` centered on (cx, cy). Each font pixel is `scale` screen pixels.
+// Glyph advance is 6 cells (5 + 1 gap); outline is one glyph cell around each
+// lit cell, drawn in `outline` behind the `fill` cells.
+pub fn draw_text_overlay(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    text: &str,
+    cx: i32,
+    cy: i32,
+    scale: i32,
+    fill: Color,
+    outline: Color,
+) {
+    let bytes = text.as_bytes();
+    let n = bytes.len();
+    if n == 0 {
+        return;
+    }
+    let sc = if scale < 1 { 1 } else { scale };
+    let ni = n as i32;
+    let text_cols = ni * 6 - 1;
+    let text_w = text_cols * sc;
+    let text_h = 7 * sc;
+    let mut x0 = cx - text_w / 2;
+    let mut y0 = cy - text_h / 2;
+    let margin: i32 = 10;
+    let scr_w = w as i32;
+    let scr_h = h as i32;
+    if scr_w > margin * 2 && scr_h > margin * 2 {
+        let min_x = margin;
+        let max_x = scr_w - margin - text_w;
+        if min_x <= max_x {
+            if x0 < min_x { x0 = min_x; }
+            if x0 > max_x { x0 = max_x; }
+        } else {
+            x0 = (scr_w - text_w) / 2;
+        }
+        let min_y = margin;
+        let max_y = scr_h - margin - text_h;
+        if min_y <= max_y {
+            if y0 < min_y { y0 = min_y; }
+            if y0 > max_y { y0 = max_y; }
+        } else {
+            y0 = (scr_h - text_h) / 2;
+        }
+    }
+
+    let mut gy: i32 = -1;
+    while gy <= 7 {
+        let mut gx: i32 = -1;
+        while gx <= text_cols {
+            let is_fill = mg_text_cell_bit(bytes, gx, gy);
+            let mut is_outline = false;
+            if !is_fill {
+                let mut oy: i32 = -1;
+                while oy <= 1 {
+                    let mut ox: i32 = -1;
+                    while ox <= 1 {
+                        if !(ox == 0 && oy == 0) {
+                            if mg_text_cell_bit(bytes, gx + ox, gy + oy) {
+                                is_outline = true;
+                            }
+                        }
+                        ox += 1;
+                    }
+                    oy += 1;
+                }
+            }
+            if is_fill || is_outline {
+                let px0 = x0 + gx * sc;
+                let py0 = y0 + gy * sc;
+                let col = if is_fill { fill } else { outline };
+                let mut py = py0;
+                while py < py0 + sc {
+                    let mut px = px0;
+                    while px < px0 + sc {
+                        mg_put_px(rgb, w, h, px, py, col);
+                        px += 1;
+                    }
+                    py += 1;
+                }
+            }
+            gx += 1;
+        }
+        gy += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Callout pill badge
+// ---------------------------------------------------------------------------
+
+// Anti-aliased rounded pill centered on (cx, cy) with a `border` stroke, `bg`
+// body and centered crisp `fg` text.
+pub fn draw_callout_pill(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    text: &str,
+    cx: i32,
+    cy: i32,
+    scale: i32,
+    bg: Color,
+    border: Color,
+    fg: Color,
+) {
+    let sc = if scale < 1 { 1 } else { scale };
+    let n = text.as_bytes().len() as i32;
+    let text_w = if n > 0 { (n * 6 - 1) * sc } else { 0 };
+    let text_h = 7 * sc;
+
+    let pad_x = (sc as f64) * 2.0 + 4.0;
+    let pad_y = (sc as f64) * 1.2 + 3.0;
+    let mut half_h = (text_h as f64) * 0.5 + pad_y;
+    let mut half_w = (text_w as f64) * 0.5 + pad_x;
+    if half_w < half_h {
+        half_w = half_h;
+    }
+    if half_h < 2.0 {
+        half_h = 2.0;
+    }
+    let radius = half_h;
+    let mut bw = fmax(2.5, (sc as f64) * 0.7);
+    if bw > half_h * 0.5 {
+        bw = half_h * 0.5;
+    }
+    let iw = fmax(half_w - bw, 0.5);
+    let ih = fmax(half_h - bw, 0.5);
+    let ir = fmax(radius - bw, 0.0);
+
+    let mut cxf = cx as f64;
+    let mut cyf = cy as f64;
+    let margin = 10.0;
+    let scr_w = w as f64;
+    let scr_h = h as f64;
+    if scr_w > margin * 2.0 && scr_h > margin * 2.0 {
+        let min_cx = margin + half_w;
+        let max_cx = scr_w - margin - half_w;
+        if min_cx <= max_cx {
+            if cxf < min_cx { cxf = min_cx; }
+            if cxf > max_cx { cxf = max_cx; }
+        } else {
+            cxf = scr_w * 0.5;
+        }
+        let min_cy = margin + half_h;
+        let max_cy = scr_h - margin - half_h;
+        if min_cy <= max_cy {
+            if cyf < min_cy { cyf = min_cy; }
+            if cyf > max_cy { cyf = max_cy; }
+        } else {
+            cyf = scr_h * 0.5;
+        }
+    }
+    let aa = 0.75;
+    let x_min = (cxf - half_w - 2.0).floor() as i32;
+    let x_max = (cxf + half_w + 2.0).ceil() as i32;
+    let y_min = (cyf - half_h - 2.0).floor() as i32;
+    let y_max = (cyf + half_h + 2.0).ceil() as i32;
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let lx = (x as f64 + 0.5) - cxf;
+            let ly = (y as f64 + 0.5) - cyf;
+            let d_out = sd2_round_box(lx, ly, half_w, half_h, radius);
+            let cov_out = 1.0 - mg_sstep(-aa, aa, d_out);
+            if cov_out > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, border, cov_out);
+                let d_in = sd2_round_box(lx, ly, iw, ih, ir);
+                let cov_in = 1.0 - mg_sstep(-aa, aa, d_in);
+                if cov_in > 0.001 {
+                    mg_blend_px(rgb, w, h, x, y, bg, cov_in * cov_out);
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+
+    draw_text_overlay(rgb, w, h, text, cxf.round() as i32, cyf.round() as i32, sc, fg, bg);
+}
+
+// ---------------------------------------------------------------------------
+// Anti-aliased circular progress / countdown ring gauge
+// ---------------------------------------------------------------------------
+
+// Draws a circular ring of radius `radius` and full thickness `thick` centred
+// at (cx, cy). `progress` is clamped to 0..1 and fills clockwise from 12
+// o'clock. The unfilled track is a dimmed version of `col`.
+pub fn draw_ring_gauge_2d(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    cx: f64,
+    cy: f64,
+    radius: f64,
+    thick: f64,
+    progress: f64,
+    col: Color,
+) {
+    let rr = fmax(radius, 0.5);
+    let th = fmax(thick, 0.5);
+    let p = clamp01(progress);
+    let aa = 0.8;
+    let outer = rr + th * 0.5 + 2.0;
+    let x_min = (cx - outer).floor() as i32;
+    let x_max = (cx + outer).ceil() as i32;
+    let y_min = (cy - outer).floor() as i32;
+    let y_max = (cy + outer).ceil() as i32;
+    let track = Color::new(
+        col.r * 0.22 + 0.035,
+        col.g * 0.22 + 0.035,
+        col.b * 0.22 + 0.04,
+    );
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let dx = (x as f64 + 0.5) - cx;
+            let dy = (y as f64 + 0.5) - cy;
+            let r = (dx * dx + dy * dy).sqrt();
+            let d_ring = (r - rr).abs() - th * 0.5;
+            let cov = 1.0 - mg_sstep(-aa, aa, d_ring);
+            if cov > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, track, cov * 0.78);
+                if p > 0.0001 {
+                    let mut cov_ang = 1.0;
+                    if p < 0.9999 {
+                        let mut a = dx.atan2(-dy);
+                        if a < 0.0 {
+                            a += 2.0 * PI;
+                        }
+                        let thresh = p * 2.0 * PI;
+                        let d_end = (a - thresh) * rr;
+                        let cov_end = 1.0 - mg_sstep(-aa, aa, d_end);
+                        let cov_start = if a < PI {
+                            mg_sstep(-aa, aa, a * rr)
+                        } else {
+                            1.0
+                        };
+                        cov_ang = cov_end * cov_start;
+                    }
+                    if cov_ang > 0.001 {
+                        mg_blend_px(rgb, w, h, x, y, col, cov * cov_ang);
+                    }
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3D world-to-screen projection (matches the engine's ray camera)
+// ---------------------------------------------------------------------------
+
+// Projects world point `p` through `cam` into pixel coordinates for a `w` x `h`
+// frame. Returns `(visible, x, y)` where `visible` is true only when the point
+// is in front of the camera and inside the frame. Behind-camera points return
+// `(false, 0, 0)`.
+pub fn project_3d_to_screen(p: Vec3, cam: &Camera, w: usize, h: usize) -> (bool, i32, i32) {
+    if w == 0 || h == 0 {
+        return (false, 0, 0);
+    }
+    let cam_pos = cam.position;
+    let fwd = cam.target.sub(cam_pos).normalize();
+    let mut right = fwd.cross(Vec3::new(0.0, 1.0, 0.0));
+    if right.length() < 1.0e-6 {
+        right = Vec3::new(1.0, 0.0, 0.0);
+    } else {
+        right = right.normalize();
+    }
+    let up = right.cross(fwd).normalize();
+
+    let rel = p.sub(cam_pos);
+    let z = rel.dot(fwd);
+    if z <= 1.0e-4 {
+        return (false, 0, 0);
+    }
+    let ht = cam.fov * 0.5 * PI / 180.0;
+    let half_h = ht.sin() / ht.cos();
+    if half_h.abs() < 1.0e-6 {
+        return (false, 0, 0);
+    }
+    let aspect = if cam.aspect > 1.0e-9 {
+        cam.aspect
+    } else {
+        (w as f64) / (h as f64)
+    };
+    let half_w = half_h * aspect;
+    if half_w.abs() < 1.0e-6 {
+        return (false, 0, 0);
+    }
+    let rx3 = rel.dot(right);
+    let ry3 = rel.dot(up);
+    let ndcx = rx3 / (z * half_w);
+    let ndcy = ry3 / (z * half_h);
+    let u = (ndcx + 1.0) * 0.5;
+    let v = (1.0 - ndcy) * 0.5;
+    let fx = u * (w as f64);
+    let fy = v * (h as f64);
+    let px = fx.round() as i32;
+    let py = fy.round() as i32;
+    let visible = px >= 0 && py >= 0 && px < (w as i32) && py < (h as i32);
+    (visible, px, py)
+}
+
+// ---------------------------------------------------------------------------
+// Anti-aliased 2D arrow
+// ---------------------------------------------------------------------------
+
+// Draws an anti-aliased arrow with a round-capped shaft of full width `thick`
+// from (x0, y0) to (x1, y1), with the arrowhead tip at (x1, y1), in `col`.
+pub fn draw_arrow_2d(
+    rgb: &mut Vec<u8>,
+    w: usize,
+    h: usize,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    thick: f64,
+    col: Color,
+) {
+    let t = fmax(thick, 0.5);
+    let rad = t * 0.5;
+    let aa = 0.75;
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let len = (dx * dx + dy * dy).sqrt();
+
+    if len < 1.0e-6 {
+        let x_min = (x0 - rad - 2.0).floor() as i32;
+        let x_max = (x0 + rad + 2.0).ceil() as i32;
+        let y_min = (y0 - rad - 2.0).floor() as i32;
+        let y_max = (y0 + rad + 2.0).ceil() as i32;
+        let mut y = y_min;
+        while y <= y_max {
+            let mut x = x_min;
+            while x <= x_max {
+                let ddx = (x as f64 + 0.5) - x0;
+                let ddy = (y as f64 + 0.5) - y0;
+                let d = (ddx * ddx + ddy * ddy).sqrt() - rad;
+                let cov = 1.0 - mg_sstep(-aa, aa, d);
+                if cov > 0.001 {
+                    mg_blend_px(rgb, w, h, x, y, col, cov);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        return;
+    }
+
+    let ux = dx / len;
+    let uy = dy / len;
+    let nx = -uy;
+    let ny = ux;
+    let hl = fmin(fmax(t * 3.5, 6.0), len * 0.8);
+    let hw = hl * 0.55 + t * 0.35;
+    let bx = x1 - ux * hl;
+    let by = y1 - uy * hl;
+    let lx = bx + nx * hw;
+    let ly = by + ny * hw;
+    let rx = bx - nx * hw;
+    let ry = by - ny * hw;
+    let sx = x1 - ux * hl * 0.75;
+    let sy = y1 - uy * hl * 0.75;
+
+    let min_x = fmin(fmin(x0, x1), fmin(lx, rx)) - rad - 2.0;
+    let max_x = fmax(fmax(x0, x1), fmax(lx, rx)) + rad + 2.0;
+    let min_y = fmin(fmin(y0, y1), fmin(ly, ry)) - rad - 2.0;
+    let max_y = fmax(fmax(y0, y1), fmax(ly, ry)) + rad + 2.0;
+    let x_min = min_x.floor() as i32;
+    let x_max = max_x.ceil() as i32;
+    let y_min = min_y.floor() as i32;
+    let y_max = max_y.ceil() as i32;
+
+    let mut y = y_min;
+    while y <= y_max {
+        let mut x = x_min;
+        while x <= x_max {
+            let px = x as f64 + 0.5;
+            let py = y as f64 + 0.5;
+            let d_shaft = mg_seg_dist(px, py, x0, y0, sx, sy) - rad;
+            let d_head = sd2_triangle(px, py, x1, y1, lx, ly, rx, ry);
+            let d = fmin(d_shaft, d_head);
+            let cov = 1.0 - mg_sstep(-aa, aa, d);
+            if cov > 0.001 {
+                mg_blend_px(rgb, w, h, x, y, col, cov);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}

@@ -1,0 +1,81 @@
+// AnimeRattle AI-Native Module: cin07_steam_wisps (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_steam_wisps(scene: &mut Scene, pos: Vec3, t: f64) {
+    let count = 12;
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+        let phase = fi / 12.0;
+
+        // Each wisp rises on a looping cycle
+        let cycle = fract(t * 0.3 + phase);
+        let rise = cycle * 2.5;
+
+        // Curling motion: sinusoidal sway that increases with height
+        let curl_amp = 0.15 + cycle * 0.35;
+        let curl_phase = t * 1.2 + fi * 1.7;
+        let cx = curl_amp * (curl_phase).sin();
+        let cz = curl_amp * (curl_phase * 0.7 + 1.3).cos();
+
+        // Slight horizontal drift
+        let drift_x = (rand_unit(i, 1, 0) - 0.5) * 0.12;
+        let drift_z = (rand_unit(i, 2, 0) - 0.5) * 0.12;
+
+        let wpos = Vec3::new(
+            pos.x + cx + drift_x,
+            pos.y + rise,
+            pos.z + cz + drift_z,
+        );
+
+        // Wisps grow and fade as they rise
+        let grow = 0.08 + cycle * 0.22;
+        let fade = 1.0 - cycle;
+        let alpha = fade * fade * 0.35;
+
+        // Stretch vertically as they rise (elongated ellipsoid)
+        let ry = grow * (1.0 + cycle * 1.5);
+        let rxz = grow * (1.0 - cycle * 0.3);
+
+        // Soft white-ish steam with slight warmth near base
+        let warmth = clamp01(1.0 - cycle * 2.0);
+        let steam_col = Color::new(
+            0.85 + warmth * 0.1,
+            0.87 + warmth * 0.05,
+            0.9,
+        ).scale(alpha);
+
+        let mat = PBRMaterial::new(steam_col)
+            .with_roughness(1.0)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(0.15, 0.15, 0.18).scale(alpha * 0.5), 0.3)
+            .with_pattern(0);
+
+        let xf = xf_at(wpos, 0.0, t * 0.4 + fi, 0.0);
+        add_ellipsoid(scene, xf, rxz, ry, rxz, mat);
+
+        // Add a smaller secondary puff offset for volume
+        let puff_phase = curl_phase * 1.3 + 2.0;
+        let puff_x = cx + 0.06 * puff_phase.sin();
+        let puff_z = cz + 0.06 * puff_phase.cos();
+        let puff_rise = rise + 0.05;
+        let puff_pos = Vec3::new(
+            pos.x + puff_x + drift_x,
+            pos.y + puff_rise,
+            pos.z + puff_z + drift_z,
+        );
+        let puff_grow = grow * 0.55;
+        let puff_alpha = alpha * 0.6;
+        let puff_mat = PBRMaterial::new(
+            Color::new(0.9, 0.91, 0.93).scale(puff_alpha)
+        )
+            .with_roughness(1.0)
+            .with_metalness(0.0)
+            .with_pattern(0);
+
+        let pxf = xf_at(puff_pos, 0.0, t * 0.6 + fi * 0.5, 0.0);
+        add_ellipsoid(scene, pxf, puff_grow, puff_grow * 1.2, puff_grow, puff_mat);
+
+        i += 1;
+    }
+}

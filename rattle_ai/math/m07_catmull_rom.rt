@@ -1,0 +1,74 @@
+// AnimeRattle AI-Native Module: m07_catmull_rom (math)
+// Verified compiling with real bin/rattle
+
+fn catmull_rom_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+
+    // Catmull-Rom basis coefficients
+    let a = p3.sub(p0.scale(3.0)).add(p2.scale(3.0)).sub(p1.scale(1.0));
+    let b = p0.scale(2.0).sub(p1.scale(5.0)).add(p2.scale(4.0)).sub(p3.scale(1.0));
+    let c = p1.sub(p2);
+    let d = p1;
+
+    a.scale(t3).add(b.scale(t2)).add(c.scale(t)).add(d)
+}
+
+fn catmull_rom_tangent(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
+    let t2 = t * t;
+
+    let a = p3.sub(p0.scale(3.0)).add(p2.scale(3.0)).sub(p1.scale(1.0));
+    let b = p0.scale(2.0).sub(p1.scale(5.0)).add(p2.scale(4.0)).sub(p3.scale(1.0));
+    let c = p1.sub(p2);
+
+    a.scale(3.0 * t2).add(b.scale(2.0 * t)).add(c)
+}
+
+fn catmull_rom_chain(points: &Vec<Vec3>, t: f64) -> Vec3 {
+    let n = points.len();
+    if n < 2 {
+        return Vec3::zero();
+    }
+    if n == 2 {
+        return p0_lerp(points.get(0).unwrap(), points.get(1).unwrap(), t);
+    }
+
+    let seg_f = t * (n as f64 - 1.0);
+    let seg = (seg_f as i32).min(n as i32 - 2);
+    let local_t = seg_f - seg as f64;
+
+    let i0 = (seg - 1).max(0) as usize;
+    let i1 = seg as usize;
+    let i2 = (seg + 1).min(n as i32 - 1) as usize;
+    let i3 = (seg + 2).min(n as i32 - 1) as usize;
+
+    catmull_rom_vec3(
+        points.get(i0).unwrap().clone(),
+        points.get(i1).unwrap().clone(),
+        points.get(i2).unwrap().clone(),
+        points.get(i3).unwrap().clone(),
+        local_t,
+    )
+}
+
+fn p0_lerp(a: &Vec3, b: &Vec3, t: f64) -> Vec3 {
+    a.add(b.sub(a.clone()).scale(t))
+}
+
+fn catmull_rom_sample_curve(points: &Vec<Vec3>, steps: i32) -> Vec<Vec3> {
+    let n = points.len();
+    let mut result: Vec<Vec3> = Vec::new();
+    if n < 2 {
+        return result;
+    }
+
+    let total = steps * (n as i32 - 1);
+    let mut i = 0;
+    while i <= total {
+        let t = (i as f64) / (total as f64);
+        result.push(catmull_rom_chain(points, t));
+        i += 1;
+    }
+
+    result
+}

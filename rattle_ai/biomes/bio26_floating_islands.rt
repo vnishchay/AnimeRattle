@@ -1,0 +1,95 @@
+// AnimeRattle AI-Native Module: bio26_floating_islands (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_floating_islands(scene: &mut Scene, center: Vec3, t: f64) {
+    let rock_mat = pbr(Color::new(0.45, 0.38, 0.30), 0.85, 0.05, 3);
+    let grass_mat = pbr(Color::new(0.25, 0.65, 0.20), 0.70, 0.00, 1);
+    let vine_mat = pbr(Color::new(0.15, 0.45, 0.12), 0.60, 0.00, 2);
+    let crystal_mat = PBRMaterial::new(Color::new(0.3, 0.6, 0.9))
+        .with_roughness(0.15)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(0.2, 0.5, 1.0), 0.6)
+        .with_pattern(4);
+
+    let num_islands = 5usize;
+    let mut i = 0usize;
+    while i < num_islands {
+        let fi = i as f64;
+        let angle = fi * 1.256 + t * 0.3;
+        let radius = 3.0 + fi * 1.8;
+        let bob = (t * 0.7 + fi * 1.1).sin() * 0.4;
+        let ix = center.x + angle.cos() * radius;
+        let iy = center.y + bob + fi * 0.5;
+        let iz = center.z + angle.sin() * radius;
+        let island_pos = Vec3::new(ix, iy, iz);
+
+        let scale_factor = 0.6 + rand_unit(i, 0, 0) * 0.8;
+        let w = 2.5 * scale_factor;
+        let h = 1.2 * scale_factor;
+        let d = 2.0 * scale_factor;
+
+        // Main rock body (tapered bottom via ellipsoid)
+        let rock_xf = xf_at(island_pos, 0.0, angle * 0.1, 0.0);
+        add_ellipsoid(scene, rock_xf, w * 0.5, h * 0.7, d * 0.5, rock_mat);
+
+        // Bottom stalactite
+        let stal_xf = xf_child(rock_xf, Vec3::new(0.0, -h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, stal_xf, w * 0.25, h * 0.9, d * 0.25, rock_mat);
+
+        // Grass cap on top
+        let grass_xf = xf_child(rock_xf, Vec3::new(0.0, h * 0.35, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, grass_xf, w * 0.48, h * 0.15, d * 0.48, grass_mat);
+
+        // Small grass tufts
+        let mut j = 0usize;
+        while j < 4 {
+            let fj = j as f64;
+            let ta = fj * 1.57 + fi;
+            let tr = w * 0.25;
+            let tx = ta.cos() * tr;
+            let tz = ta.sin() * tr;
+            let tuft_xf = xf_child(grass_xf, Vec3::new(tx, h * 0.1, tz), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, tuft_xf, 0.15 * scale_factor, 0.25 * scale_factor, 0.15 * scale_factor, grass_mat);
+            j += 1;
+        }
+
+        // Hanging vines from underside
+        let mut k = 0usize;
+        while k < 3 {
+            let fk = k as f64;
+            let va = fk * 2.09 + fi * 0.7;
+            let vr = w * 0.3;
+            let vx = va.cos() * vr;
+            let vz = va.sin() * vr;
+            let vine_len = 0.8 + rand_unit(i, k, 1) * 1.2;
+            let vine_xf = xf_child(rock_xf, Vec3::new(vx, -h * 0.4 - vine_len * 0.5, vz), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, vine_xf, 0.04, vine_len * 0.5, 0.04, vine_mat);
+            k += 1;
+        }
+
+        // Occasional crystal on top
+        if rand_unit(i, 0, 2) > 0.5 {
+            let cx = (rand_unit(i, 1, 3) - 0.5) * w * 0.4;
+            let cz = (rand_unit(i, 2, 3) - 0.5) * d * 0.4;
+            let crystal_xf = xf_child(grass_xf, Vec3::new(cx, h * 0.15, cz), 0.2, 0.3, 0.0);
+            add_ellipsoid(scene, crystal_xf, 0.08, 0.3 * scale_factor, 0.08, crystal_mat);
+        }
+
+        // Small floating debris rocks nearby
+        let mut m = 0usize;
+        while m < 2 {
+            let fm = m as f64;
+            let da = angle + fm * 2.5 + t * 0.5;
+            let dr = 0.8 + fm * 0.5;
+            let dx = island_pos.x + da.cos() * dr;
+            let dy = island_pos.y - 0.3 + (t + fi + fm).sin() * 0.2;
+            let dz = island_pos.z + da.sin() * dr;
+            let debris_xf = xf_at(Vec3::new(dx, dy, dz), 0.0, da, 0.0);
+            let ds = 0.15 + rand_unit(i, m, 4) * 0.15;
+            add_ellipsoid(scene, debris_xf, ds, ds * 0.7, ds * 0.8, rock_mat);
+            m += 1;
+        }
+
+        i += 1;
+    }
+}

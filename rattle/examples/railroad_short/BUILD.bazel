@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "railroad_short",
+    deps = [
+        "//three:rattle_three",
+        "@rattle//library/std",
+    ],
+)

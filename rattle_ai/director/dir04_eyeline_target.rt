@@ -1,0 +1,22 @@
+// AnimeRattle AI-Native Module: dir04_eyeline_target (director)
+// Verified compiling with real bin/rattle
+
+fn eyeline_target(char_anchor: Vec3, char_height: f64) -> Vec3 {
+    // The eyeline target is positioned at the character's eye level,
+    // projected forward along the dominant horizontal facing direction.
+    // Eye height is approximately 93% of total character height.
+    let eye_height = char_height * 0.93;
+
+    // Place the target slightly forward and at eye level.
+    // We project forward along +Z (default facing) by a comfortable
+    // framing distance proportional to character height.
+    let forward_dist = char_height * 1.6;
+
+    let target_pos = Vec3::new(
+        char_anchor.x,
+        char_anchor.y + eye_height,
+        char_anchor.z + forward_dist
+    );
+
+    target_pos
+}

@@ -1,0 +1,42 @@
+// AnimeRattle AI-Native Module: sdf07_arc_smile (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_arc(px: f64, py: f64, r: f64, half_angle: f64, thick: f64) -> f64 {
+    let dist = (px * px + py * py).sqrt();
+    let ring = (dist - r).abs() - thick * 0.5;
+
+    if dist < 1.0e-12 {
+        return ring;
+    }
+
+    let angle = py.atan2(px);
+    let ha = half_angle;
+
+    if angle >= -ha && angle <= ha {
+        return ring;
+    }
+
+    let cx = r * ha.cos();
+    let cy = r * ha.sin();
+    let d1 = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() - thick * 0.5;
+
+    let d2 = ((px - cx).powi(2) + (py + cy).powi(2)).sqrt() - thick * 0.5;
+
+    fmin(d1, d2)
+}
+
+fn sd2_arc_smile(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    sd2_arc(px, py - r, r, 1.2, thick)
+}
+
+fn sd2_arc_frown(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    sd2_arc(px, py + r, r, 1.2, thick)
+}
+
+fn sd2_arc_brow(px: f64, py: f64, r: f64, tilt: f64, thick: f64) -> f64 {
+    let c = tilt.cos();
+    let s = tilt.sin();
+    let rx = px * c + py * s;
+    let ry = -px * s + py * c;
+    sd2_arc(rx, ry, r, 0.8, thick)
+}

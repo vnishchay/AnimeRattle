@@ -1,0 +1,615 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Pure-Rattle 3D Fluid Physics Library (fluid_v4.rt)
+// ============================================================================
+// Two physically simulated fluid solvers in 100% pure Rattle:
+//   1. FluidSPH  — 3D Smoothed Particle Hydrodynamics (Poly6 density, Spiky
+//                  pressure gradient, viscosity, gravity, AABB tank + sphere
+//                  obstacle collisions, dam-break blocks, pouring streams)
+//                  rendered as a continuous smooth-union (smin) raymarched
+//                  refractive liquid surface via Scene::add_fluid_blob.
+//   2. FluidGrid — 2D Shallow-Water Wave PDE (Verlet heightfield with
+//                  reflecting Neumann boundaries, Gaussian splash impulses,
+//                  wakes, and smooth-normaled TriMesh export).
+// ============================================================================
+
+use studio_engine::{Color, PBRMaterial, Scene, Tri, TriMesh, Vec3, add_sphere, xf_at};
+
+fn f4_clamp(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+
+fn f4_hash(n: usize) -> f64 {
+    let x = ((n as f64) * 12.9898 + 78.233).sin() * 43758.5453;
+    x - x.floor()
+}
+
+// ============================================================================
+// 1. FluidSPH — 3D Smoothed Particle Hydrodynamics
+// ============================================================================
+
+#[derive(Clone, Copy)]
+pub struct SphParticle {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub force: Vec3,
+    pub density: f64,
+    pub pressure: f64,
+}
+
+#[derive(Clone, Copy)]
+pub struct SphObstacle {
+    pub center: Vec3,
+    pub radius: f64,
+}
+
+pub struct FluidSPH {
+    pub particles: Vec<SphParticle>,
+    pub obstacles: Vec<SphObstacle>,
+    pub h: f64,
+    pub rest_density: f64,
+    pub gas_const: f64,
+    pub visc: f64,
+    pub gravity: Vec3,
+    pub mn: Vec3,
+    pub mx: Vec3,
+    pub bounce: f64,
+    pub blob_radius: f64,
+    pub max_speed: f64,
+}
+
+impl FluidSPH {
+    pub fn new(mn: Vec3, mx: Vec3, h: f64) -> FluidSPH {
+        let hh = if h > 0.05 { h } else { 0.35 };
+        FluidSPH {
+            particles: Vec::new(),
+            obstacles: Vec::new(),
+            h: hh,
+            rest_density: 3.2,
+            gas_const: 16.0,
+            visc: 0.22,
+            gravity: Vec3::new(0.0, -9.8, 0.0),
+            mn: mn,
+            mx: mx,
+            bounce: 0.25,
+            blob_radius: hh * 0.48,
+            max_speed: 11.0,
+        }
+    }
+
+    pub fn with_viscosity(mut self, visc: f64) -> FluidSPH {
+        self.visc = visc;
+        self
+    }
+
+    pub fn with_gravity(mut self, g: Vec3) -> FluidSPH {
+        self.gravity = g;
+        self
+    }
+
+    pub fn with_blob_radius(mut self, r: f64) -> FluidSPH {
+        self.blob_radius = r;
+        self
+    }
+
+    pub fn with_stiffness(mut self, rest_density: f64, gas_const: f64) -> FluidSPH {
+        self.rest_density = rest_density;
+        self.gas_const = gas_const;
+        self
+    }
+
+    pub fn with_bounce(mut self, bounce: f64) -> FluidSPH {
+        self.bounce = f4_clamp(bounce, 0.0, 0.95);
+        self
+    }
+
+    pub fn add_obstacle(&mut self, center: Vec3, radius: f64) {
+        self.obstacles.push(SphObstacle { center: center, radius: radius });
+    }
+
+    pub fn add_particle(&mut self, pos: Vec3, vel: Vec3) {
+        self.particles.push(SphParticle {
+            pos: pos,
+            vel: vel,
+            force: Vec3::new(0.0, 0.0, 0.0),
+            density: self.rest_density,
+            pressure: 0.0,
+        });
+    }
+
+    /// Spawn a 3D dam-break / splash block of particles centered at `center`.
+    pub fn add_block(&mut self, center: Vec3, nx: usize, ny: usize, nz: usize, spacing: f64) {
+        let ox = center.x - 0.5 * ((nx as f64) - 1.0) * spacing;
+        let oy = center.y - 0.5 * ((ny as f64) - 1.0) * spacing;
+        let oz = center.z - 0.5 * ((nz as f64) - 1.0) * spacing;
+        let mut idx: usize = 0;
+        let mut ix: usize = 0;
+        while ix < nx {
+            let mut iy: usize = 0;
+            while iy < ny {
+                let mut iz: usize = 0;
+                while iz < nz {
+                    let jx = (f4_hash(idx * 3 + 1) - 0.5) * spacing * 0.14;
+                    let jy = (f4_hash(idx * 3 + 2) - 0.5) * spacing * 0.10;
+                    let jz = (f4_hash(idx * 3 + 3) - 0.5) * spacing * 0.14;
+                    let p = Vec3::new(
+                        ox + (ix as f64) * spacing + jx,
+                        oy + (iy as f64) * spacing + jy,
+                        oz + (iz as f64) * spacing + jz,
+                    );
+                    self.add_particle(p, Vec3::new(0.0, 0.0, 0.0));
+                    idx += 1;
+                    iz += 1;
+                }
+                iy += 1;
+            }
+            ix += 1;
+        }
+    }
+
+    /// Emit one pouring-stream particle with deterministic radial jitter.
+    pub fn emit_stream_at(&mut self, origin: Vec3, vel: Vec3, jitter: f64, step_idx: usize) {
+        let jx = (f4_hash(step_idx * 5 + 11) - 0.5) * 2.0 * jitter;
+        let jy = (f4_hash(step_idx * 5 + 17) - 0.5) * jitter;
+        let jz = (f4_hash(step_idx * 5 + 23) - 0.5) * 2.0 * jitter;
+        self.add_particle(
+            Vec3::new(origin.x + jx, origin.y + jy, origin.z + jz),
+            Vec3::new(vel.x + jx * 1.2, vel.y, vel.z + jz * 1.2),
+        );
+    }
+
+    /// Advance the 3D SPH simulation by one substep `dt` (recommended: 0.008–0.014s).
+    pub fn step(&mut self, dt: f64) {
+        let n = self.particles.len();
+        if n == 0 {
+            return;
+        }
+        let h = self.h;
+        let h2 = h * h;
+        let inv_h6 = 1.0 / (h2 * h2 * h2);
+        let inv_h3 = 1.0 / (h2 * h);
+
+        // 1. Compute Poly6 density and linear Tait pressure
+        let mut i: usize = 0;
+        while i < n {
+            let pi = self.particles[i].pos;
+            let mut rho = 1.0; // self-contribution (h^2)^3 / h^6 = 1.0
+            let mut j: usize = 0;
+            while j < n {
+                if i != j {
+                    let diff = pi.sub(self.particles[j].pos);
+                    let r2 = diff.dot(diff);
+                    if r2 < h2 {
+                        let d = h2 - r2;
+                        rho = rho + (d * d * d) * inv_h6;
+                    }
+                }
+                j += 1;
+            }
+            if rho < 0.25 {
+                rho = 0.25;
+            }
+            let mut press = self.gas_const * (rho - self.rest_density);
+            if press < 0.0 {
+                press = 0.0;
+            }
+            self.particles[i].density = rho;
+            self.particles[i].pressure = press;
+            i += 1;
+        }
+
+        // 2. Compute Spiky pressure gradient + viscosity Laplacian + gravity
+        let mut i2: usize = 0;
+        while i2 < n {
+            let pi = self.particles[i2].pos;
+            let vi = self.particles[i2].vel;
+            let pres_i = self.particles[i2].pressure;
+            let rho_i = self.particles[i2].density;
+
+            let mut fx = self.gravity.x * rho_i;
+            let mut fy = self.gravity.y * rho_i;
+            let mut fz = self.gravity.z * rho_i;
+
+            let mut j2: usize = 0;
+            while j2 < n {
+                if i2 != j2 {
+                    let diff = pi.sub(self.particles[j2].pos);
+                    let r2 = diff.dot(diff);
+                    if r2 < h2 && r2 > 1.0e-10 {
+                        let r = r2.sqrt();
+                        let q = h - r;
+                        let inv_r = 1.0 / r;
+                        let rho_j = self.particles[j2].density;
+                        let pres_j = self.particles[j2].pressure;
+
+                        // Repulsive pressure force
+                        let f_press = ((pres_i + pres_j) / (2.0 * rho_j)) * (q * q) * inv_h3 * 4.5;
+                        // Extra short-range anti-clumping core
+                        let core = if r < h * 0.42 {
+                            (1.0 - r / (h * 0.42)) * 18.0
+                        } else {
+                            0.0
+                        };
+                        let push = (f_press + core) * inv_r;
+                        fx = fx + diff.x * push;
+                        fy = fy + diff.y * push;
+                        fz = fz + diff.z * push;
+
+                        // Viscosity damping toward neighbor velocity
+                        let vj = self.particles[j2].vel;
+                        let v_w = self.visc * (q / h) / rho_j * 3.0;
+                        fx = fx + (vj.x - vi.x) * v_w;
+                        fy = fy + (vj.y - vi.y) * v_w;
+                        fz = fz + (vj.z - vi.z) * v_w;
+                    }
+                }
+                j2 += 1;
+            }
+            self.particles[i2].force = Vec3::new(fx, fy, fz);
+            i2 += 1;
+        }
+
+        // 3. Semi-implicit Euler integration + tank & obstacle collisions
+        let pad = self.blob_radius * 0.55;
+        let mn_x = self.mn.x + pad;
+        let mn_y = self.mn.y + pad;
+        let mn_z = self.mn.z + pad;
+        let mx_x = self.mx.x - pad;
+        let mx_y = self.mx.y - pad;
+        let mx_z = self.mx.z - pad;
+        let n_obs = self.obstacles.len();
+        let max_s = self.max_speed;
+        let max_s2 = max_s * max_s;
+
+        let mut k: usize = 0;
+        while k < n {
+            let rho_k = self.particles[k].density;
+            let inv_rho = 1.0 / rho_k;
+            let mut vx = self.particles[k].vel.x + self.particles[k].force.x * inv_rho * dt;
+            let mut vy = self.particles[k].vel.y + self.particles[k].force.y * inv_rho * dt;
+            let mut vz = self.particles[k].vel.z + self.particles[k].force.z * inv_rho * dt;
+
+            // Clamp speed for rock-solid numerical stability
+            let s2 = vx * vx + vy * vy + vz * vz;
+            if s2 > max_s2 {
+                let sc = max_s / s2.sqrt();
+                vx = vx * sc;
+                vy = vy * sc;
+                vz = vz * sc;
+            }
+
+            let mut px = self.particles[k].pos.x + vx * dt;
+            let mut py = self.particles[k].pos.y + vy * dt;
+            let mut pz = self.particles[k].pos.z + vz * dt;
+
+            // AABB tank boundary collisions
+            if px < mn_x {
+                px = mn_x;
+                if vx < 0.0 { vx = -vx * self.bounce; }
+                vy = vy * 0.96;
+                vz = vz * 0.96;
+            } else if px > mx_x {
+                px = mx_x;
+                if vx > 0.0 { vx = -vx * self.bounce; }
+                vy = vy * 0.96;
+                vz = vz * 0.96;
+            }
+            if py < mn_y {
+                py = mn_y;
+                if vy < 0.0 { vy = -vy * self.bounce; }
+                vx = vx * 0.94;
+                vz = vz * 0.94;
+            } else if py > mx_y {
+                py = mx_y;
+                if vy > 0.0 { vy = -vy * self.bounce; }
+            }
+            if pz < mn_z {
+                pz = mn_z;
+                if vz < 0.0 { vz = -vz * self.bounce; }
+                vx = vx * 0.96;
+                vy = vy * 0.96;
+            } else if pz > mx_z {
+                pz = mx_z;
+                if vz > 0.0 { vz = -vz * self.bounce; }
+                vx = vx * 0.96;
+                vy = vy * 0.96;
+            }
+
+            // Spherical obstacle collisions (rocks, pillars, drain domes)
+            let mut oi: usize = 0;
+            while oi < n_obs {
+                let obs = self.obstacles[oi];
+                let dx = px - obs.center.x;
+                let dy = py - obs.center.y;
+                let dz = pz - obs.center.z;
+                let d2 = dx * dx + dy * dy + dz * dz;
+                let min_d = obs.radius + pad;
+                if d2 < min_d * min_d && d2 > 1.0e-10 {
+                    let d = d2.sqrt();
+                    let nx = dx / d;
+                    let ny = dy / d;
+                    let nz = dz / d;
+                    px = obs.center.x + nx * min_d;
+                    py = obs.center.y + ny * min_d;
+                    pz = obs.center.z + nz * min_d;
+                    let vn = vx * nx + vy * ny + vz * nz;
+                    if vn < 0.0 {
+                        let imp = (1.0 + self.bounce) * vn;
+                        vx = vx - imp * nx;
+                        vy = vy - imp * ny;
+                        vz = vz - imp * nz;
+                    }
+                }
+                oi += 1;
+            }
+
+            self.particles[k].pos = Vec3::new(px, py, pz);
+            self.particles[k].vel = Vec3::new(vx, vy, vz);
+            k += 1;
+        }
+    }
+
+    pub fn advance(&mut self, steps: usize, dt: f64) {
+        let mut s: usize = 0;
+        while s < steps {
+            self.step(dt);
+            s += 1;
+        }
+    }
+
+    /// Push all SPH particles into the Scene's smooth-union metaball liquid surface.
+    pub fn emit_to_scene(&self, scene: &mut Scene, mat: PBRMaterial, smooth_k: f64) {
+        scene.set_fluid_material(mat, smooth_k);
+        let n = self.particles.len();
+        let mut i: usize = 0;
+        while i < n {
+            scene.add_fluid_blob(self.particles[i].pos, self.blob_radius);
+            i += 1;
+        }
+    }
+
+    /// Emit white foam/spray droplets on high-velocity splash particles.
+    pub fn emit_foam_droplets(&self, scene: &mut Scene, speed_thresh: f64, mat: PBRMaterial) {
+        let thresh2 = speed_thresh * speed_thresh;
+        let n = self.particles.len();
+        let mut i: usize = 0;
+        while i < n {
+            let v = self.particles[i].vel;
+            let s2 = v.dot(v);
+            if s2 > thresh2 {
+                let p = self.particles[i].pos;
+                let off = Vec3::new(
+                    (f4_hash(i * 7 + 1) - 0.5) * 0.16,
+                    0.06 + f4_hash(i * 7 + 2) * 0.10,
+                    (f4_hash(i * 7 + 3) - 0.5) * 0.16,
+                );
+                let r = self.blob_radius * 0.24;
+                add_sphere(scene, xf_at(p.add(off), 0.0, 0.0, 0.0), r, Vec3::new(1.0, 1.0, 1.0), mat);
+            }
+            i += 1;
+        }
+    }
+}
+
+// ============================================================================
+// 2. FluidGrid — 2D Shallow-Water Wave PDE Heightfield
+// ============================================================================
+
+pub struct FluidGrid {
+    pub cols: usize,
+    pub rows: usize,
+    pub width: f64,
+    pub depth: f64,
+    pub h_cur: Vec<f64>,
+    pub h_prev: Vec<f64>,
+    pub c2: f64,
+    pub damping: f64,
+}
+
+impl FluidGrid {
+    pub fn new(cols: usize, rows: usize, width: f64, depth: f64) -> FluidGrid {
+        let c = if cols >= 4 { cols } else { 4 };
+        let r = if rows >= 4 { rows } else { 4 };
+        let total = c * r;
+        let mut h_cur: Vec<f64> = Vec::new();
+        let mut h_prev: Vec<f64> = Vec::new();
+        let mut i: usize = 0;
+        while i < total {
+            h_cur.push(0.0);
+            h_prev.push(0.0);
+            i += 1;
+        }
+        FluidGrid {
+            cols: c,
+            rows: r,
+            width: width,
+            depth: depth,
+            h_cur: h_cur,
+            h_prev: h_prev,
+            c2: 1.8,
+            damping: 0.992,
+        }
+    }
+
+    pub fn with_wave_speed(mut self, c2: f64, damping: f64) -> FluidGrid {
+        self.c2 = c2;
+        self.damping = f4_clamp(damping, 0.85, 0.9995);
+        self
+    }
+
+    pub fn height_at(&self, col: usize, row: usize) -> f64 {
+        let c = if col < self.cols { col } else { self.cols - 1 };
+        let r = if row < self.rows { row } else { self.rows - 1 };
+        self.h_cur[r * self.cols + c]
+    }
+
+    /// Inject a smooth Gaussian splash impulse at local `(lx, lz)` in `[-w/2, w/2] x [-d/2, d/2]`.
+    pub fn splash(&mut self, lx: f64, lz: f64, radius: f64, strength: f64) {
+        let r2 = if radius > 0.02 { radius * radius } else { 0.04 };
+        let dx = self.width / ((self.cols - 1) as f64);
+        let dz = self.depth / ((self.rows - 1) as f64);
+        let ox = -0.5 * self.width;
+        let oz = -0.5 * self.depth;
+        let mut r: usize = 1;
+        while r + 1 < self.rows {
+            let z = oz + (r as f64) * dz;
+            let mut c: usize = 1;
+            while c + 1 < self.cols {
+                let x = ox + (c as f64) * dx;
+                let d2 = (x - lx) * (x - lx) + (z - lz) * (z - lz);
+                if d2 < r2 * 6.0 {
+                    let g = (-d2 / (2.0 * r2)).exp() * strength;
+                    let idx = r * self.cols + c;
+                    self.h_cur[idx] = self.h_cur[idx] + g;
+                }
+                c += 1;
+            }
+            r += 1;
+        }
+    }
+
+    /// Advance the 2D shallow-water wave PDE by `dt` with reflecting boundaries.
+    pub fn step(&mut self, dt: f64) {
+        let cols = self.cols;
+        let rows = self.rows;
+        let dx = self.width / ((cols - 1) as f64);
+        let dz = self.depth / ((rows - 1) as f64);
+        let cell = 0.5 * (dx + dz);
+        // CFL stability clamp: alpha <= 0.42
+        let mut alpha = self.c2 * (dt * dt) / (cell * cell);
+        if alpha > 0.42 {
+            alpha = 0.42;
+        }
+
+        let total = cols * rows;
+        let mut h_next: Vec<f64> = Vec::new();
+        let mut i: usize = 0;
+        while i < total {
+            h_next.push(0.0);
+            i += 1;
+        }
+
+        let mut r: usize = 1;
+        while r + 1 < rows {
+            let mut c: usize = 1;
+            while c + 1 < cols {
+                let idx = r * cols + c;
+                let hc = self.h_cur[idx];
+                let hp = self.h_prev[idx];
+                let lap = self.h_cur[idx - 1]
+                    + self.h_cur[idx + 1]
+                    + self.h_cur[idx - cols]
+                    + self.h_cur[idx + cols]
+                    - 4.0 * hc;
+                let v = (2.0 * hc - hp + alpha * lap) * self.damping;
+                h_next[idx] = f4_clamp(v, -1.5, 1.5);
+                c += 1;
+            }
+            r += 1;
+        }
+
+        // Neumann reflecting boundary conditions
+        let mut c2: usize = 0;
+        while c2 < cols {
+            h_next[c2] = h_next[cols + c2] * 0.92;
+            h_next[(rows - 1) * cols + c2] = h_next[(rows - 2) * cols + c2] * 0.92;
+            c2 += 1;
+        }
+        let mut r2: usize = 0;
+        while r2 < rows {
+            h_next[r2 * cols] = h_next[r2 * cols + 1] * 0.92;
+            h_next[r2 * cols + (cols - 1)] = h_next[r2 * cols + (cols - 2)] * 0.92;
+            r2 += 1;
+        }
+
+        self.h_prev = self.h_cur.clone();
+        self.h_cur = h_next;
+    }
+
+    pub fn advance(&mut self, steps: usize, dt: f64) {
+        let mut s: usize = 0;
+        while s < steps {
+            self.step(dt);
+            s += 1;
+        }
+    }
+
+    /// Convert the simulated wave heightfield into a smooth-normaled `TriMesh`.
+    pub fn to_trimesh(&self, center: Vec3, mat: PBRMaterial) -> TriMesh {
+        let cols = self.cols;
+        let rows = self.rows;
+        let dx = self.width / ((cols - 1) as f64);
+        let dz = self.depth / ((rows - 1) as f64);
+        let ox = center.x - 0.5 * self.width;
+        let oz = center.z - 0.5 * self.depth;
+
+        let mut verts: Vec<Vec3> = Vec::new();
+        let mut norms: Vec<Vec3> = Vec::new();
+
+        let mut r: usize = 0;
+        while r < rows {
+            let z = oz + (r as f64) * dz;
+            let mut c: usize = 0;
+            while c < cols {
+                let x = ox + (c as f64) * dx;
+                let y = center.y + self.h_cur[r * cols + c];
+                verts.push(Vec3::new(x, y, z));
+
+                let cl = if c > 0 { c - 1 } else { 0 };
+                let cr = if c + 1 < cols { c + 1 } else { cols - 1 };
+                let ru = if r > 0 { r - 1 } else { 0 };
+                let rd = if r + 1 < rows { r + 1 } else { rows - 1 };
+                let dhdx = (self.h_cur[r * cols + cr] - self.h_cur[r * cols + cl])
+                    / (((cr - cl) as f64) * dx);
+                let dhdz = (self.h_cur[rd * cols + c] - self.h_cur[ru * cols + c])
+                    / (((rd - ru) as f64) * dz);
+                norms.push(Vec3::new(-dhdx, 1.0, -dhdz).normalize());
+                c += 1;
+            }
+            r += 1;
+        }
+
+        let mut tris: Vec<Tri> = Vec::new();
+        let mut r2: usize = 0;
+        while r2 + 1 < rows {
+            let mut c2: usize = 0;
+            while c2 + 1 < cols {
+                let i00 = r2 * cols + c2;
+                let i10 = i00 + 1;
+                let i01 = i00 + cols;
+                let i11 = i01 + 1;
+                tris.push(Tri {
+                    v0: verts[i00],
+                    v1: verts[i01],
+                    v2: verts[i10],
+                    n0: norms[i00],
+                    n1: norms[i01],
+                    n2: norms[i10],
+                    mat: mat,
+                });
+                tris.push(Tri {
+                    v0: verts[i10],
+                    v1: verts[i01],
+                    v2: verts[i11],
+                    n0: norms[i10],
+                    n1: norms[i01],
+                    n2: norms[i11],
+                    mat: mat,
+                });
+                c2 += 1;
+            }
+            r2 += 1;
+        }
+        TriMesh { tris: tris }
+    }
+
+    pub fn emit_to_scene(&self, scene: &mut Scene, center: Vec3, mat: PBRMaterial) {
+        scene.add_trimesh(self.to_trimesh(center, mat));
+    }
+}

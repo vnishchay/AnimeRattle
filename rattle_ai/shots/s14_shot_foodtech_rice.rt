@@ -1,0 +1,143 @@
+// AnimeRattle AI-Native Module: s14_shot_foodtech_rice (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_foodtech_rice(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // ── Lighting: cool fridge interior + warm accent ──
+    scene.ambient_sky = Color::new(0.12, 0.14, 0.22);
+    scene.ambient_ground = Color::new(0.04, 0.04, 0.06);
+
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -0.85, 0.4).normalize(),
+        color: Color::new(0.92, 0.95, 1.0),
+        intensity: 1.8,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, 0.2, -0.7).normalize(),
+        color: Color::new(0.6, 0.7, 0.9),
+        intensity: 0.7,
+    };
+
+    // Cool fridge point lights
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.5, 1.0),
+        color: Color::new(0.85, 0.90, 1.0),
+        intensity: 3.5,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-2.0, 2.0, -1.5),
+        color: Color::new(0.7, 0.8, 1.0),
+        intensity: 1.8,
+    });
+    // Warm accent from side
+    scene.add_point_light(PointLight {
+        position: Vec3::new(2.5, 1.5, 2.0),
+        color: Color::new(1.0, 0.85, 0.6),
+        intensity: 1.2,
+    });
+
+    // ── Fridge interior walls (cool white/grey) ──
+    let fridge_mat = pbr(Color::new(0.88, 0.90, 0.92), 0.35, 0.02, 0);
+    // Back wall
+    let back_xf = xf_at(Vec3::new(0.0, 1.5, -2.5), 0.0, 0.0, 0.0);
+    add_box(&mut scene, back_xf, 5.0, 4.0, 0.15, fridge_mat);
+    // Floor
+    let floor_xf = xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, floor_xf, 5.0, 0.15, 5.0, fridge_mat);
+    // Left wall
+    let left_xf = xf_at(Vec3::new(-2.5, 1.5, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, left_xf, 0.15, 4.0, 5.0, fridge_mat);
+    // Right wall
+    let right_xf = xf_at(Vec3::new(2.5, 1.5, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, right_xf, 0.15, 4.0, 5.0, fridge_mat);
+    // Ceiling
+    let ceil_xf = xf_at(Vec3::new(0.0, 3.5, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, ceil_xf, 5.0, 0.15, 5.0, fridge_mat);
+
+    // ── Glass/transparent bowl of rice ──
+    let bowl_mat = pbr(Color::new(0.92, 0.94, 0.96), 0.15, 0.05, 0);
+    let bowl_xf = xf_at(Vec3::new(0.0, -0.1, 0.3), 0.0, 0.0, 0.0);
+    // Bowl base (ellipsoid, squished)
+    add_ellipsoid(&mut scene, bowl_xf, 0.9, 0.45, 0.9, bowl_mat);
+
+    // ── Rice mass (cluster of small ellipsoids) ──
+    let rice_mat = pbr(Color::new(0.96, 0.95, 0.90), 0.55, 0.0, 0);
+    let rice_base_xf = xf_at(Vec3::new(0.0, 0.25, 0.3), 0.0, 0.0, 0.0);
+    add_ellipsoid(&mut scene, rice_base_xf, 0.75, 0.35, 0.75, rice_mat);
+
+    // Individual rice grains scattered on top
+    let grain_mat = pbr(Color::new(0.98, 0.97, 0.92), 0.45, 0.0, 0);
+    let mut i = 0usize;
+    while i < 40 {
+        let fi = i as f64;
+        let angle = fi * 2.39996 + t * 0.1;
+        let r = 0.15 + 0.5 * rand_unit(i, 0, 0);
+        let gx = r * angle.cos();
+        let gz = r * angle.sin();
+        let gy = 0.45 + 0.12 * rand_unit(i, 1, 0) + 0.03 * t.sin();
+        let rot = rand_unit(i, 2, 0) * PI;
+        let grain_xf = xf_child(rice_base_xf, Vec3::new(gx, gy, gz), rot, rot * 0.7, rot * 1.3);
+        add_ellipsoid(&mut scene, grain_xf, 0.06, 0.025, 0.02, grain_mat);
+        i += 1;
+    }
+
+    // ── Steam wisps (emissive translucent spheres rising) ──
+    let steam_mat = PBRMaterial::new(Color::new(0.9, 0.92, 0.95))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.8, 0.85, 0.9), 0.3)
+        .with_pattern(0);
+
+    let mut s = 0usize;
+    while s < 18 {
+        let fs = s as f64;
+        let phase = t * 1.2 + fs * 0.7;
+        let rise = fract(phase * 0.3) * 2.5;
+        let sway_x = 0.15 * (phase * 2.1).sin();
+        let sway_z = 0.12 * (phase * 1.7).cos();
+        let sx = sway_x + 0.2 * (rand_unit(s, 3, 0) - 0.5);
+        let sz = sway_z + 0.2 * (rand_unit(s, 4, 0) - 0.5);
+        let sy = 0.6 + rise;
+        let scale_f = 0.08 + 0.06 * rise / 2.5;
+        let steam_xf = xf_at(Vec3::new(sx, sy, sz + 0.3), 0.0, 0.0, 0.0);
+        add_sphere(&mut scene, steam_xf, scale_f, Vec3::new(1.0, 1.3, 1.0), steam_mat);
+        s += 1;
+    }
+
+    // ── 4°C thermometer display (small box with emissive readout) ──
+    let thermo_mat = pbr(Color::new(0.1, 0.1, 0.12), 0.3, 0.8, 0);
+    let thermo_xf = xf_at(Vec3::new(1.6, 0.8, -1.8), 0.0, 0.3, 0.0);
+    add_box(&mut scene, thermo_xf, 0.6, 0.35, 0.08, thermo_mat);
+
+    let display_mat = PBRMaterial::new(Color::new(0.0, 0.1, 0.3))
+        .with_roughness(0.2)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.2, 0.6, 1.0), 1.5)
+        .with_pattern(0);
+    let disp_xf = xf_child(thermo_xf, Vec3::new(0.0, 0.0, 0.05), 0.0, 0.0, 0.0);
+    add_box(&mut scene, disp_xf, 0.45, 0.2, 0.02, display_mat);
+
+    // ── Food science label / clipboard ──
+    let clip_mat = pbr(Color::new(0.55, 0.35, 0.15), 0.6, 0.0, 0);
+    let clip_xf = xf_at(Vec3::new(-1.8, 0.5, -1.0), 0.0, -0.2, 0.05);
+    add_box(&mut scene, clip_xf, 0.5, 0.7, 0.04, clip_mat);
+
+    let paper_mat = pbr(Color::new(0.95, 0.95, 0.92), 0.8, 0.0, 0);
+    let paper_xf = xf_child(clip_xf, Vec3::new(0.0, -0.02, 0.03), 0.0, 0.0, 0.0);
+    add_box(&mut scene, paper_xf, 0.42, 0.58, 0.01, paper_mat);
+
+    // ── Camera: slight downward angle into fridge ──
+    let cam_t = t * 0.15;
+    let eye = Vec3::new(
+        1.8 * cam_t.cos() + 0.5,
+        2.2 + 0.3 * cam_t.sin(),
+        3.5 + 0.4 * cam_t.cos(),
+    );
+    let target = Vec3::new(0.0, 0.5, 0.3);
+    let camera = Camera::perspective(42.0, 1.7778)
+        .with_position(eye)
+        .with_target(target);
+
+    (scene, camera)
+}

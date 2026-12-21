@@ -1,0 +1,43 @@
+// AnimeRattle AI-Native Module: m18_keyframe_vec3 (math)
+// Verified compiling with real bin/rattle
+
+fn eval_kf_vec3(times: &Vec<f64>, vals: &Vec<Vec3>, t: f64) -> Vec3 {
+    let n = times.len();
+    if n == 0 {
+        return Vec3::zero();
+    }
+    if n == 1 || t <= times[0] {
+        return vals[0];
+    }
+    if t >= times[n - 1] {
+        return vals[n - 1];
+    }
+
+    // Binary search for the interval [i, i+1] containing t
+    let mut lo = 0usize;
+    let mut hi = n - 1;
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] <= t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+
+    let t0 = times[lo];
+    let t1 = times[hi];
+    let dt = t1 - t0;
+    if dt.abs() < 1.0e-12 {
+        return vals[lo];
+    }
+
+    // Smoothstep interpolation factor for C1-continuous easing
+    let s = clamp01((t - t0) / dt);
+    let u = s * s * (3.0 - 2.0 * s);
+
+    let a = vals[lo];
+    let b = vals[hi];
+    let diff = b.sub(a);
+    return a.add(diff.scale(u));
+}

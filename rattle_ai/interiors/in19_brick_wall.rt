@@ -1,0 +1,71 @@
+// AnimeRattle AI-Native Module: in19_brick_wall (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_brick_wall(scene: &mut Scene, pos: Vec3, w: f64, h: f64) {
+    let brick_w = 0.24;
+    let brick_h = 0.07;
+    let mortar = 0.012;
+    let depth = 0.065;
+
+    // Mortar backing slab
+    let mortar_mat = pbr(Color::new(0.72, 0.68, 0.60), 0.92, 0.0, 0);
+    let backing_xf = xf_at(pos.add(Vec3::new(0.0, h * 0.5, -depth * 0.5)), 0.0, 0.0, 0.0);
+    add_box(scene, backing_xf, w, h, depth, mortar_mat);
+
+    // Warm red-brick palette
+    let brick_colors = [
+        Color::new(0.72, 0.28, 0.18),
+        Color::new(0.68, 0.25, 0.15),
+        Color::new(0.75, 0.32, 0.20),
+        Color::new(0.65, 0.22, 0.14),
+        Color::new(0.70, 0.30, 0.22),
+        Color::new(0.60, 0.20, 0.12),
+        Color::new(0.74, 0.26, 0.16),
+        Color::new(0.66, 0.24, 0.17),
+    ];
+
+    let mut row = 0;
+    let mut y = mortar * 0.5;
+    while y + brick_h < h {
+        let offset = if row % 2 == 1 { brick_w * 0.5 } else { 0.0 };
+        let mut x = -w * 0.5 + offset;
+        let col = 0;
+        while x + brick_w < w * 0.5 {
+            let seed = row * 137 + col * 31;
+            let ci = (rand_unit(seed, 0, 0) * 8.0) as usize;
+            let ci = if ci >= 8 { 7 } else { ci };
+
+            // Slight color variation per brick
+            let variation = rand_unit(seed, 1, 0) * 0.08 - 0.04;
+            let bc = brick_colors[ci].add(Color::new(variation, variation * 0.5, variation * 0.3));
+
+            let roughness = 0.75 + rand_unit(seed, 2, 0) * 0.15;
+
+            let mat = pbr(bc, roughness, 0.0, 0);
+
+            let cx = x + brick_w * 0.5;
+            let cy = y + brick_h * 0.5;
+            let brick_xf = xf_at(
+                pos.add(Vec3::new(cx, cy, 0.0)),
+                0.0,
+                0.0,
+                0.0,
+            );
+
+            // Slight depth variation for realism
+            let depth_var = 1.0 + rand_unit(seed, 3, 0) * 0.06;
+            add_box(
+                scene,
+                brick_xf,
+                brick_w - mortar,
+                brick_h - mortar,
+                depth * depth_var,
+                mat,
+            );
+
+            x += brick_w;
+            row += 1;
+        }
+        y += brick_h + mortar;
+    }
+}

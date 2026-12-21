@@ -1,0 +1,6043 @@
+{
+  "version": 1,
+  "render": {
+    "width": 360,
+    "height": 640,
+    "fps": 24,
+    "frames": 192,
+    "spp": 8,
+    "bounces": 3,
+    "denoise": true,
+    "exposure": 1.15
+  },
+  "camera": {
+    "type": "perspective",
+    "fov": 54.0,
+    "position": [
+      0.0,
+      0.56,
+      6.5
+    ],
+    "target": [
+      0.15,
+      0.86,
+      -28.0
+    ],
+    "aperture": 0.0,
+    "focus_dist": 20.0
+  },
+  "environment": {
+    "sky_top": [
+      0.12,
+      0.4,
+      0.88
+    ],
+    "sky_bottom": [
+      0.98,
+      0.56,
+      0.22
+    ]
+  },
+  "lights": [
+    {
+      "type": "directional",
+      "position": [
+        18.0,
+        24.0,
+        10.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        -24.0
+      ],
+      "color": [
+        1.0,
+        0.9,
+        0.72
+      ],
+      "intensity": 3.8,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.45
+    },
+    {
+      "type": "rect_area",
+      "position": [
+        -10.0,
+        6.0,
+        -14.0
+      ],
+      "target": [
+        0.5,
+        0.5,
+        -20.0
+      ],
+      "color": [
+        1.0,
+        0.58,
+        0.28
+      ],
+      "intensity": 2.1,
+      "width": 12.0,
+      "height": 6.0,
+      "radius": 0.0
+    },
+    {
+      "type": "point",
+      "position": [
+        0.0,
+        0.55,
+        -8.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.16,
+        0.38
+      ],
+      "intensity": 6.0,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.25
+    },
+    {
+      "type": "point",
+      "position": [
+        0.0,
+        0.65,
+        -24.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.16,
+        0.38
+      ],
+      "intensity": 7.5,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.3
+    }
+  ],
+  "materials": [
+    {
+      "name": "deck_wood",
+      "color": [
+        0.33,
+        0.2,
+        0.11
+      ],
+      "roughness": 0.84,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.22
+    },
+    {
+      "name": "trestle_steel",
+      "color": [
+        0.16,
+        0.15,
+        0.16
+      ],
+      "roughness": 0.52,
+      "metalness": 0.78,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.06
+    },
+    {
+      "name": "tie_wood",
+      "color": [
+        0.24,
+        0.125,
+        0.062
+      ],
+      "roughness": 0.86,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.24
+    },
+    {
+      "name": "rail_compression_red",
+      "color": [
+        0.84,
+        0.14,
+        0.3
+      ],
+      "roughness": 0.22,
+      "metalness": 0.85,
+      "emissive": [
+        3.4,
+        0.34,
+        1.1560000000000001
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.035
+    },
+    {
+      "name": "rail_compression_core",
+      "color": [
+        1.0,
+        0.3,
+        0.46
+      ],
+      "roughness": 0.15,
+      "metalness": 0.55,
+      "emissive": [
+        4.8,
+        1.056,
+        2.112
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "chair_canvas",
+      "color": [
+        0.94,
+        0.86,
+        0.68
+      ],
+      "roughness": 0.72,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "suit_black",
+      "color": [
+        0.05,
+        0.05,
+        0.065
+      ],
+      "roughness": 0.45,
+      "metalness": 0.12,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "shirt_white",
+      "color": [
+        0.96,
+        0.96,
+        0.98
+      ],
+      "roughness": 0.4,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "hat_band_red",
+      "color": [
+        0.82,
+        0.08,
+        0.1
+      ],
+      "roughness": 0.45,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "skin_warm",
+      "color": [
+        0.96,
+        0.84,
+        0.72
+      ],
+      "roughness": 0.48,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "drink_amber",
+      "color": [
+        0.98,
+        0.72,
+        0.18
+      ],
+      "roughness": 0.16,
+      "metalness": 0.0,
+      "emissive": [
+        0.57,
+        0.384,
+        0.072
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "brass_trim",
+      "color": [
+        0.92,
+        0.68,
+        0.24
+      ],
+      "roughness": 0.24,
+      "metalness": 0.9,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "umbrella_yellow",
+      "color": [
+        0.98,
+        0.8,
+        0.14
+      ],
+      "roughness": 0.48,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "umbrella_red",
+      "color": [
+        0.88,
+        0.14,
+        0.1
+      ],
+      "roughness": 0.48,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "canyon_terracotta",
+      "color": [
+        0.78,
+        0.27,
+        0.14
+      ],
+      "roughness": 0.84,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.22
+    },
+    {
+      "name": "canyon_ochre",
+      "color": [
+        0.9,
+        0.45,
+        0.16
+      ],
+      "roughness": 0.82,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.18
+    },
+    {
+      "name": "canyon_deep",
+      "color": [
+        0.5,
+        0.15,
+        0.11
+      ],
+      "roughness": 0.88,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.24
+    }
+  ],
+  "objects": [
+    {
+      "name": "bridge_deck_planks",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 6.8,
+        "height": 0.32,
+        "depth": 110.0
+      },
+      "material": "deck_wood",
+      "position": [
+        0.0,
+        -0.16,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_girder_l",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.48,
+        "height": 1.35,
+        "depth": 110.0
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.1,
+        -0.96,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_girder_r",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.48,
+        "height": 1.35,
+        "depth": 110.0
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.1,
+        -0.96,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "handrail_top_l",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.1,
+        "depth": 110.0
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        1.05,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "handrail_top_r",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.1,
+        "depth": 110.0
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        1.05,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        2.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        2.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -22.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -22.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -30.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -30.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -38.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -38.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_7",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_7",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_8",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -54.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_8",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -54.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_9",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -62.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_9",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -62.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_10",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_10",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_11",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -78.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_11",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -78.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_12",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -86.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_12",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -86.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_l_13",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        -3.28,
+        0.54,
+        -94.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "post_r_13",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 1.12,
+        "depth": 0.14
+      },
+      "material": "tie_wood",
+      "position": [
+        3.28,
+        0.54,
+        -94.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -28.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -28.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -28.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -56.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -56.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -56.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_l_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        -3.6,
+        -12.0,
+        -84.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_leg_r_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 22.0,
+        "depth": 0.52
+      },
+      "material": "trestle_steel",
+      "position": [
+        3.6,
+        -12.0,
+        -84.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.11
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "trestle_cross_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 8.8,
+        "height": 0.36,
+        "depth": 0.36
+      },
+      "material": "trestle_steel",
+      "position": [
+        0.0,
+        -6.5,
+        -84.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        8.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        4.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_7",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_8",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        2.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_9",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        1.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_10",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_11",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -1.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_12",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -2.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_13",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_14",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -4.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_15",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_16",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_17",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_18",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -8.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_19",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_20",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_21",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_22",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_23",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -13.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_24",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_25",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_26",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -16.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_27",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -17.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_28",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -18.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_29",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -19.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_30",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -20.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_31",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -21.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_32",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -22.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_33",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -23.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_34",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -24.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_35",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -25.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_36",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -26.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_37",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -27.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_38",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -28.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_39",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -29.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_40",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -30.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_41",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -31.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_42",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -32.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_43",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -33.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_44",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -34.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_45",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -35.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_46",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -36.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_47",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -37.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_48",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -38.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_49",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -39.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_50",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -40.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_51",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -41.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_52",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_53",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -43.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_54",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -44.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_55",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -45.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_56",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_57",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -47.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_58",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -48.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_59",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -49.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_60",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -50.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_61",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -51.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_62",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -52.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_63",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -53.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_64",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -54.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_65",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -55.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_66",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -56.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_67",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -57.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_68",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -58.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_69",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -59.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_70",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -60.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_71",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -61.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_72",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -62.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_73",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -63.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_74",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -64.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_75",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -65.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_76",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -66.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_77",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -67.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_78",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -68.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_79",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -69.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_80",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_81",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -71.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_82",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -72.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_83",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -73.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_84",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -74.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_85",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -75.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_86",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -76.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_87",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -77.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_88",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -78.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_89",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -79.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_90",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -80.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_91",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -81.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_92",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -82.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_93",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -83.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_94",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -84.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_95",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -85.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_96",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -86.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_97",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -87.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_98",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -88.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_99",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -89.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_100",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -90.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_101",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -91.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_102",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -92.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bridge_tie_103",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 2.65,
+        "height": 0.12,
+        "depth": 0.24
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        0.06,
+        -93.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_left",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.72,
+        0.12,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_left_flange",
+      "parent": "seamless_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 0.045,
+        "depth": 110.0
+      },
+      "material": "rail_compression_red",
+      "position": [
+        0.0,
+        0.022,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_left_web",
+      "parent": "seamless_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.062,
+        "height": 0.14,
+        "depth": 110.0
+      },
+      "material": "rail_compression_red",
+      "position": [
+        0.0,
+        0.11,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_left_head",
+      "parent": "seamless_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.135,
+        "height": 0.068,
+        "depth": 110.0
+      },
+      "material": "rail_compression_core",
+      "position": [
+        0.0,
+        0.205,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_right",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.72,
+        0.12,
+        -42.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_right_flange",
+      "parent": "seamless_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 0.045,
+        "depth": 110.0
+      },
+      "material": "rail_compression_red",
+      "position": [
+        0.0,
+        0.022,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_right_web",
+      "parent": "seamless_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.062,
+        "height": 0.14,
+        "depth": 110.0
+      },
+      "material": "rail_compression_red",
+      "position": [
+        0.0,
+        0.11,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "seamless_rail_right_head",
+      "parent": "seamless_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.135,
+        "height": 0.068,
+        "depth": 110.0
+      },
+      "material": "rail_compression_core",
+      "position": [
+        0.0,
+        0.205,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_oasis",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        2.18,
+        0.0,
+        -18.5
+      ],
+      "rotation": [
+        0.0,
+        -0.35,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_seat",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.72,
+        "height": 0.08,
+        "depth": 0.86
+      },
+      "material": "chair_canvas",
+      "position": [
+        0.0,
+        0.38,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_back",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.72,
+        "height": 0.84,
+        "depth": 0.08
+      },
+      "material": "chair_canvas",
+      "position": [
+        0.0,
+        0.72,
+        -0.44
+      ],
+      "rotation": [
+        -0.48,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_leg_-0.3_-0.3",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.06,
+        "height": 0.38,
+        "depth": 0.06
+      },
+      "material": "tie_wood",
+      "position": [
+        -0.31,
+        0.19,
+        -0.34
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_leg_-0.3_0.3",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.06,
+        "height": 0.38,
+        "depth": 0.06
+      },
+      "material": "tie_wood",
+      "position": [
+        -0.31,
+        0.19,
+        0.34
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_leg_0.3_-0.3",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.06,
+        "height": 0.38,
+        "depth": 0.06
+      },
+      "material": "tie_wood",
+      "position": [
+        0.31,
+        0.19,
+        -0.34
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "chair_leg_0.3_0.3",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.06,
+        "height": 0.38,
+        "depth": 0.06
+      },
+      "material": "tie_wood",
+      "position": [
+        0.31,
+        0.19,
+        0.34
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_legs",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.42,
+        "height": 0.22,
+        "depth": 0.62
+      },
+      "material": "suit_black",
+      "position": [
+        0.0,
+        0.52,
+        0.18
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_torso",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.48,
+        "height": 0.56,
+        "depth": 0.3
+      },
+      "material": "suit_black",
+      "position": [
+        0.0,
+        0.88,
+        -0.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_shirt",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 0.44,
+        "depth": 0.05
+      },
+      "material": "shirt_white",
+      "position": [
+        0.0,
+        0.92,
+        0.055
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_bowtie",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.055,
+        "depth": 0.04
+      },
+      "material": "hat_band_red",
+      "position": [
+        0.0,
+        1.11,
+        0.085
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_head",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.2,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "skin_warm",
+      "position": [
+        0.0,
+        1.32,
+        -0.06
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_hat_brim",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.29,
+        "radius_bottom": 0.29,
+        "height": 0.038,
+        "radial_segments": 20
+      },
+      "material": "suit_black",
+      "position": [
+        0.0,
+        1.48,
+        -0.06
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_hat_band",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.185,
+        "radius_bottom": 0.185,
+        "height": 0.065,
+        "radial_segments": 20
+      },
+      "material": "hat_band_red",
+      "position": [
+        0.0,
+        1.53,
+        -0.06
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_hat_crown",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.195,
+        "radius_bottom": 0.178,
+        "height": 0.34,
+        "radial_segments": 20
+      },
+      "material": "suit_black",
+      "position": [
+        0.0,
+        1.72,
+        -0.06
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mogul_drink",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.06,
+        "radius_bottom": 0.048,
+        "height": 0.14,
+        "radial_segments": 12
+      },
+      "material": "drink_amber",
+      "position": [
+        -0.36,
+        0.86,
+        0.18
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_pole",
+      "parent": "mogul_oasis",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.042,
+        "radius_bottom": 0.048,
+        "height": 2.95,
+        "radial_segments": 12
+      },
+      "material": "brass_trim",
+      "position": [
+        0.18,
+        1.46,
+        -0.22
+      ],
+      "rotation": [
+        0.08,
+        0.0,
+        0.12
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_canopy",
+      "parent": "mogul_oasis",
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        2.86,
+        -0.1
+      ],
+      "rotation": [
+        0.08,
+        0.0,
+        0.12
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_core",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "cone",
+        "radius": 1.52,
+        "height": 0.62,
+        "radial_segments": 12
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_0",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        0.8,
+        -0.04,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_1",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        0.692820323027551,
+        -0.04,
+        0.39999999999999997
+      ],
+      "rotation": [
+        0.0,
+        -0.5235987755982988,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_2",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        0.40000000000000013,
+        -0.04,
+        0.6928203230275509
+      ],
+      "rotation": [
+        0.0,
+        -1.0471975511965976,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_3",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        4.898587196589413e-17,
+        -0.04,
+        0.8
+      ],
+      "rotation": [
+        0.0,
+        -1.5707963267948966,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_4",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        -0.39999999999999986,
+        -0.04,
+        0.692820323027551
+      ],
+      "rotation": [
+        0.0,
+        -2.0943951023931953,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_5",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        -0.692820323027551,
+        -0.04,
+        0.39999999999999997
+      ],
+      "rotation": [
+        0.0,
+        -2.6179938779914944,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_6",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        -0.8,
+        -0.04,
+        9.797174393178826e-17
+      ],
+      "rotation": [
+        0.0,
+        -3.141592653589793,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_7",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        -0.6928203230275511,
+        -0.04,
+        -0.3999999999999998
+      ],
+      "rotation": [
+        0.0,
+        -3.665191429188092,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_8",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        -0.40000000000000036,
+        -0.04,
+        -0.6928203230275507
+      ],
+      "rotation": [
+        0.0,
+        -4.1887902047863905,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_9",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        -1.4695761589768238e-16,
+        -0.04,
+        -0.8
+      ],
+      "rotation": [
+        0.0,
+        -4.71238898038469,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_10",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_yellow",
+      "position": [
+        0.40000000000000013,
+        -0.04,
+        -0.6928203230275509
+      ],
+      "rotation": [
+        0.0,
+        -5.235987755982989,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_stripe_11",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "box",
+        "width": 1.56,
+        "height": 0.06,
+        "depth": 0.44
+      },
+      "material": "umbrella_red",
+      "position": [
+        0.6928203230275507,
+        -0.04,
+        -0.40000000000000036
+      ],
+      "rotation": [
+        0.0,
+        -5.759586531581287,
+        -0.34
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "umbrella_finial",
+      "parent": "umbrella_canopy",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.09,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "brass_trim",
+      "position": [
+        0.0,
+        0.34,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_left_base",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 18.0,
+        "height": 38.0,
+        "depth": 130.0
+      },
+      "material": "canyon_terracotta",
+      "position": [
+        -22.0,
+        -4.0,
+        -45.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_left_ledge",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 14.0,
+        "height": 16.0,
+        "depth": 120.0
+      },
+      "material": "canyon_ochre",
+      "position": [
+        -26.0,
+        16.0,
+        -48.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_right_base",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 18.0,
+        "height": 36.0,
+        "depth": 130.0
+      },
+      "material": "canyon_terracotta",
+      "position": [
+        23.0,
+        -5.0,
+        -45.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_right_ledge",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 15.0,
+        "height": 18.0,
+        "depth": 120.0
+      },
+      "material": "canyon_deep",
+      "position": [
+        27.0,
+        15.0,
+        -48.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_mesa_far",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 48.0,
+        "height": 26.0,
+        "depth": 14.0
+      },
+      "material": "canyon_ochre",
+      "position": [
+        0.0,
+        4.0,
+        -104.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_floor",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 70.0,
+        "height": 2.0,
+        "depth": 150.0
+      },
+      "material": "canyon_deep",
+      "position": [
+        0.0,
+        -23.0,
+        -45.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "target": "BridgePushCamera",
+      "property": "camera_pos",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.5,
+        5.5,
+        8.0
+      ],
+      "values": [
+        [
+          0.0,
+          0.56,
+          6.5
+        ],
+        [
+          -0.08,
+          0.52,
+          -0.5
+        ],
+        [
+          0.06,
+          0.54,
+          -8.8
+        ],
+        [
+          0.02,
+          0.62,
+          -13.6
+        ]
+      ]
+    },
+    {
+      "target": "BridgePushCamera",
+      "property": "camera_target",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.5,
+        5.5,
+        8.0
+      ],
+      "values": [
+        [
+          0.15,
+          0.86,
+          -28.0
+        ],
+        [
+          0.35,
+          0.92,
+          -30.0
+        ],
+        [
+          0.72,
+          1.04,
+          -32.0
+        ],
+        [
+          1.15,
+          1.15,
+          -34.0
+        ]
+      ]
+    },
+    {
+      "target": "seamless_rail_left",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0
+      ],
+      "values": [
+        [
+          -0.72,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.71775,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.723,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.7132499999999999,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.726,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.70875,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.729,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.7042499999999999,
+          0.12,
+          -42.0
+        ],
+        [
+          -0.732,
+          0.12,
+          -42.0
+        ]
+      ]
+    },
+    {
+      "target": "seamless_rail_right",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0
+      ],
+      "values": [
+        [
+          0.72,
+          0.12,
+          -42.0
+        ],
+        [
+          0.71775,
+          0.12,
+          -42.0
+        ],
+        [
+          0.723,
+          0.12,
+          -42.0
+        ],
+        [
+          0.7132499999999999,
+          0.12,
+          -42.0
+        ],
+        [
+          0.726,
+          0.12,
+          -42.0
+        ],
+        [
+          0.70875,
+          0.12,
+          -42.0
+        ],
+        [
+          0.729,
+          0.12,
+          -42.0
+        ],
+        [
+          0.7042499999999999,
+          0.12,
+          -42.0
+        ],
+        [
+          0.732,
+          0.12,
+          -42.0
+        ]
+      ]
+    }
+  ]
+}

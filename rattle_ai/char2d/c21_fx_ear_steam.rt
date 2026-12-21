@@ -1,0 +1,46 @@
+// AnimeRattle AI-Native Module: c21_fx_ear_steam (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_fx_ear_steam(scene: &mut Scene, head_xf: Xform, t: f64) {
+    let puff_count = 5;
+    let cycle = 1.2;
+
+    let mut i = 0;
+    while i < puff_count {
+        let fi = i as f64;
+        let phase = fract(t / cycle + fi / puff_count as f64);
+        let puff_scale = 0.05 + phase * 0.15;
+        let opacity = 1.0 - phase;
+
+        let side = if i < 3 { 1.0 } else { -1.0 };
+        let local_idx = if side > 0.0 { fi } else { fi - 2.5 };
+
+        let jitter_x = rand_unit(i as usize, 0, 0) * 0.05;
+        let jitter_z = rand_unit(0, i as usize, 0) * 0.05;
+
+        let local_pos = Vec3::new(
+            side * 0.4 + jitter_x,
+            0.1 + phase * 0.6 + local_idx * 0.05,
+            jitter_z
+        );
+
+        let puff_xf = xf_child(head_xf, local_pos, 0.0, 0.0, 0.0);
+
+        let current_mat = pbr(
+            Color::new(0.95 * opacity, 0.95 * opacity, 0.98 * opacity),
+            0.9,
+            0.0,
+            0
+        );
+
+        add_sphere(
+            scene,
+            puff_xf,
+            puff_scale,
+            Vec3::new(1.0, 1.0, 1.0),
+            current_mat
+        );
+
+        i = i + 1;
+    }
+}

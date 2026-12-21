@@ -1,0 +1,148 @@
+// AnimeRattle AI-Native Module: cin13_wooden_crate (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_wooden_crate(scene: &mut Scene, pos: Vec3, size: f64) {
+    let half = size * 0.5;
+    let plank_t = size * 0.04;
+    let frame_t = size * 0.07;
+    let frame_w = size * 0.12;
+
+    // Wood material variations
+    let wood_dark = pbr(Color::new(0.35, 0.22, 0.10), 0.85, 0.0, 3);
+    let wood_mid = pbr(Color::new(0.45, 0.30, 0.15), 0.80, 0.0, 3);
+    let wood_light = pbr(Color::new(0.52, 0.36, 0.18), 0.78, 0.0, 3);
+    let wood_frame = pbr(Color::new(0.38, 0.24, 0.11), 0.82, 0.0, 3);
+    let wood_brace = pbr(Color::new(0.30, 0.18, 0.08), 0.88, 0.0, 3);
+
+    // Inner box (solid core behind planks)
+    let inner_size = size - plank_t * 2.0;
+    add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), inner_size, inner_size, inner_size, wood_dark);
+
+    // Planks on each face (6 faces)
+    let num_planks = 5;
+    let plank_gap = size * 0.02;
+    let plank_h = (size - plank_gap * (num_planks as f64 - 1.0)) / (num_planks as f64);
+    let mats = [wood_mid, wood_light, wood_mid, wood_light, wood_mid];
+
+    let mut pi = 0;
+    while pi < num_planks {
+        let py = -half + plank_h * 0.5 + (plank_h + plank_gap) * (pi as f64);
+        let mat = mats[pi % 5];
+
+        // Front face (+Z)
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, py, half - plank_t * 0.5)), 0.0, 0.0, 0.0),
+                size, plank_h, plank_t, mat);
+        // Back face (-Z)
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, py, -half + plank_t * 0.5)), 0.0, 0.0, 0.0),
+                size, plank_h, plank_t, mat);
+        // Left face (-X)
+        add_box(scene, xf_at(pos.add(Vec3::new(-half + plank_t * 0.5, py, 0.0)), 0.0, 0.0, 0.0),
+                plank_t, plank_h, size, mat);
+        // Right face (+X)
+        add_box(scene, xf_at(pos.add(Vec3::new(half - plank_t * 0.5, py, 0.0)), 0.0, 0.0, 0.0),
+                plank_t, plank_h, size, mat);
+
+        pi = pi + 1;
+    }
+
+    // Top and bottom planks
+    let top_planks = 4;
+    let top_gap = size * 0.02;
+    let top_d = (size - top_gap * (top_planks as f64 - 1.0)) / (top_planks as f64);
+    let mut ti = 0;
+    while ti < top_planks {
+        let pz = -half + top_d * 0.5 + (top_d + top_gap) * (ti as f64);
+        let mat = if ti % 2 == 0 { wood_light } else { wood_mid };
+        // Top
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, half - plank_t * 0.5, pz)), 0.0, 0.0, 0.0),
+                size, plank_t, top_d, mat);
+        // Bottom
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, -half + plank_t * 0.5, pz)), 0.0, 0.0, 0.0),
+                size, plank_t, top_d, mat);
+        ti = ti + 1;
+    }
+
+    // Corner frame posts (8 corners, 3 per corner = 24 struts, but we do 12 edge struts)
+    // Vertical edge struts (4)
+    let vs = frame_t;
+    let corners_xz = [
+        Vec3::new(-half + vs * 0.5, 0.0, -half + vs * 0.5),
+        Vec3::new(half - vs * 0.5, 0.0, -half + vs * 0.5),
+        Vec3::new(-half + vs * 0.5, 0.0, half - vs * 0.5),
+        Vec3::new(half - vs * 0.5, 0.0, half - vs * 0.5),
+    ];
+    let mut ci = 0;
+    while ci < 4 {
+        add_box(scene, xf_at(pos.add(corners_xz[ci]), 0.0, 0.0, 0.0),
+                vs, size + vs * 0.5, vs, wood_frame);
+        ci = ci + 1;
+    }
+
+    // Horizontal edge struts along X (top & bottom, front & back)
+    let h_positions = [
+        Vec3::new(0.0, half - vs * 0.5, -half + vs * 0.5),
+        Vec3::new(0.0, half - vs * 0.5, half - vs * 0.5),
+        Vec3::new(0.0, -half + vs * 0.5, -half + vs * 0.5),
+        Vec3::new(0.0, -half + vs * 0.5, half - vs * 0.5),
+    ];
+    let mut hi = 0;
+    while hi < 4 {
+        add_box(scene, xf_at(pos.add(h_positions[hi]), 0.0, 0.0, 0.0),
+                size + vs * 0.5, vs, vs, wood_frame);
+        hi = hi + 1;
+    }
+
+    // Horizontal edge struts along Z (top & bottom, left & right)
+    let z_positions = [
+        Vec3::new(-half + vs * 0.5, half - vs * 0.5, 0.0),
+        Vec3::new(half - vs * 0.5, half - vs * 0.5, 0.0),
+        Vec3::new(-half + vs * 0.5, -half + vs * 0.5, 0.0),
+        Vec3::new(half - vs * 0.5, -half + vs * 0.5, 0.0),
+    ];
+    let mut zi = 0;
+    while zi < 4 {
+        add_box(scene, xf_at(pos.add(z_positions[zi]), 0.0, 0.0, 0.0),
+                vs, vs, size + vs * 0.5, wood_frame);
+        zi = zi + 1;
+    }
+
+    // Corner braces (diagonal L-brackets at each top corner)
+    let brace_len = size * 0.22;
+    let brace_t = size * 0.03;
+    let brace_signs = [
+        (1.0, 1.0, 1.0), (-1.0, 1.0, 1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0),
+        (1.0, -1.0, 1.0), (-1.0, -1.0, 1.0), (1.0, -1.0, -1.0), (-1.0, -1.0, -1.0),
+    ];
+    let mut bi = 0;
+    while bi < 8 {
+        let sx = brace_signs[bi].0;
+        let sy = brace_signs[bi].1;
+        let sz = brace_signs[bi].2;
+        let cx = pos.x + sx * (half - brace_len * 0.5);
+        let cy = pos.y + sy * (half - brace_t * 0.5);
+        let cz = pos.z + sz * (half - brace_t * 0.5);
+        // Horizontal brace along X
+        add_box(scene, xf_at(Vec3::new(cx, cy, cz), 0.0, 0.0, 0.0),
+                brace_len, brace_t, brace_t, wood_brace);
+        // Horizontal brace along Z
+        add_box(scene, xf_at(Vec3::new(pos.x + sx * (half - brace_t * 0.5), cy, pos.z + sz * (half - brace_len * 0.5)), 0.0, 0.0, 0.0),
+                brace_t, brace_t, brace_len, wood_brace);
+        // Vertical brace along Y
+        add_box(scene, xf_at(Vec3::new(pos.x + sx * (half - brace_t * 0.5), pos.y + sy * (half - brace_len * 0.5), pos.z + sz * (half - brace_t * 0.5)), 0.0, 0.0, 0.0),
+                brace_t, brace_len, brace_t, wood_brace);
+        bi = bi + 1;
+    }
+
+    // Metal corner caps (small boxes at each corner)
+    let cap_mat = pbr(Color::new(0.25, 0.25, 0.28), 0.4, 0.8, 0);
+    let cap_size = size * 0.06;
+    let mut cj = 0;
+    while cj < 8 {
+        let sx = brace_signs[cj].0;
+        let sy = brace_signs[cj].1;
+        let sz = brace_signs[cj].2;
+        add_box(scene, xf_at(pos.add(Vec3::new(sx * half, sy * half, sz * half)), 0.0, 0.0, 0.0),
+                cap_size, cap_size, cap_size, cap_mat);
+        cj = cj + 1;
+    }
+}

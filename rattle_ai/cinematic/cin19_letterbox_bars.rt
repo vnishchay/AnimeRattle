@@ -1,0 +1,34 @@
+// AnimeRattle AI-Native Module: cin19_letterbox_bars (cinematic)
+// Verified compiling with real bin/rattle
+
+fn is_letterbox(py: usize, h: usize, bar_frac: f64) -> bool {
+    let hf = h as f64;
+    let pf = py as f64;
+    let bar_h = hf * bar_frac;
+    pf < bar_h || pf >= (hf - bar_h)
+}
+
+fn letterbox_mask(py: usize, h: usize, bar_frac: f64) -> f64 {
+    if is_letterbox(py, h, bar_frac) {
+        0.0
+    } else {
+        1.0
+    }
+}
+
+fn letterbox_mask_soft(py: usize, h: usize, bar_frac: f64, feather_px: f64) -> f64 {
+    let hf = h as f64;
+    let pf = py as f64;
+    let bar_h = hf * bar_frac;
+    let f = fmax(feather_px, 1.0);
+    let top_dist = bar_h - pf;
+    let bot_dist = pf - (hf - bar_h);
+    let top_att = clamp01(0.5 + top_dist / f);
+    let bot_att = clamp01(0.5 + bot_dist / f);
+    fmin(top_att, bot_att)
+}
+
+fn letterbox_bar_frac(source_aspect: f64, target_aspect: f64) -> f64 {
+    let visible_frac = target_aspect / source_aspect;
+    0.5 * (1.0 - visible_frac)
+}

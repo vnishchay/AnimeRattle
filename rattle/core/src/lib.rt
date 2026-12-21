@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Scene graph, scene settings and a deterministic frame clock.
+//!
+//! `Object3D` is a Three.js-style hierarchical transform node. Nodes are
+//! shared with `Rc<RefCell<..>>`, children hold strong references, and the
+//! `parent` field is a weak reference so dropping a root frees its subtree.
+//! World matrices are computed on demand by walking the parent chain.
+
+#![dialect(Rust)]
+
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+use rattle_math::{Color, Euler, EulerOrder, Mat4, Quat, Vec3};
+
+/// Shared handle to a scene-graph node.
+pub type ObjectNode = Rc<RefCell<Object3D>>;
+
+fn text_from(value: &str) -> String {
+    let mut text = String::new();
+    text.push_str(value);
+    text
+}
+
+/// A transform node with Three.js-compatible TRS properties.
+///
+/// Rotation is stored as a unit quaternion; `rotation` is kept in sync by the
+/// mutating helpers. Use `set_euler` / `set_quaternion` (or mutate both fields
+/// together) so both representations agree.
+pub struct Object3D {
+    pub name: String,
+    pub position: Vec3,
+    pub rotation: Euler,
+    pub quaternion: Quat,
+    pub scale: Vec3,
+    pub visible: bool,
+    pub cast_shadow: bool,
+    pub receive_shadow: bool,
+    pub frustum_culled: bool,
+    pub render_order: i32,
+    pub parent: Option<Weak<RefCell<Object3D>>>,
+    pub children: Vec<ObjectNode>,
+}
+
+impl Object3D {
+    pub fn new() -> Self {
+        Object3D {
+            name: String::new(),
+            position: Vec3::ZERO,
+            rotation: Euler::new(0.0, 0.0, 0.0),
+            quaternion: Quat::IDENTITY,
+            scale: Vec3::ONE,
+            visible: true,
+            cast_shadow: true,
+            receive_shadow: true,
+            frustum_culled: true,
+            render_order: 0,
+            parent: None,
+            children: Vec::new(),
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        let mut node = Object3D::new();
+        node.name = text_from(name);
+        node
+    }
+
+    pub fn with_transform(position: Vec3, rotation: Quat, scale: Vec3) -> Self {
+        let mut node = Object3D::new();
+        node.position = position;
+        node.quaternion = rotation;
+        node.rotation = Euler::from_quat(rotation, EulerOrder::XYZ);
+        node.scale = scale;
+        node
+    }
+
+    /// Wraps this node in the shared handle used by the scene graph.
+    pub fn into_node(self) -> ObjectNode {
+        Rc::new(RefCell::new(self))
+    }
+
+    pub fn set_position(&mut self, position: Vec3) -> &mut Self {
+        self.position = position;
+        self
+    }
+
+    pub fn translate(&mut self, delta: Vec3) -> &mut Self {
+        self.position = self.position.add(delta);
+        self
+    }
+
+    pub fn set_scale(&mut self, scale: Vec3) -> &mut Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn set_euler(&mut self, rotation: Euler) -> &mut Self {
+        self.rotation = rotation;
+        self.quaternion = rotation.to_quat();
+        self
+    }
+
+    pub fn set_rotation_xyz(&mut self, x: f64, y: f64, z: f64) -> &mut Self {
+        self.rotation = Euler::new(x, y, z);
+        self.quaternion = self.rotation.to_quat();
+        self
+    }
+
+    pub fn set_quaternion(&mut self, quaternion: Quat) -> &mut Self {
+        let unit = quaternion.normalize();
+        self.quaternion = unit;
+        self.rotation = Euler::from_quat(unit, self.rotation.order);
+        self
+    }
+
+    /// Local TRS matrix (`T * R * S`).
+    pub fn local_matrix(&self) -> Mat4 {
+        Mat4::compose_trs(self.position, self.quaternion, self.scale)
+    }
+
+    /// Alias for `local_matrix`, matching Three.js's `matrix` property getter.
+    pub fn matrix(&self) -> Mat4 {
+        self.local_matrix()
+    }
+
+    /// World matrix accumulated through the parent chain.
+    pub fn world_matrix(&self) -> Mat4 {
+        let local = self.local_matrix();
+        match &self.parent {
+            Some(weak) => match weak.upgrade() {
+                Some(parent) => {
+                    let parent_world = parent.borrow().world_matrix();
+                    parent_world.mul(local)
+                }
+                None => local,
+            },
+            None => local,
+        }
+    }
+
+    /// World position extracted from `world_matrix`.
+    pub fn world_position(&self) -> Vec3 {
+        self.world_matrix().extract_translation()
+    }
+
+    /// Orients the node so its local `-Z` axis points at `target`.
+    pub fn look_at(&mut self, target: Vec3, up: Vec3) -> &mut Self {
+        let z = self.position.sub(target).normalize_or(Vec3::UNIT_Z);
+        let mut x = up.cross(z);
+        if x.length_squared() < 1e-12 {
+            x = Vec3::UNIT_X.cross(z);
+        }
+        x = x.normalize_or(Vec3::UNIT_X);
+        let y = z.cross(x);
+        let rotation = Mat4 {
+            elements: [
+                x.x, y.x, z.x, 0.0,
+                x.y, y.y, z.y, 0.0,
+                x.z, y.z, z.z, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        };
+        self.set_quaternion(Quat::from_rotation_matrix(rotation));
+        self
+    }
+
+    /// Adds a shared child node without setting the child's parent link.
+    /// Prefer `attach`, which updates both ends.
+    pub fn add(&mut self, child: ObjectNode) -> &mut Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Wraps `child` and adds it to this node's child list.
+    pub fn add_object(&mut self, child: Object3D) -> ObjectNode {
+        let node = child.into_node();
+        self.children.push(node.clone());
+        node
+    }
+
+    /// Creates, attaches and returns a new named child (the node is also kept
+    /// in `children`, so the returned handle can be dropped safely).
+    pub fn add_new(&mut self, name: &str) -> ObjectNode {
+        let node = Object3D::named(name).into_node();
+        self.children.push(node.clone());
+        node
+    }
+
+    pub fn child_count(&self) -> usize {
+        self.children.len()
+    }
+
+    pub fn is_descendant_of(&self, name: &str) -> bool {
+        if self.name.as_str() == name {
+            return true;
+        }
+        for child in &self.children {
+            if child.borrow().is_descendant_of(name) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Finds a descendant (including this node when called on a node handle)
+    /// by name.
+    pub fn find_descendant(&self, name: &str) -> Option<ObjectNode> {
+        for child in &self.children {
+            if child.borrow().name.as_str() == name {
+                return Some(child.clone());
+            }
+            let found = child.borrow().find_descendant(name);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    /// Depth-first visit of this node's children through a callback.
+    pub fn traverse_children(&self, visit: &mut impl FnMut(&Object3D)) {
+        for child in &self.children {
+            let borrowed = child.borrow();
+            visit(&*borrowed);
+            borrowed.traverse_children(visit);
+        }
+    }
+}
+
+/// Joins `child` to `parent`, updating the child's weak parent link.
+pub fn attach(parent: &ObjectNode, child: ObjectNode) {
+    child.borrow_mut().parent = Some(Rc::downgrade(parent));
+    parent.borrow_mut().children.push(child);
+}
+
+/// Wraps and joins a fresh `Object3D` to `parent`.
+pub fn attach_object(parent: &ObjectNode, child: Object3D) -> ObjectNode {
+    let node = child.into_node();
+    attach(parent, node.clone());
+    node
+}
+
+/// Detaches `child` from `parent` if it is a direct child.
+pub fn detach(parent: &ObjectNode, child: &ObjectNode) -> bool {
+    let mut index = usize::MAX;
+    {
+        let borrowed = parent.borrow();
+        for i in 0..borrowed.children.len() {
+            if Rc::ptr_eq(&borrowed.children[i], child) {
+                index = i;
+                break;
+            }
+        }
+    }
+    if index == usize::MAX {
+        return false;
+    }
+    parent.borrow_mut().children.remove(index);
+    child.borrow_mut().parent = None;
+    true
+}
+
+/// Convenience alias; a group is an `Object3D` with no geometry of its own.
+pub type Group = Object3D;
+
+/// Creates a named group node.
+pub fn group(name: &str) -> ObjectNode {
+    Object3D::named(name).into_node()
+}
+
+// ---------------------------------------------------------------------------
+// Fog and environment
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum FogMode {
+    Linear,
+    Exponential,
+}
+
+#[derive(Clone, Copy)]
+pub struct Fog {
+    pub mode: FogMode,
+    pub color: Color,
+    pub near: f64,
+    pub far: f64,
+    pub density: f64,
+}
+
+impl Fog {
+    pub fn linear(color: Color, near: f64, far: f64) -> Self {
+        Fog { mode: FogMode::Linear, color, near, far, density: 0.0 }
+    }
+
+    pub fn exponential(color: Color, density: f64) -> Self {
+        Fog { mode: FogMode::Exponential, color, near: 0.0, far: 1000.0, density }
+    }
+
+    /// Fog factor in `[0, 1]`: 0 is clear, 1 is fully replaced by fog color.
+    pub fn factor(&self, distance: f64) -> f64 {
+        match self.mode {
+            FogMode::Linear => {
+                if self.far <= self.near {
+                    1.0
+                } else if distance <= self.near {
+                    0.0
+                } else if distance >= self.far {
+                    1.0
+                } else {
+                    (distance - self.near) / (self.far - self.near)
+                }
+            }
+            FogMode::Exponential => {
+                let d = (self.density * distance).max(0.0);
+                1.0 - (-(d * d)).exp()
+            }
+        }
+    }
+
+    /// Blends `color` toward the fog color for the given view distance.
+    pub fn apply(&self, color: Color, distance: f64) -> Color {
+        color.lerp(self.color, self.factor(distance))
+    }
+}
+
+#[derive(Clone)]
+pub struct Environment {
+    /// Name of the preset or image-based environment (for example "studio").
+    pub name: String,
+    pub intensity: f64,
+    /// Rotation about the vertical axis in radians.
+    pub rotation: f64,
+    pub tint: Color,
+}
+
+impl Environment {
+    pub fn new(name: &str, intensity: f64) -> Self {
+        Environment {
+            name: text_from(name),
+            intensity,
+            rotation: 0.0,
+            tint: Color::linear(1.0, 1.0, 1.0),
+        }
+    }
+
+    pub fn studio() -> Self {
+        Environment::new("studio", 1.0)
+    }
+
+    pub fn with_tint(mut self, tint: Color) -> Self {
+        self.tint = tint;
+        self
+    }
+
+    pub fn with_rotation(mut self, rotation: f64) -> Self {
+        self.rotation = rotation;
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Scene
+// ---------------------------------------------------------------------------
+
+/// Root scene container: background, optional fog and environment, plus a root
+/// `Object3D` hierarchy.
+pub struct Scene {
+    pub name: String,
+    pub background: Color,
+    pub background_intensity: f64,
+    pub fog: Option<Fog>,
+    pub environment: Option<Environment>,
+    pub root: ObjectNode,
+}
+
+impl Scene {
+    pub fn new() -> Self {
+        Scene {
+            name: text_from("scene"),
+            background: Color::srgb(0.04, 0.05, 0.07),
+            background_intensity: 1.0,
+            fog: None,
+            environment: None,
+            root: Object3D::named("root").into_node(),
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        let mut scene = Scene::new();
+        scene.name = text_from(name);
+        scene
+    }
+
+    pub fn set_background(&mut self, color: Color) {
+        self.background = color;
+    }
+
+    pub fn set_fog(&mut self, fog: Fog) {
+        self.fog = Some(fog);
+    }
+
+    pub fn clear_fog(&mut self) {
+        self.fog = None;
+    }
+
+    pub fn set_environment(&mut self, environment: Environment) {
+        self.environment = Some(environment);
+    }
+
+    pub fn clear_environment(&mut self) {
+        self.environment = None;
+    }
+
+    /// Adds a shared node under the scene root and links its parent.
+    pub fn add(&mut self, child: ObjectNode) -> &mut Self {
+        attach(&self.root, child);
+        self
+    }
+
+    /// Wraps an `Object3D`, adds it under the scene root and returns its handle.
+    pub fn add_object(&mut self, child: Object3D) -> ObjectNode {
+        attach_object(&self.root, child)
+    }
+
+    pub fn add_group(&mut self, name: &str) -> ObjectNode {
+        attach_object(&self.root, Object3D::named(name))
+    }
+
+    pub fn find(&self, name: &str) -> Option<ObjectNode> {
+        let root_ref = self.root.borrow();
+        if root_ref.name.as_str() == name {
+            return Some(self.root.clone());
+        }
+        root_ref.find_descendant(name)
+    }
+
+    /// Applies fog to a colour sampled at a given distance from the camera.
+    pub fn apply_fog(&self, color: Color, distance: f64) -> Color {
+        match self.fog {
+            Some(fog) => fog.apply(color, distance),
+            None => color,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Clock
+// ---------------------------------------------------------------------------
+
+/// Deterministic frame clock. The application passes frame deltas to
+/// `update`; no system call is needed, so replays are bit-for-bit repeatable.
+pub struct Clock {
+    pub auto_start: bool,
+    pub running: bool,
+    pub elapsed_time: f64,
+    pub delta_time: f64,
+    pub frame_count: u64,
+    pub time_scale: f64,
+}
+
+impl Clock {
+    pub fn new() -> Self {
+        Clock {
+            auto_start: true,
+            running: false,
+            elapsed_time: 0.0,
+            delta_time: 0.0,
+            frame_count: 0,
+            time_scale: 1.0,
+        }
+    }
+
+    pub fn with_auto_start(auto_start: bool) -> Self {
+        let mut clock = Clock::new();
+        clock.auto_start = auto_start;
+        clock
+    }
+
+    pub fn start(&mut self) {
+        self.running = true;
+        self.elapsed_time = 0.0;
+        self.delta_time = 0.0;
+        self.frame_count = 0;
+    }
+
+    pub fn stop(&mut self) {
+        self.running = false;
+    }
+
+    pub fn reset(&mut self) {
+        self.elapsed_time = 0.0;
+        self.delta_time = 0.0;
+        self.frame_count = 0;
+    }
+
+    /// Advances the clock by `delta_seconds` (wall time scaled by
+    /// `time_scale`) and returns the effective delta.
+    pub fn update(&mut self, delta_seconds: f64) -> f64 {
+        if self.auto_start && !self.running {
+            self.running = true;
+        }
+        if !self.running {
+            self.delta_time = 0.0;
+            return 0.0;
+        }
+        let safe = delta_seconds.max(0.0);
+        let scaled = safe * self.time_scale;
+        self.delta_time = scaled;
+        self.elapsed_time = self.elapsed_time + scaled;
+        self.frame_count = self.frame_count + 1;
+        scaled
+    }
+
+    /// Alias used by fixed-step callers.
+    pub fn tick(&mut self, delta_seconds: f64) -> f64 {
+        self.update(delta_seconds)
+    }
+
+    pub fn get_elapsed_time(&self) -> f64 {
+        self.elapsed_time
+    }
+
+    pub fn get_delta(&self) -> f64 {
+        self.delta_time
+    }
+
+    pub fn elapsed(&self) -> f64 {
+        self.elapsed_time
+    }
+}

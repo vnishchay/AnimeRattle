@@ -1,0 +1,52 @@
+// AnimeRattle AI-Native Module: dir17_prop_avocado_half (director)
+// Verified compiling with real bin/rattle
+
+fn add_avocado_half(scene: &mut Scene, pos: Vec3) {
+    // Avocado half body - pear/teardrop shape using ellipsoid
+    let flesh_mat = pbr(Color::new(0.35, 0.55, 0.18), 0.55, 0.0, 0);
+    let skin_mat = pbr(Color::new(0.12, 0.18, 0.06), 0.7, 0.0, 1);
+    let pit_mat = pbr(Color::new(0.45, 0.25, 0.10), 0.25, 0.0, 2);
+
+    // Outer skin shell - slightly larger teardrop
+    let skin_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, skin_xf, 0.55, 0.75, 0.55, skin_mat);
+
+    // Inner flesh - slightly smaller, lighter green
+    let flesh_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, flesh_xf, 0.50, 0.70, 0.50, flesh_mat);
+
+    // Flat cut face - a thin disc on top to simulate the halved face
+    let cut_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, cut_xf, 0.48, 0.05, 0.48, flesh_mat);
+
+    // Pit cavity - brown glossy sphere nestled in center
+    let pit_offset = Vec3::new(0.0, 0.15, 0.0);
+    let pit_xf = xf_child(skin_xf, pit_offset, 0.0, 0.0, 0.0);
+    add_sphere(scene, pit_xf, 0.22, Vec3::new(1.0, 1.0, 1.0), pit_mat);
+
+    // Pit highlight - small glossy sphere on top of pit
+    let highlight_offset = Vec3::new(0.0, 0.30, 0.0);
+    let hl_xf = xf_child(skin_xf, highlight_offset, 0.0, 0.0, 0.0);
+    let hl_mat = pbr(Color::new(0.55, 0.35, 0.15), 0.15, 0.1, 0);
+    add_sphere(scene, hl_xf, 0.08, Vec3::new(1.0, 0.6, 1.0), hl_mat);
+
+    // Neck/top bump of avocado
+    let neck_offset = Vec3::new(0.0, 0.65, 0.0);
+    let neck_xf = xf_child(skin_xf, neck_offset, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, neck_xf, 0.30, 0.35, 0.30, skin_mat);
+
+    // Inner neck flesh
+    let neck_flesh_xf = xf_child(skin_xf, neck_offset, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, neck_flesh_xf, 0.26, 0.30, 0.26, flesh_mat);
+
+    // Stem nub at very top
+    let stem_offset = Vec3::new(0.0, 0.90, 0.0);
+    let stem_xf = xf_child(skin_xf, stem_offset, 0.0, 0.0, 0.0);
+    let stem_mat = pbr(Color::new(0.25, 0.18, 0.08), 0.8, 0.0, 0);
+    add_sphere(scene, stem_xf, 0.06, Vec3::new(1.0, 1.3, 1.0), stem_mat);
+
+    // Bottom rounded part
+    let bot_offset = Vec3::new(0.0, -0.55, 0.0);
+    let bot_xf = xf_child(skin_xf, bot_offset, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bot_xf, 0.35, 0.30, 0.35, skin_mat);
+}

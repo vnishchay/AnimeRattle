@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: fx13_film_grain (fx)
+// Verified compiling with real bin/rattle
+
+/// Deterministic cinema film grain — subtle luminance-dependent noise.
+/// Simulates silver-halide grain: stronger in midtones, weaker in highlights/shadows.
+
+/// Hash-based pseudo-random value for grain sampling.
+fn grain_hash(px: f64, py: f64, frame: f64, seed: f64) -> f64 {
+    let v = px * 12.9898 + py * 78.233 + frame * 43.758 + seed * 17.317;
+    fract(v * 43758.5453)
+}
+
+/// Luminance-weighted grain intensity curve.
+/// Grain is most visible in midtones (luminance ~0.5), suppressed in extremes.
+fn grain_weight(lum: f64) -> f64 {
+    let mid = 1.0 - (lum - 0.5) * 2.0;
+    let curve = mid * mid;
+    0.35 + 0.65 * curve
+}
+
+/// Apply subtle deterministic cinema film grain to a color.
+///
+/// * `col`   — input color
+/// * `px, py` — pixel coordinates (for spatial coherence)
+/// * `frame` — frame index (animates grain over time)
+/// * `amt`   — grain amount, typically 0.0–1.0 (0.15–0.30 is cinematic)
+///
+/// Returns the grained color, clamped to valid range.
+fn apply_grain(col: Color, px: f64, py: f64, frame: f64, amt: f64) -> Color {
+    let lum = col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722;
+    let weight = grain_weight(lum);
+
+    // Two independent noise channels for organic clumping
+    let n1 = grain_hash(px, py, frame, 0.0) - 0.5;
+    let n2 = grain_hash(px + 0.5, py + 0.5, frame + 100.0, 1.0) - 0.5;
+
+    // Blend for softer, more film-like grain (less digital)
+    let noise = (n1 * 0.7 + n2 * 0.3) * amt * weight;
+
+    // Apply grain multiplicatively to preserve color ratios
+    let factor = 1.0 + noise;
+    let gr = clamp01(col.r * factor);
+    let gg = clamp01(col.g * factor);
+    let gb = clamp01(col.b * factor);
+
+    Color { r: gr, g: gg, b: gb }
+}
+
+/// Apply grain with a slight color-channel offset for chromatic grain effect.
+/// More realistic than monochrome grain — mimics color film layer separation.
+fn apply_grain_chromatic(col: Color, px: f64, py: f64, frame: f64, amt: f64) -> Color {
+    let lum = col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722;
+    let weight = grain_weight(lum);
+    let base = amt * weight;
+
+    let nr = (grain_hash(px, py, frame, 0.0) - 0.5) * base;
+    let ng = (grain_hash(px + 31.7, py + 11.3, frame, 2.0) - 0.5) * base * 0.9;
+    let nb = (grain_hash(px + 7.1, py + 47.9, frame, 4.0) - 0.5) * base * 0.8;
+
+    let gr = clamp01(col.r + nr);
+    let gg = clamp01(col.g + ng);
+    let gb = clamp01(col.b + nb);
+
+    Color { r: gr, g: gg, b: gb }
+}

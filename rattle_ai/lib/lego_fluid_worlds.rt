@@ -1,0 +1,242 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Fluid-Physics Powered World Entities (fluid_v4)
+// ============================================================================
+// Ready-to-drop 3D world entities with REAL fluid physics:
+//   - Tiered Marble Palace Fountain (3D SPH refractive arcs!)
+//   - Cliff Waterfall Cascade (3D SPH falling water + mist!)
+//   - Interactive Lotus/Koi Wave Pond (2D FluidGrid shallow-water PDE!)
+//   - Resort Swimming Pool with Diving Ripples (2D FluidGrid!)
+//   - Pouring Tea/Coffee Cup (3D SPH stream!)
+//   - Erupting Hot-Spring Geyser (3D SPH plume!)
+//   - River Rapids Channel (2D FluidGrid!)
+//   - Volcanic Lava Cascade (3D SPH glowing magma metaballs!)
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+use fluid_v4::{FluidGrid, FluidSPH};
+
+/// Tiered Marble Palace Fountain with live 3D SPH refractive water jets
+pub fn lego_palace_fountain_sph(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let marble = pbr(Color::new(0.92, 0.90, 0.86), 0.22, 0.0, 4);
+    let gold = pbr(Color::new(0.94, 0.76, 0.24), 0.15, 0.92, 0);
+    // Outer octagon-like circular marble basin + center tier pedestal
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 0.28 * scale, 0.0)), 0.0, 0.0, 0.0), 2.15 * scale, 0.56 * scale, marble);
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 0.95 * scale, 0.0)), 0.0, 0.0, 0.0), 0.32 * scale, 1.35 * scale, marble);
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 1.55 * scale, 0.0)), 0.0, 0.0, 0.0), 0.92 * scale, 0.22 * scale, marble);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(0.0, 2.02 * scale, 0.0)), 0.0, 0.0, 0.0), 0.22 * scale, Vec3::new(1.0, 1.2, 1.0), gold);
+
+    let mut sph = FluidSPH::new(
+        pos.add(Vec3::new(-1.85 * scale, 0.58 * scale, -1.85 * scale)),
+        pos.add(Vec3::new(1.85 * scale, 3.60 * scale, 1.85 * scale)),
+        0.42 * scale,
+    )
+    .with_blob_radius(0.18 * scale)
+    .with_viscosity(0.14);
+
+    let dt = 0.018;
+    let steps = ((time / dt) as usize) + 18;
+    let capped = if steps > 90 { 90 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 2 == 0 && sph.particles.len() < 42 {
+            let ang = (s as f64) * 1.15;
+            sph.emit_stream_at(
+                pos.add(Vec3::new(0.0, 2.25 * scale, 0.0)),
+                Vec3::new(ang.cos() * 1.35 * scale, 2.35 * scale, ang.sin() * 1.35 * scale),
+                0.05 * scale,
+                s,
+            );
+        }
+        sph.step(dt);
+        s += 1;
+    }
+    let water = PBRMaterial::glass(Color::new(0.42, 0.88, 1.0), 1.333).with_roughness(0.015);
+    sph.emit_to_scene(scene, water, 0.20 * scale);
+}
+
+/// Rocky Cliff Waterfall with live 3D SPH cascading metaball water
+pub fn lego_waterfall_sph(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let cliff = pbr(Color::new(0.36, 0.34, 0.32), 0.84, 0.0, 12);
+    let moss = pbr(Color::new(0.18, 0.44, 0.18), 0.78, 0.0, 14);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 1.8 * scale, -1.2 * scale)), 0.0, 0.0, 0.0), 3.6 * scale, 3.6 * scale, 1.8 * scale, 0.18 * scale, cliff);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 3.62 * scale, -1.2 * scale)), 0.0, 0.0, 0.0), 3.7 * scale, 0.25 * scale, 1.9 * scale, 0.08 * scale, moss);
+
+    let mut sph = FluidSPH::new(
+        pos.add(Vec3::new(-1.5 * scale, 0.15 * scale, -0.3 * scale)),
+        pos.add(Vec3::new(1.5 * scale, 4.0 * scale, 2.2 * scale)),
+        0.46 * scale,
+    )
+    .with_blob_radius(0.22 * scale)
+    .with_viscosity(0.12);
+
+    let dt = 0.018;
+    let steps = ((time / dt) as usize) + 22;
+    let capped = if steps > 85 { 85 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 2 == 0 && sph.particles.len() < 40 {
+            sph.emit_stream_at(
+                pos.add(Vec3::new(0.0, 3.45 * scale, -0.20 * scale)),
+                Vec3::new(0.0, -0.4 * scale, 1.55 * scale),
+                0.24 * scale,
+                s,
+            );
+        }
+        sph.step(dt);
+        s += 1;
+    }
+    let water = PBRMaterial::glass(Color::new(0.45, 0.90, 1.0), 1.333).with_roughness(0.02);
+    sph.emit_to_scene(scene, water, 0.24 * scale);
+}
+
+/// Interactive Lotus & Koi Wave Pond (2D FluidGrid shallow-water PDE)
+pub fn lego_wave_pond_grid(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let stone = pbr(Color::new(0.56, 0.54, 0.50), 0.62, 0.0, 5);
+    let pad = pbr(Color::new(0.16, 0.54, 0.20), 0.55, 0.0, 0);
+    let lotus = pbr(Color::new(1.0, 0.58, 0.74), 0.35, 0.0, 0);
+
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.20 * scale, -2.3 * scale)), 0.0, 0.0, 0.0), 4.9 * scale, 0.42 * scale, 0.32 * scale, 0.04 * scale, stone);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.20 * scale, 2.3 * scale)), 0.0, 0.0, 0.0), 4.9 * scale, 0.42 * scale, 0.32 * scale, 0.04 * scale, stone);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(-2.3 * scale, 0.20 * scale, 0.0)), 0.0, 0.0, 0.0), 0.32 * scale, 0.42 * scale, 4.4 * scale, 0.04 * scale, stone);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(2.3 * scale, 0.20 * scale, 0.0)), 0.0, 0.0, 0.0), 0.32 * scale, 0.42 * scale, 4.4 * scale, 0.04 * scale, stone);
+
+    let mut grid = FluidGrid::new(26, 26, 4.35 * scale, 4.35 * scale).with_wave_speed(2.2, 0.992);
+    let dt = 0.022;
+    let steps = ((time / dt) as usize) + 12;
+    let capped = if steps > 90 { 90 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s == 4 { grid.splash(0.0, 0.0, 0.28 * scale, -0.09 * scale); }
+        if s == 32 { grid.splash(-0.85 * scale, 0.55 * scale, 0.24 * scale, -0.08 * scale); }
+        if s == 60 { grid.splash(0.90 * scale, -0.45 * scale, 0.24 * scale, -0.08 * scale); }
+        grid.step(dt);
+        s += 1;
+    }
+    let water = PBRMaterial::water(Color::new(0.08, 0.42, 0.58)).with_roughness(0.025);
+    grid.emit_to_scene(scene, pos.add(Vec3::new(0.0, 0.32 * scale, 0.0)), water);
+
+    // Floating lily pads & lotus bloom
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(-1.2 * scale, 0.36 * scale, -1.0 * scale)), 0.0, 0.0, 0.0), 0.42 * scale, 0.04 * scale, pad);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(-1.2 * scale, 0.48 * scale, -1.0 * scale)), 0.0, 0.0, 0.0), 0.16 * scale, Vec3::new(1.0, 0.85, 1.0), lotus);
+}
+
+/// Resort Swimming Pool with Diving Board & Live Wave Ripples
+pub fn lego_swimming_pool_grid(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let tile = pbr(Color::new(0.92, 0.94, 0.96), 0.24, 0.0, 1);
+    let board = pbr(Color::new(0.96, 0.96, 0.98), 0.28, 0.0, 0);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.12 * scale, -2.6 * scale)), 0.0, 0.0, 0.0), 6.2 * scale, 0.24 * scale, 0.55 * scale, 0.03 * scale, tile);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.12 * scale, 2.6 * scale)), 0.0, 0.0, 0.0), 6.2 * scale, 0.24 * scale, 0.55 * scale, 0.03 * scale, tile);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(-2.85 * scale, 0.12 * scale, 0.0)), 0.0, 0.0, 0.0), 0.55 * scale, 0.24 * scale, 4.8 * scale, 0.03 * scale, tile);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(2.85 * scale, 0.12 * scale, 0.0)), 0.0, 0.0, 0.0), 0.55 * scale, 0.24 * scale, 4.8 * scale, 0.03 * scale, tile);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(-2.3 * scale, 0.55 * scale, 0.0)), 0.0, 0.0, 0.0), 1.4 * scale, 0.08 * scale, 0.45 * scale, 0.02 * scale, board);
+
+    let mut grid = FluidGrid::new(28, 24, 5.2 * scale, 4.7 * scale).with_wave_speed(2.4, 0.992);
+    let steps = ((time / 0.022) as usize) + 10;
+    let capped = if steps > 80 { 80 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s == 6 { grid.splash(-1.1 * scale, 0.0, 0.35 * scale, -0.11 * scale); }
+        grid.step(0.022);
+        s += 1;
+    }
+    let water = PBRMaterial::water(Color::new(0.10, 0.62, 0.88)).with_roughness(0.02);
+    grid.emit_to_scene(scene, pos.add(Vec3::new(0.0, 0.18 * scale, 0.0)), water);
+}
+
+/// Pouring Tea / Coffee Cup with 3D SPH liquid stream
+pub fn lego_pouring_tea_sph(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let ceramic = pbr(Color::new(0.95, 0.94, 0.90), 0.14, 0.0, 0);
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 0.45 * scale, 0.0)), 0.0, 0.0, 0.0), 0.58 * scale, 0.88 * scale, ceramic);
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 0.04 * scale, 0.0)), 0.0, 0.0, 0.0), 0.86 * scale, 0.08 * scale, ceramic);
+
+    let mut sph = FluidSPH::new(
+        pos.add(Vec3::new(-0.46 * scale, 0.12 * scale, -0.46 * scale)),
+        pos.add(Vec3::new(0.46 * scale, 2.2 * scale, 0.46 * scale)),
+        0.24 * scale,
+    )
+    .with_blob_radius(0.11 * scale);
+    let steps = ((time / 0.016) as usize) + 15;
+    let capped = if steps > 70 { 70 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 2 == 0 && sph.particles.len() < 28 {
+            sph.emit_stream_at(pos.add(Vec3::new(-0.22 * scale, 1.95 * scale, 0.0)), Vec3::new(0.45 * scale, -1.6 * scale, 0.0), 0.03 * scale, s);
+        }
+        sph.step(0.016);
+        s += 1;
+    }
+    let tea = PBRMaterial::glass(Color::new(0.76, 0.42, 0.12), 1.34).with_roughness(0.02);
+    sph.emit_to_scene(scene, tea, 0.12 * scale);
+}
+
+/// Erupting Hot-Spring Geyser (3D SPH upward plume)
+pub fn lego_geyser_sph(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let rock = pbr(Color::new(0.48, 0.46, 0.42), 0.82, 0.0, 5);
+    add_cylinder(scene, xf_at(pos.add(Vec3::new(0.0, 0.22 * scale, 0.0)), 0.0, 0.0, 0.0), 1.35 * scale, 0.44 * scale, rock);
+    let mut sph = FluidSPH::new(
+        pos.add(Vec3::new(-1.8 * scale, 0.35 * scale, -1.8 * scale)),
+        pos.add(Vec3::new(1.8 * scale, 5.2 * scale, 1.8 * scale)),
+        0.44 * scale,
+    )
+    .with_blob_radius(0.20 * scale);
+    let steps = ((time / 0.018) as usize) + 18;
+    let capped = if steps > 75 { 75 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 2 == 0 && sph.particles.len() < 34 {
+            sph.emit_stream_at(pos.add(Vec3::new(0.0, 0.48 * scale, 0.0)), Vec3::new(0.0, 6.2 * scale, 0.0), 0.18 * scale, s);
+        }
+        sph.step(0.018);
+        s += 1;
+    }
+    let water = PBRMaterial::glass(Color::new(0.68, 0.94, 1.0), 1.333).with_roughness(0.03);
+    sph.emit_to_scene(scene, water, 0.22 * scale);
+}
+
+/// Flowing River Rapids Channel (2D FluidGrid)
+pub fn lego_river_rapids_grid(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let mut grid = FluidGrid::new(22, 32, 3.6 * scale, 7.2 * scale).with_wave_speed(2.8, 0.990);
+    let steps = ((time / 0.022) as usize) + 14;
+    let capped = if steps > 75 { 75 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 14 == 2 {
+            grid.splash(((s as f64) * 1.3).sin() * 0.8 * scale, -2.4 * scale, 0.42 * scale, -0.09 * scale);
+        }
+        grid.step(0.022);
+        s += 1;
+    }
+    let water = PBRMaterial::water(Color::new(0.10, 0.48, 0.68)).with_roughness(0.03);
+    grid.emit_to_scene(scene, pos, water);
+}
+
+/// Glowing Volcanic Lava Cascade (3D SPH emissive magma metaballs!)
+pub fn lego_lava_cascade_sph(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let basalt = pbr(Color::new(0.14, 0.13, 0.15), 0.88, 0.0, 5);
+    add_round_box(scene, xf_at(pos.add(Vec3::new(0.0, 1.4 * scale, -1.0 * scale)), 0.0, 0.0, 0.0), 3.0 * scale, 2.8 * scale, 1.6 * scale, 0.18 * scale, basalt);
+    let mut sph = FluidSPH::new(
+        pos.add(Vec3::new(-1.3 * scale, 0.12 * scale, -0.2 * scale)),
+        pos.add(Vec3::new(1.3 * scale, 3.2 * scale, 2.0 * scale)),
+        0.46 * scale,
+    )
+    .with_blob_radius(0.22 * scale)
+    .with_viscosity(0.65);
+    let steps = ((time / 0.02) as usize) + 18;
+    let capped = if steps > 70 { 70 } else { steps };
+    let mut s: usize = 0;
+    while s < capped {
+        if s % 3 == 0 && sph.particles.len() < 32 {
+            sph.emit_stream_at(pos.add(Vec3::new(0.0, 2.65 * scale, -0.15 * scale)), Vec3::new(0.0, -0.2 * scale, 1.05 * scale), 0.18 * scale, s);
+        }
+        sph.step(0.02);
+        s += 1;
+    }
+    let magma = PBRMaterial::new(Color::new(1.0, 0.32, 0.05))
+        .with_emissive(Color::new(1.0, 0.42, 0.06), 4.2)
+        .with_roughness(0.25);
+    sph.emit_to_scene(scene, magma, 0.25 * scale);
+}

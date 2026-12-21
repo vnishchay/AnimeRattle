@@ -1,0 +1,39 @@
+// AnimeRattle AI-Native Module: sdf14_checkmark (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_check(px: f64, py: f64, scale: f64) -> f64 {
+    let x = px / scale;
+    let y = py / scale;
+
+    // Checkmark has two segments:
+    // Short leg: from (-0.4, 0.0) to (-0.1, -0.3)
+    // Long leg:  from (-0.1, -0.3) to (0.5, 0.4)
+    let d1 = sd2_segment(x, y, -0.4, 0.0, -0.1, -0.3);
+    let d2 = sd2_segment(x, y, -0.1, -0.3, 0.5, 0.4);
+
+    fmin(d1, d2) * scale
+}
+
+fn sd2_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+
+    let h = clamp01((pax * bax + pay * bay) / (bax * bax + bay * bay));
+
+    let cx = pax - bax * h;
+    let cy = pay - bay * h;
+
+    let dist = (cx * cx + cy * cy).sqrt();
+
+    // Signed distance: negative inside, positive outside
+    // For a line segment used as a stroke, we want distance from the segment
+    // minus a thickness. We'll handle thickness in the caller or return raw distance.
+    dist
+}
+
+fn sd2_check_stroke(px: f64, py: f64, scale: f64, thickness: f64) -> f64 {
+    let raw = sd2_check(px, py, scale);
+    raw - thickness
+}

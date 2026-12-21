@@ -1,0 +1,37 @@
+// AnimeRattle AI-Native Module: fx15_color_grade_cool (fx)
+// Verified compiling with real bin/rattle
+
+fn grade_clinical_cool(col: Color) -> Color {
+    // Desaturate slightly
+    let lum = col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722;
+    let desat = 0.30;
+    let mut r = col.r * (1.0 - desat) + lum * desat;
+    let mut g = col.g * (1.0 - desat) + lum * desat;
+    let mut b = col.b * (1.0 - desat) + lum * desat;
+
+    // Cool blue shift: boost blue, slightly reduce red
+    r *= 0.88;
+    g *= 0.96;
+    b *= 1.14;
+
+    // Lift shadows toward cool grey
+    let shadow_lift = 0.04;
+    r += shadow_lift * 0.8;
+    g += shadow_lift * 0.9;
+    b += shadow_lift * 1.2;
+
+    // Slight contrast curve (S-curve approximation)
+    r = clamp01(r);
+    g = clamp01(g);
+    b = clamp01(b);
+    r = r * r * (3.0 - 2.0 * r) * 0.3 + r * 0.7;
+    g = g * g * (3.0 - 2.0 * g) * 0.3 + g * 0.7;
+    b = b * b * (3.0 - 2.0 * b) * 0.3 + b * 0.7;
+
+    // Clinical brightness boost
+    r *= 1.05;
+    g *= 1.05;
+    b *= 1.08;
+
+    Color { r: clamp01(r), g: clamp01(g), b: clamp01(b) }
+}

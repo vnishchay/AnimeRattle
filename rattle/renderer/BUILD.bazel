@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "rattle_renderer",
+    deps = [
+        "//accel:rattle_accel",
+        "//cameras:rattle_cameras",
+        "//core:rattle_core",
+        "//geometry:rattle_geometry",
+        "//lights:rattle_lights",
+        "//materials:rattle_materials",
+        "//math:rattle_math",
+        "@rattle//library/std",
+    ],
+)

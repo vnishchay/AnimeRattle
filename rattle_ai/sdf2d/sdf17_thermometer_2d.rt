@@ -1,0 +1,79 @@
+// AnimeRattle AI-Native Module: sdf17_thermometer_2d (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn eval_thermometer_2d(px: f64, py: f64, level: f64) -> (Color, f64) {
+    let x = px - 0.5;
+    let y = py - 0.5;
+
+    // Bulb at bottom
+    let bulb_cy = 0.22;
+    let bulb_r = 0.14;
+    let d_bulb = ((x * x) + ((y - bulb_cy) * (y - bulb_cy))).sqrt() - bulb_r;
+
+    // Tube (capsule from bulb to top)
+    let tube_w = 0.055;
+    let tube_top = 0.82;
+    let tube_bot = bulb_cy;
+    let ty = clamp01((y - tube_bot) / (tube_top - tube_bot));
+    let closest_y = tube_bot + ty * (tube_top - tube_bot);
+    let d_tube = ((x * x) + ((y - closest_y) * (y - closest_y))).sqrt() - tube_w;
+
+    // Rounded cap at top
+    let d_cap = ((x * x) + ((y - tube_top) * (y - tube_top))).sqrt() - tube_w;
+
+    // Outer shell = union of bulb, tube, cap
+    let d_outer = fmin(d_bulb, fmin(d_tube, d_cap));
+
+    // Inner cavity (slightly smaller)
+    let inner_bulb_r = bulb_r - 0.025;
+    let d_in_bulb = ((x * x) + ((y - bulb_cy) * (y - bulb_cy))).sqrt() - inner_bulb_r;
+    let inner_tube_w = tube_w - 0.025;
+    let d_in_tube = ((x * x) + ((y - closest_y) * (y - closest_y))).sqrt() - inner_tube_w;
+    let d_in_cap = ((x * x) + ((y - tube_top) * (y - tube_top))).sqrt() - inner_tube_w;
+    let d_inner = fmin(d_in_bulb, fmin(d_in_tube, d_in_cap));
+
+    // Shell color (glass-like gray)
+    let shell_col = Color::new(0.75, 0.78, 0.82);
+    // Mercury color
+    let merc_col = Color::new(0.9, 0.15, 0.1);
+
+    // Fill level maps y from bulb center to tube top
+    let fill_y = bulb_cy + level * (tube_top - bulb_cy);
+    let fill_mask = clamp01((fill_y - y) * 40.0 + 0.5);
+
+    // Determine color: inside inner cavity
+    let inside_inner = 1.0 - clamp01(d_inner * 80.0);
+    let inside_outer = 1.0 - clamp01(d_outer * 80.0);
+
+    // Shell region
+    let is_shell = inside_outer * (1.0 - inside_inner);
+    // Mercury region
+    let is_mercury = inside_inner * fill_mask;
+    // Empty region inside
+    let is_empty = inside_inner * (1.0 - fill_mask);
+
+    let bg = Color::new(0.12, 0.12, 0.15);
+    let empty_col = Color::new(0.85, 0.87, 0.9);
+
+    let mut col = bg;
+    col = col.mix(shell_col, clamp01(is_shell));
+    col = col.mix(empty_col, clamp01(is_empty));
+    col = col.mix(merc_col, clamp01(is_mercury));
+
+    // Tick marks on right side
+    let tick_x = 0.08;
+    let mut tick_val = 0.0;
+    let mut ti = 0;
+    while ti < 5 {
+        let tf = ti as f64 / 4.0;
+        let tick_y = bulb_cy + tf * (tube_top - bulb_cy);
+        let td = ((x - tick_x) * (x - tick_x) + (y - tick_y) * (y - tick_y)).sqrt() - 0.015;
+        let tm = 1.0 - clamp01(td * 100.0);
+        tick_val = fmax(tick_val, tm);
+        ti += 1;
+    }
+    col = col.mix(Color::new(0.5, 0.5, 0.55), clamp01(tick_val));
+
+    let d = fmin(d_outer, 0.0);
+    (col, d)
+}

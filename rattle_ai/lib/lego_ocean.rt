@@ -1,0 +1,547 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_buoy_beacon(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let bob = (time * 1.3).sin() * 0.06 * scale;
+    let roll = (time * 0.9).sin() * 0.04;
+    let root = xf_at(pos.add(Vec3::new(0.0, bob, 0.0)), roll, yaw, 0.0);
+
+    // ── underwater keel ──
+    let keel_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14))
+        .with_roughness(0.75).with_metalness(0.6);
+    add_cone(scene, xf_child(root, Vec3::new(0.0, -0.35 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.28 * scale, 0.55 * scale, keel_mat);
+
+    // ── main cylindrical float ──
+    let float_mat = PBRMaterial::new(Color::new(0.72, 0.08, 0.06))
+        .with_roughness(0.45).with_metalness(0.35);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.28 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.42 * scale, 0.72 * scale, float_mat);
+
+    // ── white reflective band ──
+    let band_mat = PBRMaterial::new(Color::new(0.92, 0.92, 0.88))
+        .with_roughness(0.30).with_metalness(0.10);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.42 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.44 * scale, 0.14 * scale, band_mat);
+
+    // ── upper deck plate ──
+    let deck_mat = PBRMaterial::new(Color::new(0.22, 0.22, 0.24))
+        .with_roughness(0.55).with_metalness(0.50);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.66 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.36 * scale, 0.06 * scale, deck_mat);
+
+    // ── lattice mast ──
+    let mast_mat = PBRMaterial::new(Color::new(0.55, 0.55, 0.58))
+        .with_roughness(0.40).with_metalness(0.70);
+    add_capsule(scene, xf_child(root, Vec3::new(0.0, 1.15 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.045 * scale, 0.90 * scale, mast_mat);
+
+    // ── cross-braces ──
+    let mut bi = 0;
+    while bi < 3 {
+        let by = 0.88 * scale + bi as f64 * 0.22 * scale;
+        add_box(scene, xf_child(root, Vec3::new(0.0, by, 0.0), 0.0, 0.0, bi as f64 * 0.55),
+            0.22 * scale, 0.025 * scale, 0.025 * scale, mast_mat);
+        bi += 1;
+    }
+
+    // ── blinking amber beacon glow ──
+    let blink = sstep(0.35, 0.65, fract(time * 0.8));
+    let beacon_col = Color::new(1.0, 0.72, 0.10).scale(blink);
+    let beacon_mat = PBRMaterial::glow_volume(beacon_col, blink * 3.5, 0.6);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 1.68 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.10 * scale, 0.14 * scale, 0.10 * scale, beacon_mat);
+
+    // ── beacon housing cap ──
+    let cap_mat = PBRMaterial::new(Color::new(0.18, 0.18, 0.20))
+        .with_roughness(0.50).with_metalness(0.65);
+    add_cone(scene, xf_child(root, Vec3::new(0.0, 1.82 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.12 * scale, 0.10 * scale, cap_mat);
+
+    // ── point light for beacon flash ──
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, (1.68 + 1.68) * scale + bob, 0.0)),
+        color: Color::new(1.0, 0.72, 0.10),
+        intensity: blink * 6.0,
+    });
+}
+
+pub fn lego_coral_reef(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Rocky reef base — canyon strata
+    let reef_mat = pbr(Color::new(0.38, 0.32, 0.28), 0.92, 0.0, 6u32);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0),
+        2.8 * scale, 0.55 * scale, 2.2 * scale, 0.18 * scale, reef_mat);
+
+    // Secondary rock outcrops
+    let rock_mat = pbr(Color::new(0.42, 0.36, 0.30), 0.88, 0.0, 6u32);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.7 * scale, 0.45 * scale, 0.3 * scale), 0.0, 0.4, 0.0),
+        0.55 * scale, 0.40 * scale, 0.50 * scale, rock_mat);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.6 * scale, 0.40 * scale, -0.4 * scale), 0.0, -0.3, 0.0),
+        0.45 * scale, 0.35 * scale, 0.45 * scale, rock_mat);
+
+    // Coral tube colors
+    let magenta = pbr(Color::new(0.85, 0.10, 0.45), 0.55, 0.0, 0u32);
+    let orange  = pbr(Color::new(0.92, 0.45, 0.08), 0.50, 0.0, 0u32);
+    let teal    = pbr(Color::new(0.05, 0.72, 0.65), 0.52, 0.0, 0u32);
+
+    // Branching coral tubes — magenta cluster (left)
+    let m_base = xf_child(root, Vec3::new(-0.5 * scale, 0.55 * scale, 0.1 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, m_base, 0.10 * scale, 0.70 * scale, magenta);
+    add_capsule(scene, xf_child(m_base, Vec3::new(-0.12 * scale, 0.55 * scale, 0.05 * scale), 0.0, 0.0, 0.25),
+        0.07 * scale, 0.50 * scale, magenta);
+    add_capsule(scene, xf_child(m_base, Vec3::new(0.10 * scale, 0.50 * scale, -0.08 * scale), 0.15, 0.0, -0.20),
+        0.06 * scale, 0.45 * scale, magenta);
+    add_ellipsoid(scene, xf_child(m_base, Vec3::new(-0.12 * scale, 0.82 * scale, 0.05 * scale), 0.0, 0.0, 0.0),
+        0.10 * scale, 0.10 * scale, 0.10 * scale, magenta);
+
+    // Orange fan coral (center-right)
+    let o_base = xf_child(root, Vec3::new(0.35 * scale, 0.55 * scale, 0.25 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, o_base, 0.09 * scale, 0.65 * scale, orange);
+    add_capsule(scene, xf_child(o_base, Vec3::new(0.15 * scale, 0.50 * scale, 0.0), 0.0, 0.0, -0.30),
+        0.06 * scale, 0.48 * scale, orange);
+    add_capsule(scene, xf_child(o_base, Vec3::new(-0.08 * scale, 0.45 * scale, 0.10 * scale), 0.20, 0.0, 0.15),
+        0.05 * scale, 0.40 * scale, orange);
+    add_ellipsoid(scene, xf_child(o_base, Vec3::new(0.15 * scale, 0.76 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.09 * scale, 0.09 * scale, 0.09 * scale, orange);
+
+    // Teal branching coral (right)
+    let t_base = xf_child(root, Vec3::new(0.7 * scale, 0.55 * scale, -0.3 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, t_base, 0.08 * scale, 0.60 * scale, teal);
+    add_capsule(scene, xf_child(t_base, Vec3::new(0.0, 0.48 * scale, 0.12 * scale), 0.25, 0.0, 0.0),
+        0.06 * scale, 0.42 * scale, teal);
+    add_capsule(scene, xf_child(t_base, Vec3::new(-0.10 * scale, 0.42 * scale, -0.06 * scale), -0.15, 0.0, -0.20),
+        0.05 * scale, 0.38 * scale, teal);
+    add_ellipsoid(scene, xf_child(t_base, Vec3::new(0.0, 0.62 * scale, 0.12 * scale), 0.0, 0.0, 0.0),
+        0.08 * scale, 0.08 * scale, 0.08 * scale, teal);
+
+    // Small accent coral nubs on the reef
+    let pink_nub = pbr(Color::new(0.90, 0.30, 0.55), 0.60, 0.0, 0u32);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(-0.2 * scale, 0.60 * scale, -0.5 * scale), 0.0, 0.0, 0.0),
+        0.12 * scale, 0.18 * scale, 0.12 * scale, pink_nub);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.1 * scale, 0.58 * scale, 0.6 * scale), 0.0, 0.0, 0.0),
+        0.10 * scale, 0.14 * scale, 0.10 * scale, teal);
+
+    // Underwater glow light
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.2 * scale, 0.0)),
+        color: Color::new(0.15, 0.55, 0.70),
+        intensity: 3.5,
+    });
+}
+
+pub fn lego_dock_crane(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood_dark = PBRMaterial::new(Color::new(0.28, 0.18, 0.09)).with_roughness(0.85).with_bump(0.5);
+    let wood_mid = PBRMaterial::new(Color::new(0.42, 0.28, 0.14)).with_roughness(0.75).with_bump(0.4);
+    let wood_light = PBRMaterial::new(Color::new(0.55, 0.38, 0.20)).with_roughness(0.70).with_bump(0.3);
+    let iron_dark = PBRMaterial::new(Color::new(0.15, 0.14, 0.13)).with_roughness(0.45).with_metalness(0.85);
+    let rope_mat = PBRMaterial::new(Color::new(0.60, 0.52, 0.35)).with_roughness(0.95);
+
+    // Base platform
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 1.8 * scale, 0.25 * scale, 1.8 * scale, 0.04 * scale, wood_dark);
+
+    // Cross-bracing on base
+    let brace_y = 0.125 * scale;
+    let mut i = 0;
+    while i < 2 {
+        let angle = if i == 0 { 0.785 } else { -0.785 };
+        let bx = xf_child(root, Vec3::new(0.0, brace_y, 0.0), 0.0, angle, 0.0);
+        add_capsule(scene, bx, 0.04 * scale, 1.6 * scale, wood_mid);
+        i += 1;
+    }
+
+    // Vertical mast
+    let mast_h = 2.8 * scale;
+    let mast_xf = xf_child(root, Vec3::new(0.0, 0.25 * scale + mast_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, mast_xf, 0.12 * scale, mast_h, wood_mid);
+
+    // Iron banding on mast
+    let mut j = 0;
+    while j < 3 {
+        let band_y = 0.25 * scale + (j as f64 + 1.0) * mast_h * 0.25;
+        let band_xf = xf_child(root, Vec3::new(0.0, band_y, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, band_xf, 0.15 * scale, 0.06 * scale, iron_dark);
+        j += 1;
+    }
+
+    // Angled boom (angled forward ~35 degrees)
+    let boom_angle = 0.61;
+    let boom_len = 2.4 * scale;
+    let boom_pivot_y = 0.25 * scale + mast_h * 0.85;
+    let boom_xf = xf_child(root, Vec3::new(0.0, boom_pivot_y, 0.0), boom_angle, 0.0, 0.0);
+    add_capsule(scene, boom_xf, 0.07 * scale, boom_len, wood_light);
+
+    // Boom tip position (end of angled boom)
+    let tip_off_y = boom_pivot_y + boom_len * 0.5 * boom_angle.cos();
+    let tip_off_z = boom_len * 0.5 * boom_angle.sin();
+    let tip_xf = xf_child(root, Vec3::new(0.0, tip_off_y, tip_off_z), 0.0, 0.0, 0.0);
+    add_cylinder(scene, tip_xf, 0.05 * scale, 0.08 * scale, iron_dark);
+
+    // Hanging cable
+    let cable_len = 1.4 * scale;
+    let cable_xf = xf_child(root, Vec3::new(0.0, tip_off_y - cable_len * 0.5, tip_off_z), 0.0, 0.0, 0.0);
+    add_capsule(scene, cable_xf, 0.015 * scale, cable_len, rope_mat);
+
+    // Suspended cargo crate
+    let crate_y = tip_off_y - cable_len - 0.2 * scale;
+    let crate_xf = xf_child(root, Vec3::new(0.0, crate_y, tip_off_z), 0.0, 0.3, 0.0);
+    add_round_box(scene, crate_xf, 0.5 * scale, 0.4 * scale, 0.5 * scale, 0.03 * scale, wood_light);
+
+    // Crate iron straps
+    let strap_xf = xf_child(root, Vec3::new(0.0, crate_y, tip_off_z), 0.0, 0.3, 0.0);
+    add_box(scene, strap_xf, 0.52 * scale, 0.04 * scale, 0.52 * scale, iron_dark);
+
+    // Counterweight on short rear arm
+    let cw_y = boom_pivot_y - 0.3 * scale;
+    let cw_z = -0.5 * scale;
+    let rear_xf = xf_child(root, Vec3::new(0.0, cw_y, cw_z), -0.4, 0.0, 0.0);
+    add_capsule(scene, rear_xf, 0.05 * scale, 0.9 * scale, wood_mid);
+    let cw_block_xf = xf_child(root, Vec3::new(0.0, cw_y - 0.35 * scale, cw_z - 0.25 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, cw_block_xf, 0.35 * scale, 0.35 * scale, 0.35 * scale, 0.04 * scale, iron_dark);
+}
+
+pub fn lego_hydro_vent(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Dark basalt chimney — tapered cone with canyon rock strata
+    let basalt = pbr(Color::new(0.08, 0.06, 0.05), 0.92, 0.12, 6u32);
+    let chimney_h = 3.8 * s;
+    let xf_chim = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, xf_chim, 0.7 * s, chimney_h, basalt);
+
+    // Secondary smaller chimney offset to the side
+    let basalt2 = pbr(Color::new(0.06, 0.05, 0.04), 0.95, 0.10, 6u32);
+    let xf_sm = xf_child(root, Vec3::new(0.45 * s, 0.0, 0.3 * s), 0.0, 0.0, 0.0);
+    add_cone(scene, xf_sm, 0.35 * s, 2.4 * s, basalt2);
+
+    // Rocky base rubble ring
+    let rubble_mat = pbr(Color::new(0.10, 0.08, 0.06), 0.90, 0.08, 3u32);
+    let mut i = 0u32;
+    while i < 8 {
+        let a = (i as f64 / 8.0) * 2.0 * PI + 0.3;
+        let r = (0.85 + 0.15 * fract(i as f64 * 0.37)) * s;
+        let bx = a.cos() * r;
+        let bz = a.sin() * r;
+        let sz = (0.12 + 0.08 * fract(i as f64 * 0.61)) * s;
+        let xf_r = xf_child(root, Vec3::new(bx, 0.0, bz), 0.0, a, 0.0);
+        add_round_box(scene, xf_r, sz * 2.0, sz * 1.2, sz * 1.8, sz * 0.3, rubble_mat);
+        i += 1;
+    }
+
+    // Glowing magma cracks — emissive thin boxes on chimney surface
+    let magma_col = Color::new(1.0, 0.25, 0.02);
+    let magma_mat = PBRMaterial::new(magma_col)
+        .with_roughness(0.60)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.35, 0.05), 3.5);
+    let mut j = 0u32;
+    while j < 5 {
+        let frac = j as f64 / 5.0;
+        let cy = (0.5 + frac * 2.2) * s;
+        let ca = frac * 5.5 + 0.8;
+        let cr = (0.55 - frac * 0.25) * s;
+        let cx = ca.cos() * cr;
+        let cz = ca.sin() * cr;
+        let cw = (0.06 + 0.04 * fract(j as f64 * 0.43)) * s;
+        let ch = (0.35 + 0.2 * fract(j as f64 * 0.71)) * s;
+        let xf_cr = xf_child(root, Vec3::new(cx, cy, cz), 0.0, ca, 0.0);
+        add_box(scene, xf_cr, cw, ch, cw * 0.5, magma_mat);
+        j += 1;
+    }
+
+    // Vent opening glow at chimney top
+    let vent_glow = PBRMaterial::new(Color::new(0.9, 0.3, 0.05))
+        .with_roughness(0.50)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.45, 0.1), 5.0);
+    let xf_vent = xf_child(root, Vec3::new(0.0, chimney_h * 0.92, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf_vent, 0.28 * s, 0.10 * s, 0.28 * s, vent_glow);
+
+    // Rising dark mineral plume — volumetric ellipsoids drifting upward
+    let plume_mat = PBRMaterial::volumetric(
+        Color::new(0.06, 0.05, 0.04),
+        0.65,
+        0.85,
+    );
+    let mut k = 0u32;
+    while k < 6 {
+        let t = k as f64 / 6.0;
+        let py = chimney_h + (0.4 + t * 2.8) * s;
+        let drift_x = (0.15 * t + 0.08 * time.sin()) * s;
+        let drift_z = (0.10 * t * (time * 0.3 + k as f64 * 0.5).sin()) * s;
+        let pr = (0.20 + t * 0.55) * s;
+        let xf_pl = xf_child(root, Vec3::new(drift_x, py, drift_z), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, xf_pl, pr, pr * 0.7, pr, plume_mat);
+        k += 1;
+    }
+
+    // Point light for magma glow
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.5 * s, 0.0)),
+        color: Color::new(1.0, 0.30, 0.05),
+        intensity: 4.0 * scale,
+    });
+}
+
+pub fn lego_iceberg_spire(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Base iceberg mass — wide, low, angular
+    let base_mat = PBRMaterial::new(Color::new(0.82, 0.90, 0.96))
+        .with_roughness(0.25)
+        .with_metalness(0.02)
+        .with_bump(0.15);
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 2.8 * scale, 0.7 * scale, 2.4 * scale, 0.35 * scale, base_mat);
+
+    // Submerged / waterline shelf — slightly blue-tinted
+    let shelf_mat = PBRMaterial::new(Color::new(0.60, 0.78, 0.90))
+        .with_roughness(0.30)
+        .with_metalness(0.04);
+    let shelf_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.5, 0.0);
+    add_round_box(scene, shelf_xf, 3.2 * scale, 0.35 * scale, 2.8 * scale, 0.25 * scale, shelf_mat);
+
+    // Ice spire material — glassy cyan-white
+    let ice_mat = PBRMaterial::glass(Color::new(0.72, 0.88, 0.97), 1.31);
+
+    // Mirror sheen accent material
+    let sheen_mat = PBRMaterial::mirror(Color::new(0.80, 0.92, 1.0), 0.12);
+
+    // Spire definitions: (offset_x, offset_z, tilt_x, tilt_z, height, radius, yaw_offset)
+    let spire_data: [(f64, f64, f64, f64, f64, f64, f64); 5] = [
+        ( 0.0,   0.0,   0.06,  0.04,  2.6,  0.55,  0.0),
+        (-0.7,   0.4,  -0.10,  0.12,  1.9,  0.40,  0.8),
+        ( 0.6,  -0.5,   0.14, -0.08,  2.1,  0.45, -0.5),
+        (-0.3,  -0.6,  -0.06, -0.15,  1.5,  0.35,  1.2),
+        ( 0.5,   0.5,   0.10,  0.10,  1.7,  0.38, -1.0),
+    ];
+
+    let mut i: u32 = 0;
+    while i < 5 {
+        let (ox, oz, tx, tz, h, r, yo) = spire_data[i as usize];
+        let sx = ox * scale;
+        let sz = oz * scale;
+        let sh = h * scale;
+        let sr = r * scale;
+
+        // Main cone spire — glassy ice
+        let spire_xf = xf_child(root, Vec3::new(sx, 0.55 * scale, sz), tx, yo, tz);
+        add_cone(scene, spire_xf, sr, sh, ice_mat);
+
+        // Thin mirror-sheen facet cap near the tip
+        let cap_xf = xf_child(root, Vec3::new(sx, 0.55 * scale + sh * 0.72, sz), tx, yo, tz);
+        add_cone(scene, cap_xf, sr * 0.35, sh * 0.30, sheen_mat);
+
+        // Small round-box ice ledge partway up each spire
+        let ledge_xf = xf_child(root, Vec3::new(sx, 0.55 * scale + sh * 0.30, sz), tx * 0.5, yo + 0.3, tz * 0.5);
+        add_round_box(scene, ledge_xf, sr * 1.6, 0.12 * scale, sr * 1.4, 0.04 * scale, ice_mat);
+
+        i += 1;
+    }
+
+    // Subtle interior glow to simulate light scattering through ice
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.2 * scale, 0.0)),
+        color: Color::new(0.55, 0.80, 1.0),
+        intensity: 0.6 * scale,
+    });
+}
+
+pub fn lego_lighthouse_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Rocky base — irregular ellipsoids
+    let rock_mat = pbr(Color::new(0.38, 0.35, 0.32), 0.92, 0.0, 3u32);
+    let base_h = 0.30 * scale;
+    let base_y = pos.y + base_h * 0.5;
+    let base_root = xf_at(Vec3::new(pos.x, base_y, pos.z), 0.0, yaw, 0.0);
+    add_ellipsoid(scene, base_root, 1.10 * scale, base_h, 1.10 * scale, rock_mat);
+    let r1 = xf_child(base_root, Vec3::new(0.55 * scale, 0.0, 0.30 * scale), 0.0, 0.7, 0.0);
+    add_ellipsoid(scene, r1, 0.40 * scale, base_h * 0.7, 0.35 * scale, rock_mat);
+    let r2 = xf_child(base_root, Vec3::new(-0.45 * scale, 0.0, -0.40 * scale), 0.0, -0.5, 0.0);
+    add_ellipsoid(scene, r2, 0.35 * scale, base_h * 0.6, 0.40 * scale, rock_mat);
+
+    // Tower tiers — alternating red / white cylinders
+    let red_mat = pbr(Color::new(0.82, 0.12, 0.10), 0.45, 0.0, 0u32);
+    let white_mat = pbr(Color::new(0.92, 0.92, 0.90), 0.40, 0.0, 0u32);
+    let tier_count = 6i32;
+    let tier_h = 0.55 * scale;
+    let base_r = 0.55 * scale;
+    let top_r = 0.38 * scale;
+    let mut i = 0i32;
+    while i < tier_count {
+        let t = i as f64 / (tier_count as f64 - 1.0);
+        let r = base_r + (top_r - base_r) * t;
+        let cy = pos.y + base_h + (i as f64) * tier_h + tier_h * 0.5;
+        let tier_xf = xf_at(Vec3::new(pos.x, cy, pos.z), 0.0, yaw, 0.0);
+        let mat = if i % 2 == 0 { red_mat } else { white_mat };
+        add_cylinder(scene, tier_xf, r, tier_h, mat);
+        i += 1;
+    }
+
+    // Gallery / walkway ring
+    let gallery_y = pos.y + base_h + (tier_count as f64) * tier_h;
+    let gallery_xf = xf_at(Vec3::new(pos.x, gallery_y + 0.04 * scale, pos.z), 0.0, yaw, 0.0);
+    let rail_mat = pbr(Color::new(0.15, 0.15, 0.15), 0.55, 0.6, 0u32);
+    add_cylinder(scene, gallery_xf, top_r + 0.14 * scale, 0.08 * scale, rail_mat);
+
+    // Lantern room — glass enclosure
+    let lantern_y = gallery_y + 0.08 * scale;
+    let lantern_h = 0.45 * scale;
+    let lantern_r = top_r - 0.04 * scale;
+    let glass_mat = PBRMaterial::glass(Color::new(0.85, 0.90, 1.0), 1.45);
+    let lantern_xf = xf_at(Vec3::new(pos.x, lantern_y + lantern_h * 0.5, pos.z), 0.0, yaw, 0.0);
+    add_cylinder(scene, lantern_xf, lantern_r, lantern_h, glass_mat);
+
+    // Dome cap
+    let dome_y = lantern_y + lantern_h;
+    let dome_mat = pbr(Color::new(0.70, 0.10, 0.08), 0.40, 0.0, 0u32);
+    let dome_xf = xf_at(Vec3::new(pos.x, dome_y + 0.08 * scale, pos.z), 0.0, yaw, 0.0);
+    add_ellipsoid(scene, dome_xf, lantern_r * 0.95, 0.16 * scale, lantern_r * 0.95, dome_mat);
+
+    // Rotating volumetric light beam
+    let beam_angle = time * 0.6;
+    let beam_origin = Vec3::new(pos.x, lantern_y + lantern_h * 0.5, pos.z);
+    let beam_len = 5.0 * scale;
+    let beam_mat = PBRMaterial::glow_volume(Color::new(1.0, 0.95, 0.7), 3.5, 0.35);
+    let beam_xf = xf_child(root, Vec3::new(beam_len * 0.5, lantern_y + lantern_h * 0.5 - pos.y, 0.0), 0.0, 0.0, beam_angle);
+    add_cone(scene, beam_xf, 0.60 * scale, beam_len, beam_mat);
+
+    // Point light at lantern center
+    scene.add_point_light(PointLight {
+        position: beam_origin,
+        color: Color::new(1.0, 0.95, 0.75),
+        intensity: 12.0 * scale,
+    });
+}
+
+pub fn lego_pirate_hull(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.35, 0.15)).with_roughness(0.75).with_metalness(0.0).with_pattern(7);
+    let dark_wood = PBRMaterial::new(Color::new(0.35, 0.20, 0.08)).with_roughness(0.80).with_metalness(0.0).with_pattern(7);
+    let brass = PBRMaterial::new(Color::new(0.85, 0.70, 0.30)).with_roughness(0.35).with_metalness(0.9).with_pattern(4);
+    let sail_mat = PBRMaterial::new(Color::new(0.95, 0.92, 0.85)).with_roughness(0.90).with_metalness(0.0);
+
+    // Main deck hull
+    let hull_xf = xf_child(root, Vec3::new(0.0, 0.4 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, hull_xf, 2.0 * scale, 0.8 * scale, 5.0 * scale, 0.15 * scale, wood);
+
+    // Stern cabin (raised quarterdeck)
+    let cabin_xf = xf_child(root, Vec3::new(0.0, 1.2 * scale, -1.8 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, cabin_xf, 1.8 * scale, 0.8 * scale, 1.4 * scale, 0.1 * scale, dark_wood);
+
+    // Cabin roof
+    let roof_xf = xf_child(root, Vec3::new(0.0, 1.7 * scale, -1.8 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, roof_xf, 2.0 * scale, 0.15 * scale, 1.6 * scale, 0.05 * scale, wood);
+
+    // Bow prow (pointed front)
+    let prow_xf = xf_child(root, Vec3::new(0.0, 0.5 * scale, 2.8 * scale), 0.3, 0.0, 0.0);
+    add_round_box(scene, prow_xf, 1.4 * scale, 0.6 * scale, 1.0 * scale, 0.2 * scale, wood);
+
+    // Tall central mast
+    let mast_xf = xf_child(root, Vec3::new(0.0, 0.8 * scale, 0.5 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, mast_xf, 0.08 * scale, 4.5 * scale, dark_wood);
+
+    // Crow's nest platform
+    let nest_xf = xf_child(root, Vec3::new(0.0, 4.2 * scale, 0.5 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, nest_xf, 0.35 * scale, 0.12 * scale, wood);
+
+    // Main sail (billowing — wide box with slight rotation for billow effect)
+    let sail_xf = xf_child(root, Vec3::new(0.0, 3.0 * scale, 0.5 * scale + 0.15 * scale), 0.12, 0.0, 0.0);
+    add_round_box(scene, sail_xf, 2.2 * scale, 2.0 * scale, 0.06 * scale, 0.04 * scale, sail_mat);
+
+    // Upper sail
+    let usail_xf = xf_child(root, Vec3::new(0.0, 4.8 * scale, 0.5 * scale + 0.1 * scale), 0.08, 0.0, 0.0);
+    add_round_box(scene, usail_xf, 1.6 * scale, 1.0 * scale, 0.05 * scale, 0.03 * scale, sail_mat);
+
+    // Yard arm (horizontal spar for main sail)
+    let yard_xf = xf_child(root, Vec3::new(0.0, 4.05 * scale, 0.5 * scale), 0.0, 0.0, PI / 2.0);
+    add_cylinder(scene, yard_xf, 0.04 * scale, 2.6 * scale, dark_wood);
+
+    // Port cannons (left side)
+    let mut i: u32 = 0;
+    while i < 3 {
+        let cz = -1.0 * scale + (i as f64) * 1.5 * scale;
+        let cannon_xf = xf_child(root, Vec3::new(-1.1 * scale, 0.6 * scale, cz), 0.0, 0.0, PI / 2.0);
+        add_cylinder(scene, cannon_xf, 0.07 * scale, 0.5 * scale, brass);
+        i += 1;
+    }
+
+    // Starboard cannons (right side)
+    i = 0;
+    while i < 3 {
+        let cz = -1.0 * scale + (i as f64) * 1.5 * scale;
+        let cannon_xf = xf_child(root, Vec3::new(1.1 * scale, 0.6 * scale, cz), 0.0, 0.0, PI / 2.0);
+        add_cylinder(scene, cannon_xf, 0.07 * scale, 0.5 * scale, brass);
+        i += 1;
+    }
+
+    // Rudder at stern
+    let rudder_xf = xf_child(root, Vec3::new(0.0, 0.2 * scale, -2.7 * scale), 0.15, 0.0, 0.0);
+    add_round_box(scene, rudder_xf, 0.1 * scale, 0.7 * scale, 0.4 * scale, 0.03 * scale, dark_wood);
+
+    // Lantern light on stern cabin
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 1.9 * scale, pos.z - 1.8 * scale),
+        color: Color::new(1.0, 0.85, 0.4),
+        intensity: 3.0 * scale,
+    });
+}
+
+pub fn lego_sunken_anchor(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let iron = PBRMaterial::new(Color::new(0.28, 0.22, 0.18)).with_roughness(0.88).with_metalness(0.72).with_bump(0.65);
+    let rust = PBRMaterial::new(Color::new(0.55, 0.25, 0.10)).with_roughness(0.95).with_metalness(0.40).with_bump(0.80);
+    let dark_iron = PBRMaterial::new(Color::new(0.18, 0.15, 0.13)).with_roughness(0.90).with_metalness(0.80).with_bump(0.50);
+    let wood = PBRMaterial::new(Color::new(0.35, 0.25, 0.15)).with_roughness(0.85).with_metalness(0.0).with_bump(0.60);
+
+    // Shank (vertical cylinder)
+    let shank_xf = xf_child(root, Vec3::new(0.0, 0.0, 1.6 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, shank_xf, 0.12 * scale, 3.2 * scale, iron);
+
+    // Top mooring ring (torus approximated with a thin cylinder + ellipsoid hole look)
+    let ring_xf = xf_child(root, Vec3::new(0.0, 0.0, 3.5 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, ring_xf, 0.22 * scale, 0.08 * scale, dark_iron);
+    let ring_inner = xf_child(ring_xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, ring_inner, 0.14 * scale, 0.12 * scale, rust);
+
+    // Wooden stock crossbeam (horizontal box through upper shank)
+    let stock_xf = xf_child(root, Vec3::new(0.0, 0.0, 2.8 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, stock_xf, 1.8 * scale, 0.18 * scale, 0.18 * scale, wood);
+
+    // Left fluke (curved capsule angled outward)
+    let lfluke_xf = xf_child(root, Vec3::new(-0.5 * scale, 0.0, 0.35 * scale), 0.0, 0.0, 0.55);
+    add_capsule(scene, lfluke_xf, 0.14 * scale, 0.9 * scale, rust);
+
+    // Right fluke
+    let rfluke_xf = xf_child(root, Vec3::new(0.5 * scale, 0.0, 0.35 * scale), 0.0, 0.0, -0.55);
+    add_capsule(scene, rfluke_xf, 0.14 * scale, 0.9 * scale, rust);
+
+    // Fluke tips (small cones pointing outward/down)
+    let ltip_xf = xf_child(lfluke_xf, Vec3::new(0.0, 0.0, 0.55 * scale), 0.0, 0.0, 0.0);
+    add_cone(scene, ltip_xf, 0.18 * scale, 0.3 * scale, dark_iron);
+    let rtip_xf = xf_child(rfluke_xf, Vec3::new(0.0, 0.0, 0.55 * scale), 0.0, 0.0, 0.0);
+    add_cone(scene, rtip_xf, 0.18 * scale, 0.3 * scale, dark_iron);
+
+    // Crown at bottom (small ellipsoid where shank meets flukes)
+    let crown_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.15 * scale), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, 0.25 * scale, 0.15 * scale, 0.25 * scale, dark_iron);
+
+    // Rust accent patches on shank
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let patch_xf = xf_child(root, Vec3::new(0.13 * scale, 0.0, (0.5 + i) * scale), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, patch_xf, 0.06 * scale, 0.06 * scale, 0.12 * scale, rust);
+        i += 1.2;
+    }
+}

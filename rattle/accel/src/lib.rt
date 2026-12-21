@@ -1,0 +1,713 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Binned SAH bounding-volume hierarchy for triangle soup.
+//!
+//! The builder evaluates the surface-area heuristic (SAH) over `bins` buckets
+//! on all three axes and splits at the cheapest bucket boundary. Leaves hold at
+//! most `max_leaf_size` triangles; internal nodes store two child indices.
+//! Traversal is iterative (explicit stack) with near-child-first ordering.
+//!
+//! `specs/Lib.antt` defines the structural bounds that the contracts use:
+//! a tree over `n` triangles has at most `2 * n - 1` nodes and every leaf range
+//! stays inside the triangle array.
+
+#![dialect(Rust)]
+
+use rattle_math::{Box3, Ray, Vec3};
+
+fn component_axis(value: Vec3, axis: usize) -> f64 {
+    if axis == 0 {
+        value.x
+    } else if axis == 1 {
+        value.y
+    } else {
+        value.z
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Triangle
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Triangle {
+    pub v0: Vec3,
+    pub v1: Vec3,
+    pub v2: Vec3,
+}
+
+impl Triangle {
+    #[total]
+    pub fn new(v0: Vec3, v1: Vec3, v2: Vec3) -> Self {
+        Triangle { v0, v1, v2 }
+    }
+
+    #[total]
+    pub fn centroid(self) -> Vec3 {
+        self.v0.add(self.v1).add(self.v2).scale(1.0 / 3.0)
+    }
+
+    #[total]
+    pub fn bounds(self) -> Box3 {
+        let mut bounds = Box3::empty();
+        bounds.expand_by_point(self.v0);
+        bounds.expand_by_point(self.v1);
+        bounds.expand_by_point(self.v2);
+        bounds
+    }
+
+    #[total]
+    pub fn edge_ab(self) -> Vec3 {
+        self.v1.sub(self.v0)
+    }
+
+    #[total]
+    pub fn edge_ac(self) -> Vec3 {
+        self.v2.sub(self.v0)
+    }
+
+    /// Unnormalized geometric normal (`cross(v1 - v0, v2 - v0)`).
+    #[total]
+    pub fn normal(self) -> Vec3 {
+        self.edge_ab().cross(self.edge_ac())
+    }
+
+    #[total]
+    pub fn unit_normal(self) -> Vec3 {
+        self.normal().normalize_or(Vec3::UNIT_Y)
+    }
+
+    #[total]
+    pub fn area(self) -> f64 {
+        self.normal().length() * 0.5
+    }
+
+    /// Intersects `ray` with the triangle; returns `(t, u, v)` within the
+    /// supplied distance interval.
+    pub fn intersect(self, ray: Ray, t_min: f64, t_max: f64) -> Option<(f64, f64, f64)> {
+        match ray.intersect_triangle(self.v0, self.v1, self.v2) {
+            Some((t, u, v)) => {
+                if t >= t_min && t <= t_max {
+                    Some((t, u, v))
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// Barycentric interpolation of the vertices for `(u, v)`.
+    #[total]
+    pub fn interpolate(self, u: f64, v: f64) -> Vec3 {
+        let w = 1.0 - u - v;
+        self.v0.scale(w).add(self.v1.scale(u)).add(self.v2.scale(v))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// BvhNode
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct BvhNode {
+    pub bounds: Box3,
+    /// Leaf: first slot in `Bvh.order`. Internal: left child index.
+    pub left: u32,
+    /// Internal: right child index. Leaf: 0.
+    pub right: u32,
+    /// Leaf: number of triangles (> 0). Internal: 0.
+    pub count: u32,
+    pub depth: u32,
+}
+
+impl BvhNode {
+    #[total]
+    pub fn leaf(bounds: Box3, first: u32, count: u32, depth: u32) -> Self {
+        BvhNode { bounds, left: first, right: 0, count, depth }
+    }
+
+    #[total]
+    pub fn branch(bounds: Box3, left: u32, right: u32, depth: u32) -> Self {
+        BvhNode { bounds, left, right, count: 0, depth }
+    }
+
+    #[total]
+    pub fn is_leaf(self) -> bool {
+        self.count > 0
+    }
+
+    #[total]
+    pub fn surface_area(self) -> f64 {
+        self.bounds.surface_area()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Configuration and statistics
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct BvhConfig {
+    pub max_leaf_size: u32,
+    pub bins: u32,
+    pub traversal_cost: f64,
+    pub intersection_cost: f64,
+}
+
+impl BvhConfig {
+    pub fn new() -> Self {
+        BvhConfig {
+            max_leaf_size: 4,
+            bins: 12,
+            traversal_cost: 1.0,
+            intersection_cost: 1.0,
+        }
+    }
+
+    pub fn with_max_leaf_size(mut self, max_leaf_size: u32) -> Self {
+        self.max_leaf_size = if max_leaf_size < 1 { 1 } else { max_leaf_size };
+        self
+    }
+
+    pub fn with_bins(mut self, bins: u32) -> Self {
+        let clamped = if bins < 2 { 2 } else if bins > 64 { 64 } else { bins };
+        self.bins = clamped;
+        self
+    }
+
+    pub fn with_costs(mut self, traversal_cost: f64, intersection_cost: f64) -> Self {
+        self.traversal_cost = traversal_cost.max(0.0);
+        self.intersection_cost = intersection_cost.max(1e-6);
+        self
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BvhStats {
+    pub node_count: usize,
+    pub leaf_count: usize,
+    pub triangle_count: usize,
+    pub max_depth: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Hit {
+    pub t: f64,
+    /// Index into the original triangle slice.
+    pub triangle_index: u32,
+    pub u: f64,
+    pub v: f64,
+}
+
+// ---------------------------------------------------------------------------
+// Bvh
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct Bvh {
+    pub nodes: Vec<BvhNode>,
+    pub triangles: Vec<Triangle>,
+    /// Leaf-order slots map to original triangle indices.
+    pub order: Vec<u32>,
+    pub bounds: Box3,
+    pub max_depth: u32,
+    pub config: BvhConfig,
+}
+
+/// Number of nodes a binary BVH over `n` triangles can hold.
+#[total]
+pub fn max_nodes_for(triangle_count: usize) -> usize
+    ensures { result ≡ specs.max_nodes triangle_count }
+{
+    if triangle_count == 0 {
+        0
+    } else {
+        2 * triangle_count - 1
+    }
+}
+
+/// Computes the split boundary for binned SAH.
+fn choose_split(
+    order: &[u32],
+    centroids: &[Vec3],
+    triangle_bounds: &[Box3],
+    start: usize,
+    end: usize,
+    config: BvhConfig,
+) -> Option<(usize, f64)> {
+    let bins_u32 = if config.bins < 2 { 2 } else if config.bins > 64 { 64 } else { config.bins };
+    let bins = bins_u32 as usize;
+    let count = end - start;
+    let mut centroid_min = Vec3::splat(f64::INFINITY);
+    let mut centroid_max = Vec3::splat(f64::NEG_INFINITY);
+    for i in start..end {
+        let index = order[i] as usize;
+        let c = centroids[index];
+        centroid_min = centroid_min.component_min(c);
+        centroid_max = centroid_max.component_max(c);
+    }
+    let mut best_cost = f64::INFINITY;
+    let mut best_axis = usize::MAX;
+    let mut best_threshold = 0.0;
+    for axis in 0..3 {
+        let c_min = component_axis(centroid_min, axis);
+        let c_max = component_axis(centroid_max, axis);
+        let extent = c_max - c_min;
+        if extent < 1e-9 {
+            continue;
+        }
+        let mut bin_bounds = Vec::with_capacity(bins);
+        let mut bin_counts = Vec::with_capacity(bins);
+        for _ in 0..bins {
+            bin_bounds.push(Box3::empty());
+            bin_counts.push(0u32);
+        }
+        for i in start..end {
+            let index = order[i] as usize;
+            let c = component_axis(centroids[index], axis);
+            let mut bin = (((c - c_min) / extent) * (bins as f64)) as usize;
+            if bin >= bins {
+                bin = bins - 1;
+            }
+            bin_counts[bin] = bin_counts[bin] + 1;
+            bin_bounds[bin].expand_by_box(triangle_bounds[index]);
+        }
+        let mut left_bounds = Vec::with_capacity(bins);
+        let mut left_counts = Vec::with_capacity(bins);
+        let mut running_bounds = Box3::empty();
+        let mut running_count = 0u32;
+        for b in 0..bins {
+            running_count = running_count + bin_counts[b];
+            running_bounds.expand_by_box(bin_bounds[b]);
+            left_counts.push(running_count);
+            left_bounds.push(running_bounds);
+        }
+        let mut right_bounds = vec_empty_bounds(bins);
+        let mut right_counts = vec_zeros(bins);
+        let mut right_bounds_run = Box3::empty();
+        let mut right_count_run = 0u32;
+        for k in 0..bins {
+            let b = bins - 1 - k;
+            right_count_run = right_count_run + bin_counts[b];
+            right_bounds_run.expand_by_box(bin_bounds[b]);
+            right_counts[b] = right_count_run;
+            right_bounds[b] = right_bounds_run;
+        }
+        let total_count = count as f64;
+        for split in 1..bins {
+            let left_count = left_counts[split - 1];
+            let right_count = right_counts[split];
+            if left_count == 0 || right_count == 0 {
+                continue;
+            }
+            let left_area = left_bounds[split - 1].surface_area();
+            let right_area = right_bounds[split].surface_area();
+            let cost = config.traversal_cost
+                + config.intersection_cost
+                    * ((left_count as f64 / total_count) * left_area
+                        + (right_count as f64 / total_count) * right_area);
+            if cost < best_cost {
+                best_cost = cost;
+                best_axis = axis;
+                best_threshold = c_min + extent * ((split as f64) / (bins as f64));
+            }
+        }
+    }
+    if best_axis == usize::MAX {
+        None
+    } else {
+        Some((best_axis, best_threshold))
+    }
+}
+
+fn vec_empty_bounds(count: usize) -> Vec<Box3> {
+    let mut values = Vec::with_capacity(count);
+    for _ in 0..count {
+        values.push(Box3::empty());
+    }
+    values
+}
+
+fn vec_zeros(count: usize) -> Vec<u32> {
+    let mut values = Vec::with_capacity(count);
+    for _ in 0..count {
+        values.push(0u32);
+    }
+    values
+}
+
+fn build_node(
+    nodes: &mut Vec<BvhNode>,
+    order: &mut [u32],
+    centroids: &[Vec3],
+    triangle_bounds: &[Box3],
+    start: usize,
+    end: usize,
+    depth: u32,
+    config: BvhConfig,
+    deepest: &mut u32,
+) -> u32 {
+    let count = end - start;
+    if depth > *deepest {
+        *deepest = depth;
+    }
+    let mut node_bounds = Box3::empty();
+    for i in start..end {
+        node_bounds.expand_by_box(triangle_bounds[order[i] as usize]);
+    }
+    let max_leaf_u32 = if config.max_leaf_size < 1 { 1 } else { config.max_leaf_size };
+    let max_leaf = max_leaf_u32 as usize;
+    if count <= max_leaf || depth >= 64 {
+        let index = nodes.len() as u32;
+        nodes.push(BvhNode::leaf(node_bounds, start as u32, count as u32, depth));
+        return index;
+    }
+    let split = choose_split(order, centroids, triangle_bounds, start, end, config);
+    let (axis, threshold) = match split {
+        Some(value) => value,
+        None => {
+            let index = nodes.len() as u32;
+            nodes.push(BvhNode::leaf(node_bounds, start as u32, count as u32, depth));
+            return index;
+        }
+    };
+    // Partition: centroids below the threshold go left.
+    let mut low = start;
+    let mut high = end;
+    while low < high {
+        while low < high && component_axis(centroids[order[low] as usize], axis) < threshold {
+            low = low + 1;
+        }
+        while low < high && component_axis(centroids[order[high - 1] as usize], axis) >= threshold {
+            high = high - 1;
+        }
+        if low < high {
+            order.swap(low, high - 1);
+            low = low + 1;
+            high = high - 1;
+        }
+    }
+    let mut middle = low;
+    if middle <= start || middle >= end {
+        middle = start + count / 2;
+    }
+    let node_index = nodes.len() as u32;
+    nodes.push(BvhNode::branch(node_bounds, 0, 0, depth));
+    let left_child = build_node(
+        nodes,
+        order,
+        centroids,
+        triangle_bounds,
+        start,
+        middle,
+        depth + 1,
+        config,
+        deepest,
+    );
+    let right_child = build_node(
+        nodes,
+        order,
+        centroids,
+        triangle_bounds,
+        middle,
+        end,
+        depth + 1,
+        config,
+        deepest,
+    );
+    nodes[node_index as usize].left = left_child;
+    nodes[node_index as usize].right = right_child;
+    node_index
+}
+
+impl Bvh {
+    pub fn empty(config: BvhConfig) -> Self {
+        Bvh {
+            nodes: Vec::new(),
+            triangles: Vec::new(),
+            order: Vec::new(),
+            bounds: Box3::empty(),
+            max_depth: 0,
+            config,
+        }
+    }
+
+    pub fn build(triangles: &[Triangle]) -> Self
+        ensures { length result.nodes ≤ specs.max_nodes (length triangles.now) }
+    {
+        Bvh::build_with_config(triangles, BvhConfig::new())
+    }
+
+    pub fn build_with_config(triangles: &[Triangle], config: BvhConfig) -> Self
+        ensures { length result.nodes ≤ specs.max_nodes (length triangles.now) }
+    {
+        let count = triangles.len();
+        if count == 0 {
+            return Bvh::empty(config);
+        }
+        let mut tri_vec = Vec::with_capacity(count);
+        let mut centroids = Vec::with_capacity(count);
+        let mut triangle_bounds = Vec::with_capacity(count);
+        for i in 0..count {
+            let tri = triangles[i];
+            tri_vec.push(tri);
+            centroids.push(tri.centroid());
+            triangle_bounds.push(tri.bounds());
+        }
+        let mut order = Vec::with_capacity(count);
+        for i in 0..count {
+            order.push(i as u32);
+        }
+        let mut nodes = Vec::new();
+        let mut deepest = 0u32;
+        build_node(
+            &mut nodes,
+            order.as_mut_slice(),
+            &centroids,
+            &triangle_bounds,
+            0,
+            count,
+            0,
+            config,
+            &mut deepest,
+        );
+        let root_bounds = if nodes.is_empty() {
+            Box3::empty()
+        } else {
+            nodes[0].bounds
+        };
+        Bvh {
+            nodes,
+            triangles: tri_vec,
+            order,
+            bounds: root_bounds,
+            max_depth: deepest,
+            config,
+        }
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn triangle_count(&self) -> usize {
+        self.triangles.len()
+    }
+
+    pub fn leaf_count(&self) -> usize {
+        let mut leaves = 0usize;
+        for node in &self.nodes {
+            if node.count > 0 {
+                leaves = leaves + 1;
+            }
+        }
+        leaves
+    }
+
+    pub fn stats(&self) -> BvhStats {
+        BvhStats {
+            node_count: self.nodes.len(),
+            leaf_count: self.leaf_count(),
+            triangle_count: self.triangles.len(),
+            max_depth: self.max_depth,
+        }
+    }
+
+    /// Closest ray hit within `[t_min, t_max]`.
+    pub fn intersect_ray(&self, ray: Ray, t_min: f64, t_max: f64) -> Option<Hit> {
+        if self.nodes.is_empty() {
+            return None;
+        }
+        let mut best_t = t_max;
+        let mut best: Option<Hit> = None;
+        let mut stack: Vec<u32> = Vec::with_capacity(64);
+        stack.push(0u32);
+        while !stack.is_empty() {
+            let node_index = match stack.pop() {
+                Some(value) => value,
+                None => break,
+            };
+            if node_index as usize >= self.nodes.len() {
+                continue;
+            }
+            let node = self.nodes[node_index as usize];
+            if node.count > 0 {
+                let first = node.left as usize;
+                let count = node.count as usize;
+                for k in 0..count {
+                    let slot = first + k;
+                    if slot >= self.order.len() {
+                        break;
+                    }
+                    let original = self.order[slot] as usize;
+                    if original >= self.triangles.len() {
+                        break;
+                    }
+                    let tri = self.triangles[original];
+                    match tri.intersect(ray, t_min, best_t) {
+                        Some((t, u, v)) => {
+                            if t < best_t {
+                                best_t = t;
+                                best = Some(Hit {
+                                    t,
+                                    triangle_index: original as u32,
+                                    u,
+                                    v,
+                                });
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            } else {
+                let left = node.left;
+                let right = node.right;
+                let left_range = if (left as usize) < self.nodes.len() {
+                    ray.intersect_box_range(self.nodes[left as usize].bounds, t_min, best_t)
+                } else {
+                    None
+                };
+                let right_range = if (right as usize) < self.nodes.len() {
+                    ray.intersect_box_range(self.nodes[right as usize].bounds, t_min, best_t)
+                } else {
+                    None
+                };
+                match (left_range, right_range) {
+                    (Some((lt, _)), Some((rt, _))) => {
+                        if lt <= rt {
+                            stack.push(right);
+                            stack.push(left);
+                        } else {
+                            stack.push(left);
+                            stack.push(right);
+                        }
+                    }
+                    (Some(_), None) => stack.push(left),
+                    (None, Some(_)) => stack.push(right),
+                    (None, None) => {}
+                }
+            }
+        }
+        best
+    }
+
+    pub fn raycast(&self, ray: Ray) -> Option<Hit> {
+        self.intersect_ray(ray, 0.0, f64::INFINITY)
+    }
+
+    pub fn any_hit(&self, ray: Ray, t_min: f64, t_max: f64) -> bool {
+        self.intersect_ray(ray, t_min, t_max).is_some()
+    }
+
+    /// Shadow-ray test that stops at the first blocker.
+    pub fn occluded(&self, ray: Ray, t_min: f64, t_max: f64) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let mut stack: Vec<u32> = Vec::with_capacity(64);
+        stack.push(0u32);
+        while !stack.is_empty() {
+            let node_index = match stack.pop() {
+                Some(value) => value,
+                None => break,
+            };
+            if node_index as usize >= self.nodes.len() {
+                continue;
+            }
+            let node = self.nodes[node_index as usize];
+            if node.count > 0 {
+                let first = node.left as usize;
+                let count = node.count as usize;
+                for k in 0..count {
+                    let slot = first + k;
+                    if slot >= self.order.len() {
+                        break;
+                    }
+                    let original = self.order[slot] as usize;
+                    if original >= self.triangles.len() {
+                        break;
+                    }
+                    if self.triangles[original].intersect(ray, t_min, t_max).is_some() {
+                        return true;
+                    }
+                }
+            } else {
+                let left = node.left;
+                let right = node.right;
+                if (left as usize) < self.nodes.len()
+                    && ray
+                        .intersect_box_range(self.nodes[left as usize].bounds, t_min, t_max)
+                        .is_some()
+                {
+                    stack.push(left);
+                }
+                if (right as usize) < self.nodes.len()
+                    && ray
+                        .intersect_box_range(self.nodes[right as usize].bounds, t_min, t_max)
+                        .is_some()
+                {
+                    stack.push(right);
+                }
+            }
+        }
+        false
+    }
+
+    /// Checks structural bounds and index ranges of every reachable node.
+    pub fn validate(&self) -> bool {
+        if self.triangles.is_empty() {
+            return self.nodes.is_empty();
+        }
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let mut seen = Vec::with_capacity(self.nodes.len());
+        for _ in 0..self.nodes.len() {
+            seen.push(false);
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0u32);
+        let mut visited = 0usize;
+        while !stack.is_empty() {
+            let node_index = match stack.pop() {
+                Some(value) => value,
+                None => break,
+            };
+            if node_index as usize >= self.nodes.len() {
+                return false;
+            }
+            if seen[node_index as usize] {
+                return false;
+            }
+            seen[node_index as usize] = true;
+            visited = visited + 1;
+            let node = self.nodes[node_index as usize];
+            if node.depth > self.max_depth {
+                return false;
+            }
+            if node.count > 0 {
+                let first = node.left as usize;
+                let count = node.count as usize;
+                if count > (self.config.max_leaf_size as usize) && node.depth < 64 {
+                    return false;
+                }
+                if first + count > self.order.len() {
+                    return false;
+                }
+                for k in 0..count {
+                    if self.order[first + k] as usize >= self.triangles.len() {
+                        return false;
+                    }
+                }
+            } else {
+                if node.left as usize >= self.nodes.len() || node.right as usize >= self.nodes.len() {
+                    return false;
+                }
+                stack.push(node.left);
+                stack.push(node.right);
+            }
+        }
+        visited == self.nodes.len()
+    }
+}

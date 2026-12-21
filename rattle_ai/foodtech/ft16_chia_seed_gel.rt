@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: ft16_chia_seed_gel (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_chia_gel_seeds(scene: &mut Scene, center: Vec3, t: f64) {
+    let seed_mat = pbr(Color::new(0.06, 0.04, 0.03), 0.7, 0.0, 0);
+    let gel_mat = PBRMaterial::new(Color::new(0.85, 0.82, 0.75))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.14, 0.12), 0.08)
+        .with_pattern(0);
+
+    let num_seeds = 18;
+    let mut i = 0;
+    while i < num_seeds {
+        let a = rand_unit(i, 0, 0) * 2.0 * PI;
+        let r = 0.02 + rand_unit(i, 1, 0) * 0.12;
+        let h = (rand_unit(i, 2, 0) - 0.5) * 0.03;
+        let sx = center.x + a.cos() * r;
+        let sy = center.y + h;
+        let sz = center.z + a.sin() * r;
+        let seed_pos = Vec3::new(sx, sy, sz);
+
+        let rx = rand_unit(i, 3, 0) * PI;
+        let ry = rand_unit(i, 4, 0) * PI;
+        let rz = rand_unit(i, 5, 0) * PI;
+        let xf = xf_at(seed_pos, rx, ry, rz);
+        add_ellipsoid(scene, xf, 0.008, 0.004, 0.005, seed_mat);
+
+        i += 1;
+    }
+
+    let num_gel = 12;
+    let mut j = 0;
+    while j < num_gel {
+        let ga = rand_unit(j, 10, 1) * 2.0 * PI;
+        let gr = 0.04 + rand_unit(j, 11, 1) * 0.14;
+        let gh = (rand_unit(j, 12, 1) - 0.5) * 0.04;
+        let gx = center.x + ga.cos() * gr;
+        let gy = center.y + gh + 0.01;
+        let gz = center.z + ga.sin() * gr;
+        let gel_pos = Vec3::new(gx, gy, gz);
+
+        let base_r = 0.018 + rand_unit(j, 13, 1) * 0.015;
+        let swell = 1.0 + t * 0.6;
+        let gel_r = base_r * swell;
+
+        let xf = xf_at(gel_pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, gel_r, Vec3::new(1.0, 0.85, 1.0), gel_mat);
+
+        j += 1;
+    }
+
+    let num_outer = 8;
+    let mut k = 0;
+    while k < num_outer {
+        let oa = rand_unit(k, 20, 2) * 2.0 * PI;
+        let orad = 0.16 + rand_unit(k, 21, 2) * 0.06;
+        let oh = (rand_unit(k, 22, 2) - 0.5) * 0.02;
+        let ox = center.x + oa.cos() * orad;
+        let oy = center.y + oh;
+        let oz = center.z + oa.sin() * orad;
+        let outer_pos = Vec3::new(ox, oy, oz);
+
+        let outer_r = 0.012 + rand_unit(k, 23, 2) * 0.01;
+        let xf = xf_at(outer_pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, outer_r, Vec3::new(1.0, 0.9, 1.0), gel_mat);
+
+        k += 1;
+    }
+}

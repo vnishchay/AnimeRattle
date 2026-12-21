@@ -1,0 +1,560 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_covered_wagon(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.35, 0.18)).with_roughness(0.75).with_metalness(0.0).with_pattern(7u32);
+    let dark_wood = PBRMaterial::new(Color::new(0.40, 0.25, 0.12)).with_roughness(0.80).with_metalness(0.0).with_pattern(7u32);
+    let canvas = PBRMaterial::new(Color::new(0.92, 0.88, 0.78)).with_roughness(0.90).with_metalness(0.0);
+    let iron = PBRMaterial::new(Color::new(0.30, 0.30, 0.32)).with_roughness(0.40).with_metalness(0.80);
+
+    // Wagon bed (floor)
+    let bed_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, bed_xf, 3.2 * scale, 0.12 * scale, 1.4 * scale, 0.02 * scale, wood);
+
+    // Side rails
+    let rail_h = 0.35 * scale;
+    let rail_y = 0.55 * scale + 0.06 * scale + rail_h * 0.5;
+    let left_rail = xf_child(root, Vec3::new(0.0, rail_y, 0.7 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, left_rail, 3.0 * scale, rail_h, 0.06 * scale, wood);
+    let right_rail = xf_child(root, Vec3::new(0.0, rail_y, -0.7 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, right_rail, 3.0 * scale, rail_h, 0.06 * scale, wood);
+
+    // Front and back boards
+    let front_board = xf_child(root, Vec3::new(1.5 * scale, rail_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, front_board, 0.06 * scale, rail_h, 1.34 * scale, wood);
+    let back_board = xf_child(root, Vec3::new(-1.5 * scale, rail_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, back_board, 0.06 * scale, rail_h, 1.34 * scale, wood);
+
+    // Canopy support bows (vertical posts)
+    let bow_base_y = rail_y + rail_h * 0.5;
+    let mut i = 0.0f64;
+    while i < 6.0 {
+        let bx = -1.2 * scale + i * 0.48 * scale;
+        let lpost = xf_child(root, Vec3::new(bx, bow_base_y + 0.45 * scale, 0.6 * scale), 0.0, 0.0, 0.0);
+        add_cylinder(scene, lpost, 0.025 * scale, 0.9 * scale, dark_wood);
+        let rpost = xf_child(root, Vec3::new(bx, bow_base_y + 0.45 * scale, -0.6 * scale), 0.0, 0.0, 0.0);
+        add_cylinder(scene, rpost, 0.025 * scale, 0.9 * scale, dark_wood);
+        i += 1.0;
+    }
+
+    // Canvas canopy — horizontal cylinder rotated 90° on Z to lie along X
+    let canopy_xf = xf_child(root, Vec3::new(0.0, bow_base_y + 0.9 * scale, 0.0), 0.0, 0.0, PI * 0.5);
+    add_cylinder(scene, canopy_xf, 0.72 * scale, 2.8 * scale, canvas);
+
+    // Wheels (4 large wooden wheels with spokes)
+    let wheel_positions = [
+        Vec3::new(1.0 * scale, 0.45 * scale, 0.85 * scale),
+        Vec3::new(1.0 * scale, 0.45 * scale, -0.85 * scale),
+        Vec3::new(-1.0 * scale, 0.35 * scale, 0.85 * scale),
+        Vec3::new(-1.0 * scale, 0.35 * scale, -0.85 * scale),
+    ];
+    let radii = [0.45 * scale, 0.45 * scale, 0.35 * scale, 0.35 * scale];
+    let mut w = 0usize;
+    while w < 4 {
+        let wxf = xf_child(root, wheel_positions[w], PI * 0.5, 0.0, 0.0);
+        let r = radii[w];
+        // Rim (torus approximated by cylinder shell)
+        add_cylinder(scene, wxf, r, 0.08 * scale, dark_wood);
+        // Hub
+        let hub_xf = xf_child(wxf, Vec3::zero(), 0.0, 0.0, 0.0);
+        add_cylinder(scene, hub_xf, 0.06 * scale, 0.12 * scale, iron);
+        // Spokes
+        let mut s = 0.0f64;
+        while s < 8.0 {
+            let angle = s * PI / 4.0;
+            let sx = (angle.cos()) * r * 0.45;
+            let sy = (angle.sin()) * r * 0.45;
+            let spoke_xf = xf_child(wxf, Vec3::new(sx, sy, 0.0), 0.0, 0.0, angle);
+            add_box(scene, spoke_xf, r * 0.85, 0.03 * scale, 0.03 * scale, dark_wood);
+            s += 1.0;
+        }
+        w += 1;
+    }
+
+    // Tongue / hitch at front
+    let tongue_xf = xf_child(root, Vec3::new(2.2 * scale, 0.40 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, tongue_xf, 1.4 * scale, 0.07 * scale, 0.07 * scale, dark_wood);
+
+    // Axle bars
+    let front_axle = xf_child(root, Vec3::new(1.0 * scale, 0.45 * scale, 0.0), PI * 0.5, 0.0, 0.0);
+    add_cylinder(scene, front_axle, 0.03 * scale, 1.7 * scale, iron);
+    let rear_axle = xf_child(root, Vec3::new(-1.0 * scale, 0.35 * scale, 0.0), PI * 0.5, 0.0, 0.0);
+    add_cylinder(scene, rear_axle, 0.03 * scale, 1.7 * scale, iron);
+}
+
+pub fn lego_desert_sign(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Weathered wooden post material
+    let wood_mat = PBRMaterial::new(Color::new(0.45, 0.32, 0.18))
+        .with_roughness(0.85)
+        .with_metalness(0.0)
+        .with_bump(0.6);
+
+    // Signboard materials - faded painted wood
+    let sign_mat_a = PBRMaterial::new(Color::new(0.72, 0.58, 0.30))
+        .with_roughness(0.78)
+        .with_metalness(0.0)
+        .with_bump(0.4);
+
+    let sign_mat_b = PBRMaterial::new(Color::new(0.65, 0.48, 0.22))
+        .with_roughness(0.80)
+        .with_metalness(0.0)
+        .with_bump(0.4);
+
+    // Main post - tall cylinder anchored at ground
+    let post_h = 2.8 * s;
+    let post_r = 0.10 * s;
+    let post_xf = xf_child(root, Vec3::new(0.0, post_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, post_xf, post_r, post_h, wood_mat);
+
+    // Upper arrow signboard pointing right, slight tilt
+    let sign_w = 1.4 * s;
+    let sign_h = 0.35 * s;
+    let sign_d = 0.06 * s;
+    let upper_y = 2.3 * s;
+    let upper_xf = xf_child(root, Vec3::new(0.35 * s, upper_y, 0.0), 0.0, 0.0, 0.08);
+    add_round_box(scene, upper_xf, sign_w, sign_h, sign_d, 0.02 * s, sign_mat_a);
+
+    // Lower arrow signboard pointing left, opposite tilt
+    let lower_y = 1.7 * s;
+    let lower_xf = xf_child(root, Vec3::new(-0.30 * s, lower_y, 0.0), 0.0, 0.0, -0.06);
+    add_round_box(scene, lower_xf, sign_w * 0.9, sign_h * 0.85, sign_d, 0.02 * s, sign_mat_b);
+
+    // Desert stones at base
+    let stone_mat = PBRMaterial::new(Color::new(0.62, 0.55, 0.42))
+        .with_roughness(0.92)
+        .with_metalness(0.0)
+        .with_bump(0.7);
+
+    let stone_mat2 = PBRMaterial::new(Color::new(0.55, 0.48, 0.38))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_bump(0.8);
+
+    let stone_r = 0.12 * s;
+    let stone_y = stone_r * 0.6;
+
+    // Stone cluster around base
+    let s1_xf = xf_child(root, Vec3::new(0.18 * s, stone_y, 0.12 * s), 0.0, 0.4, 0.0);
+    add_ellipsoid(scene, s1_xf, stone_r, stone_r * 0.6, stone_r * 0.8, stone_mat);
+
+    let s2_xf = xf_child(root, Vec3::new(-0.15 * s, stone_y * 0.8, -0.18 * s), 0.0, 1.1, 0.0);
+    add_ellipsoid(scene, s2_xf, stone_r * 0.8, stone_r * 0.5, stone_r * 0.7, stone_mat2);
+
+    let s3_xf = xf_child(root, Vec3::new(0.08 * s, stone_y * 0.7, -0.22 * s), 0.0, 2.0, 0.0);
+    add_ellipsoid(scene, s3_xf, stone_r * 0.6, stone_r * 0.45, stone_r * 0.55, stone_mat);
+
+    let s4_xf = xf_child(root, Vec3::new(-0.22 * s, stone_y * 0.6, 0.15 * s), 0.0, 0.7, 0.0);
+    add_ellipsoid(scene, s4_xf, stone_r * 0.7, stone_r * 0.4, stone_r * 0.6, stone_mat2);
+
+    // Small pebble
+    let s5_xf = xf_child(root, Vec3::new(0.25 * s, stone_r * 0.3, -0.08 * s), 0.0, 1.5, 0.0);
+    add_ellipsoid(scene, s5_xf, stone_r * 0.4, stone_r * 0.3, stone_r * 0.35, stone_mat);
+}
+
+pub fn lego_mesa_arch(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let stone = PBRMaterial::new(Color::new(0.72, 0.32, 0.18)).with_roughness(0.88).with_metalness(0.0).with_bump(0.75).with_pattern(12u32);
+    let stone_dark = PBRMaterial::new(Color::new(0.55, 0.22, 0.12)).with_roughness(0.92).with_metalness(0.0).with_bump(0.85).with_pattern(12u32);
+    let stone_light = PBRMaterial::new(Color::new(0.82, 0.48, 0.28)).with_roughness(0.82).with_metalness(0.0).with_bump(0.6).with_pattern(12u32);
+
+    let lx = 1.8 * s;
+    let rx = -1.8 * s;
+    let tower_w = 1.4 * s;
+    let tower_d = 1.6 * s;
+
+    // Left tower — stacked segments with slight taper and offsets
+    let segs = 5.0f64;
+    let mut i = 0.0f64;
+    while i < segs {
+        let t = i / segs;
+        let seg_h = (0.9 - t * 0.12) * s;
+        let taper = 1.0 - t * 0.15;
+        let ox = (fract(i * 3.7) - 0.5) * 0.12 * s;
+        let oz = (fract(i * 5.3) - 0.5) * 0.10 * s;
+        let y_off = pos.y + i * 0.88 * s;
+        let xf = xf_child(root, Vec3::new(lx + ox, y_off - pos.y, oz), 0.0, 0.0, (fract(i * 2.1) - 0.5) * 0.06);
+        let mat = if i % 2.0 == 0.0 { stone.clone() } else { stone_dark.clone() };
+        add_round_box(scene, xf, tower_w * taper, seg_h, tower_d * taper, 0.08 * s, mat);
+        i += 1.0;
+    }
+
+    // Right tower — stacked segments
+    i = 0.0;
+    while i < segs {
+        let t = i / segs;
+        let seg_h = (0.9 - t * 0.12) * s;
+        let taper = 1.0 - t * 0.15;
+        let ox = (fract(i * 4.1) - 0.5) * 0.14 * s;
+        let oz = (fract(i * 6.7) - 0.5) * 0.11 * s;
+        let y_off = pos.y + i * 0.88 * s;
+        let xf = xf_child(root, Vec3::new(rx + ox, y_off - pos.y, oz), 0.0, 0.0, (fract(i * 3.3) - 0.5) * 0.07);
+        let mat = if i % 2.0 == 0.0 { stone_dark.clone() } else { stone.clone() };
+        add_round_box(scene, xf, tower_w * taper, seg_h, tower_d * taper, 0.08 * s, mat);
+        i += 1.0;
+    }
+
+    // Bridge — thick sandstone span connecting the towers at top
+    let bridge_y = pos.y + 4.6 * s;
+    let bridge_xf = xf_child(root, Vec3::new(0.0, bridge_y - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, bridge_xf, 4.2 * s, 0.7 * s, 1.3 * s, 0.12 * s, stone_light.clone());
+
+    // Bridge underside — slightly narrower, darker
+    let under_xf = xf_child(root, Vec3::new(0.0, bridge_y - pos.y - 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, under_xf, 3.6 * s, 0.3 * s, 1.1 * s, 0.06 * s, stone_dark.clone());
+
+    // Cap stones on left tower
+    let cap_l = xf_child(root, Vec3::new(lx, 4.8 * s, 0.0), 0.0, 0.0, 0.04);
+    add_round_box(scene, cap_l, tower_w * 0.7, 0.35 * s, tower_d * 0.7, 0.06 * s, stone_light.clone());
+
+    // Cap stones on right tower
+    let cap_r = xf_child(root, Vec3::new(rx, 4.8 * s, 0.0), 0.0, 0.0, -0.03);
+    add_round_box(scene, cap_r, tower_w * 0.7, 0.35 * s, tower_d * 0.7, 0.06 * s, stone_light.clone());
+
+    // Scree / talus blocks at base
+    let mut j = 0.0f64;
+    while j < 6.0 {
+        let angle = j * 1.05 + 0.3;
+        let dist = (1.2 + fract(j * 7.1) * 1.0) * s;
+        let bx = (if j < 3.0 { lx } else { rx }) + angle.cos() * dist * 0.5;
+        let bz = angle.sin() * dist * 0.4;
+        let bw = (0.3 + fract(j * 3.9) * 0.35) * s;
+        let bh = (0.2 + fract(j * 5.1) * 0.25) * s;
+        let xf = xf_child(root, Vec3::new(bx, bh * 0.5, bz), 0.0, fract(j * 2.3) * 0.3, fract(j * 4.7) * 0.2);
+        add_round_box(scene, xf, bw, bh, bw * 0.9, 0.04 * s, stone.clone());
+        j += 1.0;
+    }
+
+    // Warm accent light inside the arch opening
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 2.5 * s, 0.0)),
+        color: Color::new(1.0, 0.75, 0.45),
+        intensity: 2.5 * scale,
+    });
+}
+
+pub fn lego_mine_entrance(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let rock = PBRMaterial::new(Color::new(0.45, 0.12, 0.10)).with_roughness(0.92).with_bump(0.8);
+    let timber = PBRMaterial::new(Color::new(0.38, 0.24, 0.10)).with_roughness(0.82).with_bump(0.5);
+    let dark = PBRMaterial::new(Color::new(0.02, 0.02, 0.02)).with_roughness(0.95);
+    let iron = PBRMaterial::new(Color::new(0.18, 0.17, 0.16)).with_roughness(0.55).with_metalness(0.7);
+    let lantern_glass = PBRMaterial::new(Color::new(1.0, 0.82, 0.42)).with_roughness(0.2).with_emissive(Color::new(1.0, 0.72, 0.28), 2.5);
+
+    // Rock face with recessed tunnel opening
+    let rf_l = xf_child(root, Vec3::new(-1.6 * scale, 1.5 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rf_l, 1.2 * scale, 3.0 * scale, 1.0 * scale, 0.08 * scale, rock);
+    let rf_r = xf_child(root, Vec3::new(1.6 * scale, 1.5 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rf_r, 1.2 * scale, 3.0 * scale, 1.0 * scale, 0.08 * scale, rock);
+    let rf_top = xf_child(root, Vec3::new(0.0, 2.6 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rf_top, 4.4 * scale, 0.8 * scale, 1.0 * scale, 0.08 * scale, rock);
+
+    // Dark tunnel mouth (recessed)
+    let tunnel = xf_child(root, Vec3::new(0.0, 1.1 * scale, -0.15 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, tunnel, 2.0 * scale, 2.2 * scale, 0.7 * scale, dark);
+
+    // Left timber post
+    let lp = xf_child(root, Vec3::new(-1.0 * scale, 1.15 * scale, 0.35 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, lp, 0.28 * scale, 2.3 * scale, 0.28 * scale, 0.04 * scale, timber);
+    // Right timber post
+    let rp = xf_child(root, Vec3::new(1.0 * scale, 1.15 * scale, 0.35 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, rp, 0.28 * scale, 2.3 * scale, 0.28 * scale, 0.04 * scale, timber);
+
+    // Lintel beam
+    let lintel = xf_child(root, Vec3::new(0.0, 2.35 * scale, 0.35 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, lintel, 2.56 * scale, 0.30 * scale, 0.30 * scale, 0.04 * scale, timber);
+
+    // Diagonal braces
+    let bl = xf_child(root, Vec3::new(-0.72 * scale, 1.9 * scale, 0.35 * scale), 0.0, 0.0, 0.6);
+    add_round_box(scene, bl, 0.16 * scale, 0.7 * scale, 0.16 * scale, 0.03 * scale, timber);
+    let br = xf_child(root, Vec3::new(0.72 * scale, 1.9 * scale, 0.35 * scale), 0.0, 0.0, -0.6);
+    add_round_box(scene, br, 0.16 * scale, 0.7 * scale, 0.16 * scale, 0.03 * scale, timber);
+
+    // Iron bracket for lantern
+    let bracket = xf_child(root, Vec3::new(0.0, 2.15 * scale, 0.55 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, bracket, 0.06 * scale, 0.18 * scale, 0.06 * scale, iron);
+
+    // Lantern body
+    let lantern = xf_child(root, Vec3::new(0.0, 1.92 * scale, 0.6 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, lantern, 0.18 * scale, 0.22 * scale, 0.18 * scale, lantern_glass);
+
+    // Lantern cap
+    let cap = xf_child(root, Vec3::new(0.0, 2.06 * scale, 0.6 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, cap, 0.22 * scale, 0.04 * scale, 0.22 * scale, iron);
+
+    // Point light from lantern (world-space position computed manually)
+    let cos_y = (1.0 - yaw * yaw * 0.5).max(0.0); // approximate; just use direct offset for yaw=0
+    let lpos = pos.add(Vec3::new(0.0, 1.92 * scale, 0.6 * scale));
+    scene.add_point_light(PointLight {
+        position: lpos,
+        color: Color::new(1.0, 0.72, 0.28),
+        intensity: 4.0,
+    });
+}
+
+pub fn lego_rail_water_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.42, 0.28, 0.14)).with_roughness(0.85).with_metalness(0.0).with_pattern(7);
+    let dark_wood = PBRMaterial::new(Color::new(0.30, 0.18, 0.08)).with_roughness(0.90).with_metalness(0.0).with_pattern(7);
+    let iron = PBRMaterial::new(Color::new(0.35, 0.33, 0.30)).with_roughness(0.55).with_metalness(0.70).with_pattern(9);
+    let shingle = PBRMaterial::new(Color::new(0.25, 0.20, 0.15)).with_roughness(0.92).with_metalness(0.0);
+
+    let leg_h = 5.0 * scale;
+    let leg_r = 0.18 * scale;
+    let spread = 1.6 * scale;
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let a = i * PI / 2.0 + PI / 4.0;
+        let lx = a.cos() * spread;
+        let lz = a.sin() * spread;
+        let leg_xf = xf_child(root, Vec3::new(lx, leg_h * 0.5, lz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, leg_xf, leg_r, leg_h, dark_wood);
+        i += 1.0;
+    }
+
+    let brace_y = [1.5 * scale, 3.2 * scale];
+    let mut bi = 0usize;
+    while bi < 2 {
+        let bxf = xf_child(root, Vec3::new(0.0, brace_y[bi], 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, bxf, 0.08 * scale, spread * 2.2, dark_wood);
+        let bxf2 = xf_child(root, Vec3::new(0.0, brace_y[bi], 0.0), 0.0, PI / 2.0, 0.0);
+        add_cylinder(scene, bxf2, 0.08 * scale, spread * 2.2, dark_wood);
+        bi += 1;
+    }
+
+    let tank_r = 2.0 * scale;
+    let tank_h = 3.0 * scale;
+    let tank_base = leg_h + 0.1 * scale;
+    let tank_xf = xf_child(root, Vec3::new(0.0, tank_base + tank_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, tank_xf, tank_r, tank_h, wood);
+
+    let hoop_count = 3usize;
+    let mut hi = 0usize;
+    while hi < hoop_count {
+        let t = (hi as f64 + 1.0) / (hoop_count as f64 + 1.0);
+        let hy = tank_base + tank_h * t;
+        let hoop_xf = xf_child(root, Vec3::new(0.0, hy, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, hoop_xf, tank_r + 0.06 * scale, 0.15 * scale, iron);
+        hi += 1;
+    }
+
+    let roof_h = 1.4 * scale;
+    let roof_xf = xf_child(root, Vec3::new(0.0, tank_base + tank_h + roof_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, roof_xf, tank_r + 0.3 * scale, roof_h, shingle);
+
+    let spout_len = 2.5 * scale;
+    let spout_r = 0.12 * scale;
+    let spout_y = tank_base + 0.5 * scale;
+    let spout_xf = xf_child(root, Vec3::new(tank_r + spout_len * 0.5, spout_y, 0.0), 0.0, 0.0, PI / 2.0);
+    add_cylinder(scene, spout_xf, spout_r, spout_len, iron);
+
+    let elbow_xf = xf_child(root, Vec3::new(tank_r + spout_len, spout_y - 0.4 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, elbow_xf, spout_r, 0.8 * scale, iron);
+}
+
+pub fn lego_saloon_facade(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood_dark = PBRMaterial::new(Color::new(0.35, 0.20, 0.10)).with_roughness(0.85).with_metalness(0.0).with_bump(0.7);
+    let wood_mid = PBRMaterial::new(Color::new(0.50, 0.30, 0.15)).with_roughness(0.80).with_metalness(0.0).with_bump(0.6);
+    let wood_light = PBRMaterial::new(Color::new(0.60, 0.40, 0.22)).with_roughness(0.75).with_metalness(0.0).with_bump(0.5);
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.5)).with_roughness(0.3).with_metalness(0.0).with_emissive(Color::new(1.0, 0.7, 0.3), 2.5);
+
+    // Main building body
+    let body_xf = xf_child(root, Vec3::new(0.0, 1.2 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, body_xf, 3.0 * scale, 2.4 * scale, 2.0 * scale, 0.02 * scale, wood_dark);
+
+    // False-front parapet (taller front face)
+    let parapet_xf = xf_child(root, Vec3::new(0.0, 3.0 * scale, -1.0 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, parapet_xf, 3.2 * scale, 1.2 * scale, 0.15 * scale, 0.03 * scale, wood_mid);
+
+    // Parapet decorative trim top
+    let trim_xf = xf_child(root, Vec3::new(0.0, 3.65 * scale, -1.0 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, trim_xf, 3.4 * scale, 0.12 * scale, 0.20 * scale, wood_light);
+
+    // Boardwalk porch floor
+    let porch_xf = xf_child(root, Vec3::new(0.0, 0.05 * scale, -1.8 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, porch_xf, 3.2 * scale, 0.10 * scale, 1.6 * scale, wood_mid);
+
+    // Porch roof overhang
+    let roof_xf = xf_child(root, Vec3::new(0.0, 2.2 * scale, -1.8 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, roof_xf, 3.4 * scale, 0.08 * scale, 1.7 * scale, wood_dark);
+
+    // 4 porch posts
+    let post_xs = [-1.3, -0.45, 0.45, 1.3];
+    let mut i = 0;
+    while i < 4 {
+        let px = post_xs[i] * scale;
+        let post_xf = xf_child(root, Vec3::new(px, 1.1 * scale, -2.4 * scale), 0.0, 0.0, 0.0);
+        add_cylinder(scene, post_xf, 0.06 * scale, 2.2 * scale, wood_light);
+        i += 1;
+    }
+
+    // Batwing swinging doors (two half-height panels)
+    let door_l_xf = xf_child(root, Vec3::new(-0.35 * scale, 0.9 * scale, -1.05 * scale), 0.0, 0.25, 0.0);
+    add_box(scene, door_l_xf, 0.55 * scale, 0.9 * scale, 0.06 * scale, wood_light);
+    let door_r_xf = xf_child(root, Vec3::new(0.35 * scale, 0.9 * scale, -1.05 * scale), 0.0, -0.25, 0.0);
+    add_box(scene, door_r_xf, 0.55 * scale, 0.9 * scale, 0.06 * scale, wood_light);
+
+    // Glowing windows (two on facade)
+    let win_l_xf = xf_child(root, Vec3::new(-0.9 * scale, 1.8 * scale, -1.02 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, win_l_xf, 0.5 * scale, 0.6 * scale, 0.05 * scale, glow_mat);
+    let win_r_xf = xf_child(root, Vec3::new(0.9 * scale, 1.8 * scale, -1.02 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, win_r_xf, 0.5 * scale, 0.6 * scale, 0.05 * scale, glow_mat);
+
+    // Warm interior light spill
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.5 * scale, -1.5 * scale)),
+        color: Color::new(1.0, 0.75, 0.35),
+        intensity: 3.0 * scale,
+    });
+}
+
+pub fn lego_sheriff_office(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.38, 0.22)).with_roughness(0.82).with_metalness(0.0).with_bump(0.5);
+    let dark_wood = PBRMaterial::new(Color::new(0.38, 0.25, 0.14)).with_roughness(0.85).with_metalness(0.0).with_bump(0.4);
+    let iron = PBRMaterial::new(Color::new(0.35, 0.35, 0.38)).with_roughness(0.45).with_metalness(0.85);
+    let gold = PBRMaterial::new(Color::new(0.95, 0.82, 0.25)).with_roughness(0.25).with_metalness(0.9);
+    let roof_mat = PBRMaterial::new(Color::new(0.30, 0.22, 0.15)).with_roughness(0.78).with_metalness(0.0).with_bump(0.3);
+
+    // Main building body
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0), 3.6 * scale, 2.8 * scale, 2.8 * scale, 0.04 * scale, wood);
+
+    // Porch floor (raised platform)
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.0, 1.8 * scale), 0.0, 0.0, 0.0), 3.4 * scale, 0.15 * scale, 1.0 * scale, 0.02 * scale, dark_wood);
+
+    // Porch posts (4 vertical)
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let px = if i < 2.0 { -1.4 * scale } else { 1.4 * scale };
+        let pz = if i % 2.0 < 1.0 { 2.2 * scale } else { 1.5 * scale };
+        add_capsule(scene, xf_child(root, Vec3::new(px, 1.4 * scale, pz), 0.0, 0.0, 0.0), 0.06 * scale, 2.6 * scale, dark_wood);
+        i += 1.0;
+    }
+
+    // Porch roof overhang
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 2.75 * scale, 1.7 * scale), 0.0, 0.0, 0.0), 3.6 * scale, 0.12 * scale, 1.2 * scale, 0.02 * scale, roof_mat);
+
+    // Roof fascia board (front face above porch)
+    add_box(scene, xf_child(root, Vec3::new(0.0, 2.55 * scale, 2.35 * scale), 0.0, 0.0, 0.0), 3.6 * scale, 0.4 * scale, 0.08 * scale, dark_wood);
+
+    // Sheriff star badge on fascia (golden ellipsoid as base + small box points)
+    let badge_pos = Vec3::new(0.0, 2.55 * scale, 2.42 * scale);
+    add_ellipsoid(scene, xf_child(root, badge_pos, 0.0, 0.0, 0.0), 0.18 * scale, 0.18 * scale, 0.04 * scale, gold);
+    // Star points (5 radiating thin boxes)
+    let mut j = 0.0f64;
+    while j < 5.0 {
+        let angle = j * 2.0 * PI / 5.0 - PI / 2.0;
+        let sx = angle.cos() * 0.12 * scale;
+        let sy = angle.sin() * 0.12 * scale;
+        let star_xf = xf_child(root, badge_pos.add(Vec3::new(sx, sy, 0.0)), 0.0, 0.0, angle);
+        add_box(scene, star_xf, 0.08 * scale, 0.08 * scale, 0.03 * scale, gold);
+        j += 1.0;
+    }
+
+    // Jail window frame (recessed dark area on left wall)
+    add_box(scene, xf_child(root, Vec3::new(-1.82 * scale, 1.6 * scale, 0.0), 0.0, 0.0, 0.0), 0.08 * scale, 1.0 * scale, 0.8 * scale, PBRMaterial::new(Color::new(0.08, 0.06, 0.04)).with_roughness(0.9));
+
+    // Iron jail bars (5 vertical bars across the window)
+    let mut k = 0.0f64;
+    while k < 5.0 {
+        let bz = -0.3 * scale + k * 0.15 * scale;
+        add_capsule(scene, xf_child(root, Vec3::new(-1.84 * scale, 1.6 * scale, bz), 0.0, 0.0, 0.0), 0.025 * scale, 0.9 * scale, iron);
+        k += 1.0;
+    }
+
+    // Horizontal bar across middle of window
+    add_capsule(scene, xf_child(root, Vec3::new(-1.84 * scale, 1.6 * scale, 0.0), PI / 2.0, 0.0, 0.0), 0.025 * scale, 0.7 * scale, iron);
+
+    // Second barred window (right wall)
+    add_box(scene, xf_child(root, Vec3::new(1.82 * scale, 1.6 * scale, 0.0), 0.0, 0.0, 0.0), 0.08 * scale, 0.8 * scale, 0.6 * scale, PBRMaterial::new(Color::new(0.08, 0.06, 0.04)).with_roughness(0.9));
+    let mut m = 0.0f64;
+    while m < 4.0 {
+        let bz = -0.2 * scale + m * 0.14 * scale;
+        add_capsule(scene, xf_child(root, Vec3::new(1.84 * scale, 1.6 * scale, bz), 0.0, 0.0, 0.0), 0.025 * scale, 0.7 * scale, iron);
+        m += 1.0;
+    }
+
+    // Door (front center)
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.9 * scale, 1.42 * scale), 0.0, 0.0, 0.0), 0.6 * scale, 1.8 * scale, 0.06 * scale, dark_wood);
+
+    // SHERIFF sign board above door
+    add_box(scene, xf_child(root, Vec3::new(0.0, 2.1 * scale, 1.44 * scale), 0.0, 0.0, 0.0), 1.2 * scale, 0.3 * scale, 0.05 * scale, PBRMaterial::new(Color::new(0.9, 0.85, 0.7)).with_roughness(0.7));
+
+    scene.add_point_light(PointLight { position: pos.add(Vec3::new(0.0, 2.0 * scale, 2.0 * scale)), color: Color::new(1.0, 0.9, 0.6), intensity: 3.0 });
+}
+
+pub fn lego_windmill_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.55, 0.38, 0.22)).with_roughness(0.75).with_metalness(0.0).with_pattern(2u32);
+    let metal = PBRMaterial::new(Color::new(0.72, 0.72, 0.75)).with_roughness(0.3).with_metalness(0.85).with_pattern(4u32);
+    let vane_mat = PBRMaterial::new(Color::new(0.6, 0.15, 0.1)).with_roughness(0.5).with_metalness(0.1);
+
+    let leg_len = 1.8 * scale;
+    let base_spread = 0.55 * scale;
+    let top_spread = 0.18 * scale;
+    let leg_r = 0.045 * scale;
+
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let a = i * PI / 2.0 + PI / 4.0;
+        let bx = a.cos() * base_spread;
+        let bz = a.sin() * base_spread;
+        let tx = a.cos() * top_spread;
+        let tz = a.sin() * top_spread;
+        let mx = (bx + tx) * 0.5;
+        let mz = (bz + tz) * 0.5;
+        let my = leg_len * 0.5;
+        let tilt = ((base_spread - top_spread) / leg_len).atan();
+        let lx = xf_child(root, Vec3::new(mx, my, mz), 0.0, 0.0, 0.0);
+        add_capsule(scene, lx, leg_r, leg_len, wood);
+        i += 1.0;
+    }
+
+    let hub_h = leg_len + 0.15 * scale;
+    let brace_mat = wood;
+    let mut j = 0.0f64;
+    while j < 3.0 {
+        let bh = 0.4 * scale + j * 0.55 * scale;
+        let bs = base_spread - (base_spread - top_spread) * (bh / leg_len);
+        let bxf = xf_child(root, Vec3::new(0.0, bh, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, bxf, bs * 2.2, 0.03 * scale, 0.03 * scale, brace_mat);
+        let bxf2 = xf_child(root, Vec3::new(0.0, bh, 0.0), 0.0, PI / 2.0, 0.0);
+        add_box(scene, bxf2, 0.03 * scale, 0.03 * scale, bs * 2.2, brace_mat);
+        j += 1.0;
+    }
+
+    let nacelle = xf_child(root, Vec3::new(0.0, hub_h, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, nacelle, 0.18 * scale, 0.14 * scale, 0.35 * scale, metal);
+
+    let tail_arm = xf_child(root, Vec3::new(0.0, hub_h, 0.35 * scale), 0.0, 0.0, 0.0);
+    add_capsule(scene, tail_arm, 0.025 * scale, 0.5 * scale, metal);
+    let tail_vane = xf_child(root, Vec3::new(0.0, hub_h + 0.05 * scale, 0.55 * scale), 0.0, 0.0, 0.0);
+    add_box(scene, tail_vane, 0.01 * scale, 0.22 * scale, 0.18 * scale, vane_mat);
+
+    let rotor_angle = time * 2.5;
+    let hub_pos = Vec3::new(0.0, hub_h, -0.2 * scale);
+    let hub_xf = xf_child(root, hub_pos, 0.0, 0.0, 0.0);
+    add_cylinder(scene, hub_xf, 0.06 * scale, 0.08 * scale, metal);
+
+    let mut b = 0.0f64;
+    while b < 8.0 {
+        let ba = b * PI / 4.0 + rotor_angle;
+        let blade_len = 0.55 * scale;
+        let bx = ba.cos() * blade_len * 0.5;
+        let by = ba.sin() * blade_len * 0.5;
+        let blade_xf = xf_child(root, Vec3::new(bx, hub_h + by, -0.22 * scale), 0.0, 0.0, ba);
+        add_box(scene, blade_xf, blade_len, 0.06 * scale, 0.015 * scale, metal);
+        b += 1.0;
+    }
+}

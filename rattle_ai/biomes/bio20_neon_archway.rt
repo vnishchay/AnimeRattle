@@ -1,0 +1,93 @@
+// AnimeRattle AI-Native Module: bio20_neon_archway (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_neon_arch(scene: &mut Scene, pos: Vec3, t: f64) {
+    let pulse = 0.7 + 0.3 * (t * 3.0).sin();
+    let flicker = 0.85 + 0.15 * (t * 17.0 + pos.x * 5.0).sin();
+    let intensity = pulse * flicker;
+
+    let magenta = Color::new(1.0, 0.0, 0.8);
+    let cyan = Color::new(0.0, 0.9, 1.0);
+    let dark_metal = Color::new(0.05, 0.05, 0.08);
+    let wet_dark = Color::new(0.02, 0.02, 0.04);
+
+    let arch_h = 4.5;
+    let arch_w = 3.0;
+    let pillar_w = 0.35;
+    let pillar_d = 0.35;
+
+    // Left pillar
+    let lpos = pos.add(Vec3::new(-arch_w * 0.5, arch_h * 0.5, 0.0));
+    let pillar_mat = pbr(dark_metal, 0.3, 0.9, 0);
+    add_box(scene, xf_at(lpos, 0.0, 0.0, 0.0), pillar_w, arch_h, pillar_d, pillar_mat);
+
+    // Right pillar
+    let rpos = pos.add(Vec3::new(arch_w * 0.5, arch_h * 0.5, 0.0));
+    add_box(scene, xf_at(rpos, 0.0, 0.0, 0.0), pillar_w, arch_h, pillar_d, pillar_mat);
+
+    // Top beam
+    let tpos = pos.add(Vec3::new(0.0, arch_h + pillar_w * 0.5, 0.0));
+    add_box(scene, xf_at(tpos, 0.0, 0.0, 0.0), arch_w + pillar_w, pillar_w, pillar_d, pillar_mat);
+
+    // Neon strips on left pillar (magenta)
+    let neon_mat_m = PBRMaterial::new(magenta).with_roughness(0.1).with_metalness(0.0)
+        .with_emissive(magenta, 4.0 * intensity).with_pattern(0);
+    let neon_mat_c = PBRMaterial::new(cyan).with_roughness(0.1).with_metalness(0.0)
+        .with_emissive(cyan, 4.0 * intensity).with_pattern(0);
+
+    let strip_w = 0.06;
+    let segs = 8;
+    let mut i = 0.0;
+    while i < 1.0 {
+        let y = pos.y + i * arch_h;
+        // Left pillar magenta strips
+        let lp = pos.add(Vec3::new(-arch_w * 0.5 - pillar_w * 0.5 - strip_w * 0.5, y + arch_h / (segs as f64) * 0.5, 0.0));
+        add_box(scene, xf_at(lp, 0.0, 0.0, 0.0), strip_w, arch_h / segs as f64 * 0.7, pillar_d * 0.5, neon_mat_m);
+        // Right pillar cyan strips
+        let rp = pos.add(Vec3::new(arch_w * 0.5 + pillar_w * 0.5 + strip_w * 0.5, y + arch_h / (segs as f64) * 0.5, 0.0));
+        add_box(scene, xf_at(rp, 0.0, 0.0, 0.0), strip_w, arch_h / segs as f64 * 0.7, pillar_d * 0.5, neon_mat_c);
+        i += 1.0 / segs as f64;
+    }
+
+    // Top arch neon (magenta horizontal bar)
+    let top_neon_pos = pos.add(Vec3::new(0.0, arch_h + pillar_w + 0.05, 0.0));
+    add_box(scene, xf_at(top_neon_pos, 0.0, 0.0, 0.0), arch_w * 0.8, strip_w, strip_w, neon_mat_m);
+
+    // Second inner arch line (cyan)
+    let inner_neon_pos = pos.add(Vec3::new(0.0, arch_h - 0.3, 0.0));
+    add_box(scene, xf_at(inner_neon_pos, 0.0, 0.0, 0.0), arch_w * 0.6, strip_w, strip_w, neon_mat_c);
+
+    // Wet street ground plane
+    let ground_mat = pbr(wet_dark, 0.05, 0.8, 2);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, -0.05, 0.0)), 0.0, 0.0, 0.0), 8.0, 0.1, 6.0, ground_mat);
+
+    // Puddle reflections (small emissive ellipses on ground)
+    let puddle_mat_m = PBRMaterial::new(Color::new(0.3, 0.0, 0.25)).with_roughness(0.02).with_metalness(0.9)
+        .with_emissive(magenta, 0.5 * intensity).with_pattern(0);
+    let puddle_mat_c = PBRMaterial::new(Color::new(0.0, 0.2, 0.3)).with_roughness(0.02).with_metalness(0.9)
+        .with_emissive(cyan, 0.5 * intensity).with_pattern(0);
+
+    let mut p = 0;
+    while p < 5 {
+        let px = (rand_unit(p, 0, 0) - 0.5) * 4.0;
+        let pz = (rand_unit(p, 1, 0) - 0.5) * 3.0;
+        let puddle_pos = pos.add(Vec3::new(px, 0.01, pz));
+        let mat = if p % 2 == 0 { puddle_mat_m } else { puddle_mat_c };
+        add_ellipsoid(scene, xf_at(puddle_pos, 0.0, 0.0, 0.0), 0.3 + rand_unit(p, 2, 0) * 0.2, 0.01, 0.2 + rand_unit(p, 3, 0) * 0.15, mat);
+        p += 1;
+    }
+
+    // Point lights for neon glow
+    let glow_l = pos.add(Vec3::new(-arch_w * 0.5, arch_h * 0.5, 0.3));
+    scene.add_point_light(PointLight { position: glow_l, color: magenta, intensity: 3.0 * intensity });
+
+    let glow_r = pos.add(Vec3::new(arch_w * 0.5, arch_h * 0.5, 0.3));
+    scene.add_point_light(PointLight { position: glow_r, color: cyan, intensity: 3.0 * intensity });
+
+    let glow_top = pos.add(Vec3::new(0.0, arch_h + 0.2, 0.2));
+    scene.add_point_light(PointLight { position: glow_top, color: magenta, intensity: 2.0 * intensity });
+
+    // Ground reflection light
+    let glow_ground = pos.add(Vec3::new(0.0, 0.1, 0.0));
+    scene.add_point_light(PointLight { position: glow_ground, color: Color::new(0.5, 0.3, 0.6), intensity: 1.5 * intensity });
+}

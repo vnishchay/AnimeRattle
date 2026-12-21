@@ -1,0 +1,50 @@
+// AnimeRattle AI-Native Module: dir13_mood_danger_alert (director)
+// Verified compiling with real bin/rattle
+
+fn mood_danger_alert(scene: &mut Scene) {
+    // Deep crimson ambient sky, dark amber ground bounce
+    scene.ambient_sky = Color::new(0.18, 0.02, 0.02);
+    scene.ambient_ground = Color::new(0.12, 0.06, 0.0);
+
+    // Harsh crimson sun from above-right, low intensity for contrast
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.6, -0.7, 0.4).normalize(),
+        color: Color::new(1.0, 0.15, 0.05),
+        intensity: 1.8,
+    };
+
+    // Amber rim light from behind-left for dramatic edge lighting
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, 0.3, -0.8).normalize(),
+        color: Color::new(1.0, 0.65, 0.1),
+        intensity: 1.2,
+    };
+
+    // Crimson point light overhead — hazard beacon feel
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 6.0, 0.0),
+        color: Color::new(1.0, 0.08, 0.02),
+        intensity: 3.5,
+    });
+
+    // Amber fill from the side
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-5.0, 2.0, 3.0),
+        color: Color::new(1.0, 0.55, 0.05),
+        intensity: 2.0,
+    });
+
+    // Deep red back-fill for shadow contrast
+    scene.add_point_light(PointLight {
+        position: Vec3::new(4.0, 1.0, -4.0),
+        color: Color::new(0.7, 0.0, 0.0),
+        intensity: 1.5,
+    });
+
+    // Low warm up-light for ominous underglow
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, -1.0, 2.0),
+        color: Color::new(0.9, 0.3, 0.0),
+        intensity: 1.0,
+    });
+}

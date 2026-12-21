@@ -1,0 +1,613 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_control_console(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let alloy = PBRMaterial::new(Color::new(0.12, 0.13, 0.16)).with_roughness(0.35).with_metalness(0.85).with_bump(0.4);
+    let dark = PBRMaterial::new(Color::new(0.06, 0.06, 0.08)).with_roughness(0.5).with_metalness(0.7);
+    let trim = PBRMaterial::new(Color::new(0.25, 0.27, 0.32)).with_roughness(0.3).with_metalness(0.9);
+
+    // Base platform
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.05 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 1.4 * s, 0.1 * s, 0.7 * s, dark);
+
+    // Main desk body
+    let body_xf = xf_child(root, Vec3::new(0.0, 0.45 * s, -0.05 * s), 0.0, 0.0, 0.0);
+    add_box(scene, body_xf, 1.3 * s, 0.7 * s, 0.5 * s, alloy);
+
+    // Angled top surface
+    let top_xf = xf_child(root, Vec3::new(0.0, 0.82 * s, 0.1 * s), -0.3, 0.0, 0.0);
+    add_box(scene, top_xf, 1.2 * s, 0.04 * s, 0.45 * s, trim);
+
+    // Side panels
+    let lpanel = xf_child(root, Vec3::new(-0.68 * s, 0.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, lpanel, 0.04 * s, 0.6 * s, 0.4 * s, dark);
+    let rpanel = xf_child(root, Vec3::new(0.68 * s, 0.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, rpanel, 0.04 * s, 0.6 * s, 0.4 * s, dark);
+
+    // Holographic display pane (angled back)
+    let disp_xf = xf_child(root, Vec3::new(0.0, 1.15 * s, -0.2 * s), -0.15, 0.0, 0.0);
+    let holo_mat = PBRMaterial::glow_volume(Color::new(0.1, 0.6, 1.0), 0.6 + 0.3 * (time * 1.5).sin(), 2.0);
+    add_box(scene, disp_xf, 0.9 * s, 0.5 * s, 0.01 * s, holo_mat);
+
+    // Display frame
+    let frame_xf = xf_child(root, Vec3::new(0.0, 1.15 * s, -0.22 * s), -0.15, 0.0, 0.0);
+    add_box(scene, frame_xf, 0.95 * s, 0.55 * s, 0.02 * s, trim);
+
+    // Button banks on angled surface
+    let btn_base = xf_child(root, Vec3::new(0.0, 0.84 * s, 0.12 * s), -0.3, 0.0, 0.0);
+    let mut bx = -3;
+    while bx <= 3 {
+        let col = if bx < 0 { Color::new(0.9, 0.2, 0.1) } else if bx == 0 { Color::new(0.1, 0.9, 0.3) } else { Color::new(0.1, 0.4, 0.9) };
+        let pulse = 0.5 + 0.5 * (time * 3.0 + bx as f64 * 0.7).sin();
+        let bmat = PBRMaterial::new(col.scale(0.3)).with_emissive(col.scale(pulse), 1.5);
+        let btn_xf = xf_child(btn_base, Vec3::new(bx as f64 * 0.14 * s, 0.03 * s, 0.05 * s), 0.0, 0.0, 0.0);
+        add_cylinder(scene, btn_xf, 0.03 * s, 0.04 * s, bmat);
+        bx += 1;
+    }
+
+    // Status bars on front face
+    let mut i = 0;
+    while i < 5 {
+        let frac = fract(time * 0.4 + i as f64 * 0.2);
+        let bar_col = Color::new(0.0, 0.8, 0.4).mix(Color::new(0.9, 0.6, 0.0), frac);
+        let bmat = PBRMaterial::new(bar_col.scale(0.2)).with_emissive(bar_col, 2.0);
+        let bar_xf = xf_child(root, Vec3::new(-0.4 * s + i as f64 * 0.2 * s, 0.35 * s, 0.26 * s), 0.0, 0.0, 0.0);
+        add_box(scene, bar_xf, 0.08 * s, 0.15 * s * (0.3 + 0.7 * frac), 0.02 * s, bmat);
+        i += 1;
+    }
+
+    // Accent light
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.2 * s, 0.0)),
+        color: Color::new(0.15, 0.5, 1.0),
+        intensity: 3.0 * s,
+    });
+}
+
+pub fn lego_cryo_tube(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Heavy metallic base platform
+    let base_h = 0.18 * s;
+    let base_r = 0.55 * s;
+    let base_mat = pbr(Color::new(0.22, 0.24, 0.28), 0.25, 0.92, 9);
+    let base_xf = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, base_r, base_h, base_mat);
+
+    // Base rim ring
+    let rim_h = 0.06 * s;
+    let rim_mat = pbr(Color::new(0.35, 0.38, 0.42), 0.18, 0.95, 9);
+    let rim_xf = xf_child(root, Vec3::new(0.0, base_h + rim_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rim_xf, base_r * 1.08, rim_h, rim_mat);
+
+    // Glass containment cylinder
+    let glass_h = 1.4 * s;
+    let glass_r = 0.42 * s;
+    let glass_y = base_h + rim_h + glass_h * 0.5;
+    let glass_mat = PBRMaterial::glass(Color::new(0.7, 0.92, 0.95), 1.52);
+    let glass_xf = xf_child(root, Vec3::new(0.0, glass_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, glass_xf, glass_r, glass_h, glass_mat);
+
+    // Inner glowing teal mist volume
+    let mist_h = glass_h * 0.88;
+    let mist_r = glass_r * 0.78;
+    let mist_y = base_h + rim_h + mist_h * 0.5;
+    let pulse = 0.5 + 0.5 * (time * 1.8).sin();
+    let mist_strength = 0.6 + 0.4 * pulse;
+    let mist_mat = PBRMaterial::glow_volume(
+        Color::new(0.1, 0.85, 0.78),
+        mist_strength,
+        2.5
+    );
+    let mist_xf = xf_child(root, Vec3::new(0.0, mist_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, mist_xf, mist_r, mist_h, mist_mat);
+
+    // Metallic top cap
+    let cap_h = 0.14 * s;
+    let cap_mat = pbr(Color::new(0.22, 0.24, 0.28), 0.25, 0.92, 9);
+    let cap_y = base_h + rim_h + glass_h + cap_h * 0.5;
+    let cap_xf = xf_child(root, Vec3::new(0.0, cap_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, cap_xf, base_r * 1.08, cap_h, cap_mat);
+
+    // Cap finial knob
+    let knob_r = 0.12 * s;
+    let knob_mat = pbr(Color::new(0.5, 0.55, 0.6), 0.2, 0.9, 9);
+    let knob_xf = xf_child(root, Vec3::new(0.0, cap_y + cap_h * 0.5 + knob_r, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, knob_xf, knob_r, knob_r, knob_r, knob_mat);
+
+    // Point light inside the tube for teal glow
+    let light_y = mist_y;
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, light_y, 0.0)),
+        color: Color::new(0.15, 0.9, 0.82),
+        intensity: 3.5 * s * mist_strength,
+    });
+}
+
+pub fn lego_drone_pod(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let bob = (time * 2.5).sin() * 0.06 * scale;
+    let hover = pos.add(Vec3::new(0.0, 1.2 * scale + bob, 0.0));
+    let root = xf_at(hover, 0.0, yaw, 0.0);
+
+    // Main ellipsoid body — glossy white shell
+    let shell_mat = PBRMaterial::new(Color::new(0.92, 0.93, 0.95))
+        .with_roughness(0.12)
+        .with_metalness(0.05);
+    add_ellipsoid(scene, root, 0.38 * scale, 0.22 * scale, 0.30 * scale, shell_mat);
+
+    // Belly plate — darker underside
+    let belly_mat = PBRMaterial::new(Color::new(0.25, 0.27, 0.30))
+        .with_roughness(0.35)
+        .with_metalness(0.40);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, -0.08 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.32 * scale, 0.10 * scale, 0.26 * scale, belly_mat);
+
+    // Optic eye — glowing blue lens
+    let eye_mat = PBRMaterial::new(Color::new(0.1, 0.4, 1.0))
+        .with_roughness(0.05)
+        .with_emissive(Color::new(0.15, 0.5, 1.0), 3.5);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.28 * scale), 0.0, 0.0, 0.0),
+        0.10 * scale, 0.10 * scale, 0.06 * scale, eye_mat);
+
+    // Eye ring housing
+    let ring_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.18))
+        .with_roughness(0.25)
+        .with_metalness(0.70);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.24 * scale), PI / 2.0, 0.0, 0.0),
+        0.13 * scale, 0.04 * scale, ring_mat);
+
+    // Side thruster pods (left and right)
+    let pod_mat = PBRMaterial::new(Color::new(0.30, 0.32, 0.36))
+        .with_roughness(0.20)
+        .with_metalness(0.65);
+    let exhaust_mat = PBRMaterial::glow_volume(Color::new(0.2, 0.6, 1.0), 2.8, 1.5);
+
+    let mut side = -1.0;
+    while side <= 1.0 {
+        let sx = side * 0.42 * scale;
+        add_capsule(scene, xf_child(root, Vec3::new(sx, -0.02 * scale, -0.05 * scale), 0.0, 0.0, 0.0),
+            0.08 * scale, 0.22 * scale, pod_mat.clone());
+        add_cone(scene, xf_child(root, Vec3::new(sx, -0.02 * scale, -0.26 * scale), PI / 2.0, 0.0, 0.0),
+            0.07 * scale, 0.18 * scale, exhaust_mat.clone());
+        side += 2.0;
+    }
+
+    // Antenna nub on top
+    let ant_mat = PBRMaterial::new(Color::new(0.6, 0.6, 0.65))
+        .with_roughness(0.30)
+        .with_metalness(0.50);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 0.22 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.02 * scale, 0.12 * scale, ant_mat);
+    let tip_mat = PBRMaterial::new(Color::new(1.0, 0.2, 0.1))
+        .with_emissive(Color::new(1.0, 0.15, 0.05), 2.0);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(0.0, 0.34 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.03 * scale, 0.03 * scale, 0.03 * scale, tip_mat);
+
+    // Point light for optic glow
+    scene.add_point_light(PointLight {
+        position: hover.add(Vec3::new(0.0, 0.0, 0.35 * scale)),
+        color: Color::new(0.2, 0.5, 1.0),
+        intensity: 1.8 * scale,
+    });
+}
+
+pub fn lego_energy_pylon(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Base platform
+    let base_mat = pbr(Color::new(0.18, 0.18, 0.22), 0.5, 0.7, 9);
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.08 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 0.7 * s, 0.08 * s, 0.7 * s, 0.03 * s, base_mat);
+
+    // Lower armored housing
+    let armor_mat = pbr(Color::new(0.22, 0.24, 0.28), 0.4, 0.8, 9);
+    let lower_xf = xf_child(root, Vec3::new(0.0, 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lower_xf, 0.45 * s, 0.2 * s, 0.45 * s, 0.06 * s, armor_mat);
+
+    // Central shaft (dark structural column)
+    let shaft_mat = pbr(Color::new(0.12, 0.12, 0.15), 0.35, 0.9, 9);
+    let shaft_xf = xf_child(root, Vec3::new(0.0, 1.2 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, shaft_xf, 0.2 * s, 0.7 * s, 0.2 * s, 0.04 * s, shaft_mat);
+
+    // Upper armored cap
+    let cap_xf = xf_child(root, Vec3::new(0.0, 2.1 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, cap_xf, 0.35 * s, 0.15 * s, 0.35 * s, 0.05 * s, armor_mat);
+
+    // Spire tip
+    let tip_mat = pbr(Color::new(0.3, 0.3, 0.35), 0.3, 0.9, 9);
+    let tip_xf = xf_child(root, Vec3::new(0.0, 2.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, tip_xf, 0.12 * s, 0.3 * s, tip_mat);
+
+    // Four armored fins around the shaft
+    let fin_mat = pbr(Color::new(0.25, 0.27, 0.32), 0.45, 0.75, 9);
+    let mut i = 0;
+    while i < 4 {
+        let angle = (i as f64) * (PI * 0.5);
+        let fx = angle.cos() * 0.32 * s;
+        let fz = angle.sin() * 0.32 * s;
+        let fin_xf = xf_child(root, Vec3::new(fx, 1.2 * s, fz), 0.0, angle, 0.0);
+        add_round_box(scene, fin_xf, 0.06 * s, 0.65 * s, 0.18 * s, 0.02 * s, fin_mat);
+        i += 1;
+    }
+
+    // Pulsing volumetric plasma core
+    let pulse = 0.5 + 0.5 * (time * 2.5).sin();
+    let plasma_color = Color::new(0.1, 0.6, 1.0).mix(Color::new(0.6, 0.2, 1.0), pulse * 0.6);
+    let plasma_mat = PBRMaterial::glow_volume(plasma_color, 2.0 + pulse * 3.0, 1.5);
+    let core_xf = xf_child(root, Vec3::new(0.0, 1.2 * s, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, 0.14 * s, 0.55 * s, 0.14 * s, plasma_mat);
+
+    // Accent point light at core
+    let light_intensity = 8.0 + pulse * 12.0;
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.2 * s, 0.0)),
+        color: plasma_color,
+        intensity: light_intensity,
+    });
+}
+
+pub fn lego_satellite_dish(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Armored base platform
+    let base_mat = pbr(Color::new(0.35, 0.37, 0.40), 0.55, 0.85, 9);
+    let base = xf_child(root, Vec3::new(0.0, 0.15 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base, 0.9 * s, 0.3 * s, 0.9 * s, 0.06 * s, base_mat);
+
+    // Corner armor bolts
+    let bolt_mat = pbr(Color::new(0.55, 0.55, 0.58), 0.35, 0.95, 9);
+    let mut i = 0;
+    while i < 4 {
+        let a = (i as f64) * PI * 0.5 + PI * 0.25;
+        let bx = a.cos() * 0.32 * s;
+        let bz = a.sin() * 0.32 * s;
+        let bolt = xf_child(base, Vec3::new(bx, 0.16 * s, bz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, bolt, 0.05 * s, 0.06 * s, bolt_mat);
+        i += 1;
+    }
+
+    // Vertical mast
+    let mast_mat = pbr(Color::new(0.42, 0.44, 0.48), 0.45, 0.90, 9);
+    let mast_h = 1.4 * s;
+    let mast = xf_child(root, Vec3::new(0.0, 0.3 * s + mast_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, mast, 0.10 * s, mast_h, mast_mat);
+
+    // Rotating pivot housing at top of mast
+    let pivot_y = 0.3 * s + mast_h;
+    let pivot_mat = pbr(Color::new(0.50, 0.50, 0.52), 0.40, 0.92, 9);
+    let pivot = xf_child(root, Vec3::new(0.0, pivot_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, pivot, 0.14 * s, 0.10 * s, 0.14 * s, pivot_mat);
+
+    // Dish assembly — tilted back and slowly rotating
+    let dish_tilt = 0.45; // radians tilt from vertical
+    let dish_spin = time * 0.4;
+    let dish_arm = xf_child(pivot, Vec3::new(0.0, 0.12 * s, 0.0), dish_tilt, dish_spin, 0.0);
+
+    // Shallow parabolic dish (flattened ellipsoid)
+    let dish_mat = pbr(Color::new(0.82, 0.84, 0.88), 0.30, 0.70, 0);
+    let dish_r = 0.70 * s;
+    let dish = xf_child(dish_arm, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, dish, dish_r, 0.10 * s, dish_r, dish_mat);
+
+    // Dish rim ring
+    let rim_mat = pbr(Color::new(0.60, 0.62, 0.65), 0.35, 0.88, 9);
+    let rim = xf_child(dish_arm, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rim, dish_r * 1.02, 0.03 * s, rim_mat);
+
+    // Feed horn tripod — three struts converging above dish center
+    let strut_mat = pbr(Color::new(0.55, 0.57, 0.60), 0.40, 0.85, 9);
+    let horn_h = 0.50 * s;
+    let mut j = 0;
+    while j < 3 {
+        let a = (j as f64) * PI * 2.0 / 3.0;
+        let sx = a.cos() * dish_r * 0.55;
+        let sz = a.sin() * dish_r * 0.55;
+        let strut = xf_child(dish_arm, Vec3::new(sx * 0.5, horn_h * 0.5, sz * 0.5), 0.0, a, 0.0);
+        add_cylinder(scene, strut, 0.02 * s, horn_h * 0.95, strut_mat);
+        j += 1;
+    }
+
+    // Feed horn receiver at apex
+    let horn_mat = PBRMaterial::new(Color::new(0.70, 0.72, 0.75))
+        .with_roughness(0.25).with_metalness(0.90)
+        .with_emissive(Color::new(0.2, 0.6, 1.0), 0.6);
+    let horn = xf_child(dish_arm, Vec3::new(0.0, horn_h, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, horn, 0.06 * s, 0.12 * s, horn_mat);
+
+    // Small status light on base
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, pivot_y + 0.15 * s, 0.0)),
+        color: Color::new(0.3, 0.7, 1.0),
+        intensity: 0.4 * scale,
+    });
+}
+
+pub fn lego_server_rack(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Main cabinet body — dark steel with riveted iron pattern
+    let cabinet_mat = PBRMaterial::new(Color::new(0.08, 0.09, 0.11))
+        .with_roughness(0.35)
+        .with_metalness(0.92)
+        .with_bump(0.4)
+        .with_pattern(9u32);
+    let cab_w = 0.6 * s;
+    let cab_h = 1.8 * s;
+    let cab_d = 0.5 * s;
+    let cab_xf = xf_child(root, Vec3::new(0.0, cab_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, cab_xf, cab_w, cab_h, cab_d, 0.02 * s, cabinet_mat);
+
+    // Front bezel frame (slightly lighter steel)
+    let bezel_mat = PBRMaterial::new(Color::new(0.12, 0.13, 0.15))
+        .with_roughness(0.3)
+        .with_metalness(0.88)
+        .with_bump(0.2)
+        .with_pattern(9u32);
+    let bezel_xf = xf_child(root, Vec3::new(0.0, cab_h * 0.5, -cab_d * 0.48), 0.0, 0.0, 0.0);
+    add_box(scene, bezel_xf, cab_w * 0.92, cab_h * 0.94, 0.02 * s, bezel_mat);
+
+    // 6 stacked blade server units
+    let blade_mat = PBRMaterial::new(Color::new(0.10, 0.11, 0.13))
+        .with_roughness(0.4)
+        .with_metalness(0.85)
+        .with_bump(0.3)
+        .with_pattern(9u32);
+    let blade_h = 0.22 * s;
+    let blade_gap = 0.04 * s;
+    let blade_start_y = 0.25 * s;
+
+    let mut i = 0.0f64;
+    while i < 6.0 {
+        let by = blade_start_y + i * (blade_h + blade_gap);
+        let blade_xf = xf_child(root, Vec3::new(0.0, by + blade_h * 0.5, -cab_d * 0.01), 0.0, 0.0, 0.0);
+        add_round_box(scene, blade_xf, cab_w * 0.85, blade_h, cab_d * 0.88, 0.01 * s, blade_mat);
+
+        // Handle strip on each blade
+        let handle_mat = PBRMaterial::new(Color::new(0.25, 0.26, 0.28))
+            .with_roughness(0.25)
+            .with_metalness(0.9)
+            .with_pattern(4u32);
+        let hx = xf_child(root, Vec3::new(0.0, by + blade_h * 0.5, -cab_d * 0.46), 0.0, 0.0, 0.0);
+        add_box(scene, hx, cab_w * 0.7, 0.015 * s, 0.01 * s, handle_mat);
+
+        // Status LEDs — alternating cyan and amber, blinking via time
+        let phase = fract(time * 1.8 + i * 0.37);
+        let blink = sstep(0.3, 0.7, phase);
+
+        // Cyan LED (left)
+        let cyan_on = fract(time * 2.1 + i * 0.53);
+        let cyan_bright = sstep(0.25, 0.65, cyan_on);
+        let cyan_col = Color::new(0.0, 0.85, 1.0).scale(cyan_bright * 0.9 + 0.1);
+        let cyan_mat = PBRMaterial::new(cyan_col)
+            .with_roughness(0.1)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(0.0, 0.9, 1.0).scale(cyan_bright), 1.5);
+        let clx = xf_child(root, Vec3::new(-cab_w * 0.32, by + blade_h * 0.5, -cab_d * 0.47), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, clx, 0.012 * s, 0.012 * s, 0.008 * s, cyan_mat);
+
+        // Amber LED (right)
+        let amber_on = fract(time * 1.4 + i * 0.71 + 0.5);
+        let amber_bright = sstep(0.3, 0.7, amber_on);
+        let amber_col = Color::new(1.0, 0.65, 0.05).scale(amber_bright * 0.85 + 0.15);
+        let amber_mat = PBRMaterial::new(amber_col)
+            .with_roughness(0.1)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(1.0, 0.6, 0.05).scale(amber_bright), 1.2);
+        let arx = xf_child(root, Vec3::new(cab_w * 0.32, by + blade_h * 0.5, -cab_d * 0.47), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, arx, 0.012 * s, 0.012 * s, 0.008 * s, amber_mat);
+
+        i += 1.0;
+    }
+
+    // Top vent grille
+    let vent_mat = PBRMaterial::new(Color::new(0.06, 0.07, 0.08))
+        .with_roughness(0.5)
+        .with_metalness(0.8)
+        .with_pattern(9u32);
+    let vent_xf = xf_child(root, Vec3::new(0.0, cab_h - 0.04 * s, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, vent_xf, cab_w * 0.8, 0.03 * s, cab_d * 0.7, vent_mat);
+
+    // Subtle cyan glow point light at front center
+    let glow_intensity = 0.4 + 0.3 * sstep(0.0, 1.0, fract(time * 1.5));
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, cab_h * 0.5, -cab_d * 0.6)),
+        color: Color::new(0.1, 0.6, 0.9),
+        intensity: glow_intensity,
+    });
+}
+
+pub fn lego_warp_ring(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let plinth_mat = PBRMaterial::new(Color::new(0.28, 0.30, 0.34)).with_roughness(0.35).with_metalness(0.85).with_bump(0.5);
+    let seg_mat = PBRMaterial::new(Color::new(0.42, 0.46, 0.52)).with_roughness(0.22).with_metalness(0.95).with_bump(0.4);
+    let accent_mat = PBRMaterial::new(Color::new(0.15, 0.55, 0.75)).with_roughness(0.15).with_metalness(0.9).with_emissive(Color::new(0.0, 0.6, 1.0), 0.6);
+
+    // Beveled plinth base
+    let plinth_h = 0.35 * scale;
+    let plinth_y = pos.y + plinth_h * 0.5;
+    let plinth_xf = xf_child(root, Vec3::new(0.0, plinth_y - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, plinth_xf, 4.2 * scale, plinth_h, 1.8 * scale, 0.06 * scale, plinth_mat);
+
+    // Secondary plinth tier
+    let tier2_h = 0.2 * scale;
+    let tier2_y = plinth_y + plinth_h * 0.5 + tier2_h * 0.5;
+    let tier2_xf = xf_child(root, Vec3::new(0.0, tier2_y - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, tier2_xf, 3.4 * scale, tier2_h, 1.2 * scale, 0.04 * scale, plinth_mat);
+
+    // Ring center sits above plinth
+    let ring_cy = tier2_y + tier2_h * 0.5 + 2.1 * scale;
+    let ring_r = 1.8 * scale;
+    let n_seg = 12;
+    let seg_arc = 2.0 * PI / n_seg as f64;
+    let seg_len = ring_r * seg_arc * 0.82;
+
+    let mut i = 0;
+    while i < n_seg {
+        let ang = seg_arc * i as f64;
+        let lx = ring_r * (ang * 1.0).cos();
+        let ly = ring_r * (ang * 1.0).sin();
+        // Each segment positioned in the vertical ring plane (x-y of local)
+        let seg_xf = xf_child(root, Vec3::new(lx, ring_cy - pos.y + ly, 0.0), 0.0, 0.0, ang);
+        add_round_box(scene, seg_xf, seg_len, 0.38 * scale, 0.32 * scale, 0.05 * scale, seg_mat);
+
+        // Accent notch on every other segment (inner detail)
+        if i % 2 == 0 {
+            let notch_xf = xf_child(seg_xf, Vec3::new(0.0, 0.0, 0.18 * scale), 0.0, 0.0, 0.0);
+            add_box(scene, notch_xf, seg_len * 0.5, 0.12 * scale, 0.06 * scale, accent_mat);
+        }
+        i += 1;
+    }
+
+    // Inner accent ring (thin torus approximation with small boxes)
+    let inner_r = ring_r * 0.82;
+    let n_inner = 24;
+    let inner_arc = 2.0 * PI / n_inner as f64;
+    let mut j = 0;
+    while j < n_inner {
+        let a = inner_arc * j as f64;
+        let ix = inner_r * (a * 1.0).cos();
+        let iy = inner_r * (a * 1.0).sin();
+        let ixf = xf_child(root, Vec3::new(ix, ring_cy - pos.y + iy, 0.0), 0.0, 0.0, a);
+        add_box(scene, ixf, inner_r * inner_arc * 0.7, 0.08 * scale, 0.1 * scale, accent_mat);
+        j += 1;
+    }
+
+    // Glowing cyan volumetric energy field in center
+    let pulse = 0.7 + 0.3 * (time * 2.5).sin();
+    let energy_mat = PBRMaterial::glow_volume(
+        Color::new(0.0, 0.75 * pulse, 1.0 * pulse),
+        1.8 * pulse,
+        1.2
+    );
+    let energy_xf = xf_child(root, Vec3::new(0.0, ring_cy - pos.y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, energy_xf, inner_r * 0.92, inner_r * 0.92, 0.12 * scale, energy_mat);
+
+    // Point light for energy glow
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, ring_cy, pos.z),
+        color: Color::new(0.0, 0.6 * pulse, 1.0 * pulse),
+        intensity: 4.0 * pulse,
+    });
+}
+
+pub fn lego_holo_globe(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // --- Pedestal base ---
+    let base_mat = PBRMaterial::new(Color::new(0.18, 0.18, 0.22))
+        .with_roughness(0.25)
+        .with_metalness(0.92)
+        .with_bump(0.04);
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, 0.55 * s, 0.18 * s, base_mat);
+
+    // --- Pedestal column ---
+    let col_mat = PBRMaterial::new(Color::new(0.22, 0.22, 0.28))
+        .with_roughness(0.20)
+        .with_metalness(0.95)
+        .with_bump(0.03);
+    let col_xf = xf_child(root, Vec3::new(0.0, 0.18 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, col_xf, 0.18 * s, 0.40 * s, col_mat);
+
+    // --- Emitter dish on top of column ---
+    let dish_mat = PBRMaterial::new(Color::new(0.10, 0.35, 0.55))
+        .with_roughness(0.15)
+        .with_metalness(0.80)
+        .with_emissive(Color::new(0.0, 0.70, 1.0), 0.6);
+    let dish_xf = xf_child(root, Vec3::new(0.0, 0.58 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, dish_xf, 0.30 * s, 0.06 * s, dish_mat);
+
+    // --- Holographic planet (glow volume sphere) ---
+    let planet_center_y = 1.10 * s;
+    let holo_mat = PBRMaterial::glow_volume(
+        Color::new(0.05, 0.60, 1.0),
+        0.35,
+        1.8,
+    );
+    let planet_xf = xf_child(root, Vec3::new(0.0, planet_center_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, planet_xf, 0.32 * s, 0.32 * s, 0.32 * s, holo_mat);
+
+    // --- Inner bright core ---
+    let core_mat = PBRMaterial::glow_volume(
+        Color::new(0.3, 0.9, 1.0),
+        0.55,
+        2.5,
+    );
+    let core_xf = xf_child(root, Vec3::new(0.0, planet_center_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, 0.14 * s, 0.14 * s, 0.14 * s, core_mat);
+
+    // --- Orbiting data ring: 8 capsule segments arranged in a tilted orbit ---
+    let ring_mat = PBRMaterial::new(Color::new(0.0, 0.85, 1.0))
+        .with_roughness(0.10)
+        .with_metalness(0.60)
+        .with_emissive(Color::new(0.0, 0.80, 1.0), 1.2);
+    let ring_radius = 0.48 * s;
+    let tilt = 0.35;
+    let n_segments = 8usize;
+    let mut i = 0usize;
+    while i < n_segments {
+        let angle = (i as f64 / n_segments as f64) * 2.0 * PI + time * 1.2;
+        let lx = angle.cos() * ring_radius;
+        let ly = angle.sin() * ring_radius * tilt;
+        let lz_tilted = angle.sin() * ring_radius;
+        let seg_xf = xf_child(
+            root,
+            Vec3::new(lx, planet_center_y + ly, lz_tilted),
+            0.0,
+            angle,
+            0.0,
+        );
+        add_capsule(scene, seg_xf, 0.025 * s, 0.12 * s, ring_mat);
+        i += 1;
+    }
+
+    // --- Second counter-rotating ring (smaller, different tilt) ---
+    let ring2_mat = PBRMaterial::new(Color::new(0.15, 0.55, 0.90))
+        .with_roughness(0.12)
+        .with_metalness(0.55)
+        .with_emissive(Color::new(0.1, 0.5, 1.0), 0.8);
+    let ring2_radius = 0.38 * s;
+    let tilt2 = -0.55;
+    let n2 = 6usize;
+    let mut j = 0usize;
+    while j < n2 {
+        let a2 = (j as f64 / n2 as f64) * 2.0 * PI - time * 0.9;
+        let lx2 = a2.cos() * ring2_radius;
+        let ly2 = a2.sin() * ring2_radius * tilt2;
+        let lz2 = a2.sin() * ring2_radius;
+        let seg2_xf = xf_child(
+            root,
+            Vec3::new(lx2, planet_center_y + ly2, lz2),
+            0.0,
+            a2,
+            0.0,
+        );
+        add_capsule(scene, seg2_xf, 0.018 * s, 0.09 * s, ring2_mat);
+        j += 1;
+    }
+
+    // --- Cyan point light at planet center ---
+    let light_pos = Vec3::new(
+        pos.x,
+        pos.y + planet_center_y,
+        pos.z,
+    );
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(0.1, 0.75, 1.0),
+        intensity: 4.5 * s,
+    });
+}

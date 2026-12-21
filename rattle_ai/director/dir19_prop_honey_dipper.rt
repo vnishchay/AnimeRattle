@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: dir19_prop_honey_dipper (director)
+// Verified compiling with real bin/rattle
+
+fn add_honey_dipper(scene: &mut Scene, pos: Vec3, t: f64) {
+    let wood_mat = pbr(Color::new(0.72, 0.52, 0.30), 0.65, 0.0, 1);
+    let honey_mat = PBRMaterial::new(Color::new(0.90, 0.60, 0.10))
+        .with_roughness(0.15)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.70, 0.15), 0.8)
+        .with_pattern(2);
+
+    // Handle - long thin cylinder approximated by a box
+    let handle_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.55, 0.0),
+        0.0, 0.0, 0.0
+    );
+    add_box(scene, handle_xf, 0.06, 0.70, 0.06, wood_mat);
+
+    // Neck - thinner section between handle and head
+    let neck_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.18, 0.0),
+        0.0, 0.0, 0.0
+    );
+    add_box(scene, neck_xf, 0.04, 0.12, 0.04, wood_mat);
+
+    // Head grooves - stacked discs (rings) that make the dipper head
+    let head_base = xf_at(pos, 0.0, 0.0, 0.0);
+    let mut i = 0;
+    while i < 5 {
+        let fi = i as f64;
+        let y_off = 0.04 + fi * 0.055;
+        let radius = 0.14 - fi * 0.008;
+        let disc_xf = xf_child(head_base, Vec3::new(0.0, y_off, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, disc_xf, radius, 0.022, radius, wood_mat);
+        i += 1;
+    }
+
+    // Top cap of the head
+    let cap_xf = xf_child(head_base, Vec3::new(0.0, 0.32, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, cap_xf, 0.10, 0.03, 0.10, wood_mat);
+
+    // Glowing amber honey drip sphere - animated bobbing
+    let drip_y = 0.0 - 0.08 + 0.04 * t.sin();
+    let drip_scale = 1.0 + 0.15 * (t * 1.3).sin();
+    let drip_xf = xf_child(head_base, Vec3::new(0.0, drip_y, 0.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, drip_xf, 0.09 * drip_scale, Vec3::new(1.0, 1.2, 1.0), honey_mat);
+
+    // Secondary smaller drip
+    let drip2_y = -0.18 + 0.03 * (t * 1.7 + 1.0).sin();
+    let drip2_xf = xf_child(head_base, Vec3::new(0.03, drip2_y, 0.02), 0.0, 0.0, 0.0);
+    add_sphere(scene, drip2_xf, 0.05, Vec3::new(1.0, 1.3, 1.0), honey_mat);
+
+    // Honey coating on the grooves (thin ellipsoids with honey material)
+    let mut j = 0;
+    while j < 3 {
+        let fj = j as f64;
+        let gy = 0.06 + fj * 0.07;
+        let gr = 0.13 - fj * 0.01;
+        let coat_xf = xf_child(head_base, Vec3::new(0.0, gy, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, coat_xf, gr, 0.015, gr, honey_mat);
+        j += 1;
+    }
+}

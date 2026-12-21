@@ -1,0 +1,63 @@
+// AnimeRattle AI-Native Module: bio24_fireflies_swirl (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_fireflies(scene: &mut Scene, center: Vec3, t: f64) {
+    let count = 40;
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.3))
+        .with_roughness(0.2)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.75, 0.2), 3.0);
+
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+        let seed1 = rand_unit(i, 0, 0);
+        let seed2 = rand_unit(i, 1, 0);
+        let seed3 = rand_unit(i, 2, 0);
+
+        let orbit_radius = 1.5 + seed1 * 4.0;
+        let orbit_speed = 0.3 + seed2 * 0.5;
+        let orbit_phase = seed3 * 2.0 * PI;
+        let angle = orbit_phase + t * orbit_speed;
+
+        let height_osc = 0.5 + seed2 * 2.0;
+        let y_off = (t * 0.4 + seed1 * 6.0) % height_osc;
+
+        let wobble_x = (t * 1.7 + fi * 3.1).sin() * 0.3;
+        let wobble_z = (t * 1.3 + fi * 2.7).cos() * 0.3;
+
+        let px = center.x + angle.cos() * orbit_radius + wobble_x;
+        let py = center.y + y_off + (t * 0.2 + fi).sin() * 0.4;
+        let pz = center.z + angle.sin() * orbit_radius + wobble_z;
+
+        let pulse = (t * 3.0 + fi * 1.9).sin() * 0.5 + 0.5;
+        let size = 0.03 + pulse * 0.04;
+
+        let xf = xf_at(Vec3::new(px, py, pz), 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, size, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+
+        i += 1;
+    }
+
+    let light_count = 6;
+    let mut j = 0;
+    while j < light_count {
+        let fj = j as f64;
+        let la = t * 0.25 + fj * (2.0 * PI / light_count as f64);
+        let lr = 2.5 + (t * 0.5 + fj * 2.0).sin() * 1.0;
+        let lx = center.x + la.cos() * lr;
+        let ly = center.y + 1.0 + (t * 0.3 + fj * 1.5).sin() * 0.8;
+        let lz = center.z + la.sin() * lr;
+
+        let flicker = (t * 5.0 + fj * 4.0).sin() * 0.3 + 0.7;
+        let intensity = 0.8 * flicker;
+
+        scene.add_point_light(PointLight {
+            position: Vec3::new(lx, ly, lz),
+            color: Color::new(1.0, 0.82, 0.25),
+            intensity: intensity,
+        });
+
+        j += 1;
+    }
+}

@@ -1,0 +1,52 @@
+// AnimeRattle AI-Native Module: fx20_exposure_aces (fx)
+// Verified compiling with real bin/rattle
+
+fn aces_tone_map(x: f64) -> f64 {
+    let a = 2.51;
+    let b = 0.03;
+    let c = 2.43;
+    let d = 0.59;
+    let e = 0.14;
+    let num = x * (a * x + b);
+    let den = x * (c * x + d) + e;
+    clamp01(num / den)
+}
+
+fn linear_to_srgb(c: f64) -> f64 {
+    if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn aces_fit_matrix_linear(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let nr = 0.59719 * r + 0.35458 * g + 0.04823 * b;
+    let ng = 0.07600 * r + 0.90834 * g + 0.01566 * b;
+    let nb = 0.02840 * r + 0.13383 * g + 0.83777 * b;
+    (nr, ng, nb)
+}
+
+fn aces_out_matrix_linear(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let nr = 1.60475 * r - 0.53108 * g - 0.07367 * b;
+    let ng = -0.10208 * r + 1.10813 * g - 0.00605 * b;
+    let nb = -0.00327 * r - 0.07276 * g + 1.07602 * b;
+    (fmax(0.0, nr), fmax(0.0, ng), fmax(0.0, nb))
+}
+
+fn aces_grade(col: Color, exposure: f64, sat: f64) -> Color {
+    let e = col.scale(exposure);
+    let (er, eg, eb) = aces_fit_matrix_linear(e.r, e.g, e.b);
+    let tmr = aces_tone_map(er);
+    let tmg = aces_tone_map(eg);
+    let tmb = aces_tone_map(eb);
+    let (or, og, ob) = aces_out_matrix_linear(tmr, tmg, tmb);
+    let lum = or * 0.2126 + og * 0.7152 + ob * 0.0722;
+    let sr = fmax(0.0, lum + sat * (or - lum));
+    let sg = fmax(0.0, lum + sat * (og - lum));
+    let sb = fmax(0.0, lum + sat * (ob - lum));
+    let lr = linear_to_srgb(fmax(0.0, sr));
+    let lg = linear_to_srgb(fmax(0.0, sg));
+    let lb = linear_to_srgb(fmax(0.0, sb));
+    Color::new(lr, lg, lb)
+}

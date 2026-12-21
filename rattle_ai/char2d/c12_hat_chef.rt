@@ -1,0 +1,41 @@
+// AnimeRattle AI-Native Module: c12_hat_chef (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_hat_chef(scene: &mut Scene, head_xf: Xform) {
+    let white = pbr(Color::new(0.95, 0.95, 0.92), 0.85, 0.0, 0);
+    let band_mat = pbr(Color::new(0.88, 0.88, 0.85), 0.7, 0.0, 0);
+
+    // Hat band (cylindrical base that sits on the head)
+    let band_xf = xf_child(head_xf, Vec3::new(0.0, 0.12, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, band_xf, 0.22, 0.08, 0.22, band_mat);
+
+    // Main puffed crown - large rounded top
+    let crown_xf = xf_child(head_xf, Vec3::new(0.0, 0.30, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, 0.20, 0.18, 0.20, white);
+
+    // Puffy pleats around the crown (5 lobes)
+    let mut i = 0.0;
+    while i < 5.0 {
+        let angle = i * 2.0 * PI / 5.0;
+        let px = 0.12 * angle.cos();
+        let pz = 0.12 * angle.sin();
+        let puff_xf = xf_child(head_xf, Vec3::new(px, 0.32, pz), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, puff_xf, 0.09, 0.14, 0.09, white);
+        i += 1.0;
+    }
+
+    // Top puff cluster (smaller bumps on top for the classic puffy look)
+    let mut j = 0.0;
+    while j < 3.0 {
+        let a = j * 2.0 * PI / 3.0 + 0.5;
+        let tx = 0.07 * a.cos();
+        let tz = 0.07 * a.sin();
+        let top_xf = xf_child(head_xf, Vec3::new(tx, 0.44, tz), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, top_xf, 0.06, 0.07, 0.06, white);
+        j += 1.0;
+    }
+
+    // Central top dome
+    let dome_xf = xf_child(head_xf, Vec3::new(0.0, 0.46, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, dome_xf, 0.08, 0.06, 0.08, white);
+}

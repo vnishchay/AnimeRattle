@@ -1,0 +1,55 @@
+// AnimeRattle AI-Native Module: ft11_nonstick_pan_hero (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_nonstick_pan(scene: &mut Scene, pos: Vec3) {
+    // --- Materials ---
+    let mat_body = pbr(Color::new(0.04, 0.04, 0.04), 0.85, 0.05, 0);
+    let mat_cooking = pbr(Color::new(0.06, 0.06, 0.06), 0.70, 0.08, 1);
+    let mat_rim = pbr(Color::new(0.10, 0.10, 0.10), 0.50, 0.30, 0);
+    let mat_handle = pbr(Color::new(0.05, 0.05, 0.05), 0.90, 0.02, 2);
+    let mat_rivet = pbr(Color::new(0.15, 0.15, 0.15), 0.40, 0.60, 0);
+    let mat_hang = pbr(Color::new(0.08, 0.08, 0.08), 0.60, 0.10, 0);
+
+    // --- Pan base (flat bottom disc) ---
+    let base_xf = xf_at(pos.add(Vec3::new(0.0, 0.02, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, base_xf, 0.52, 0.02, 0.52, mat_body);
+
+    // --- Pan walls (wider ring to simulate sloped sides) ---
+    let wall_xf = xf_at(pos.add(Vec3::new(0.0, 0.06, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, wall_xf, 0.56, 0.04, 0.56, mat_body);
+
+    // --- Cooking surface (slightly recessed dark surface) ---
+    let cook_xf = xf_at(pos.add(Vec3::new(0.0, 0.09, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, cook_xf, 0.50, 0.005, 0.50, mat_cooking);
+
+    // --- Rim (thin bright edge ring) ---
+    let rim_xf = xf_at(pos.add(Vec3::new(0.0, 0.10, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 0.55, 0.012, 0.55, mat_rim);
+
+    // --- Handle bracket (connects pan to handle) ---
+    let bracket_xf = xf_at(pos.add(Vec3::new(0.58, 0.07, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, bracket_xf, 0.12, 0.06, 0.10, mat_body);
+
+    // --- Handle main shaft ---
+    let handle_xf = xf_at(pos.add(Vec3::new(0.95, 0.08, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, handle_xf, 0.65, 0.05, 0.08, mat_handle);
+
+    // --- Handle ergonomic bulge (wider grip area) ---
+    let grip_xf = xf_at(pos.add(Vec3::new(1.10, 0.08, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, grip_xf, 0.18, 0.04, 0.06, mat_handle);
+
+    // --- Handle end cap (rounded tip) ---
+    let cap_xf = xf_at(pos.add(Vec3::new(1.30, 0.08, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, cap_xf, 0.04, 0.035, 0.05, mat_handle);
+
+    // --- Rivets (two metal rivets attaching handle) ---
+    let riv1_xf = xf_at(pos.add(Vec3::new(0.55, 0.10, -0.025)), 0.0, 0.0, 0.0);
+    add_sphere(scene, riv1_xf, 0.015, Vec3::new(1.0, 0.5, 1.0), mat_rivet);
+
+    let riv2_xf = xf_at(pos.add(Vec3::new(0.55, 0.10, 0.025)), 0.0, 0.0, 0.0);
+    add_sphere(scene, riv2_xf, 0.015, Vec3::new(1.0, 0.5, 1.0), mat_rivet);
+
+    // --- Hanging hole at handle end ---
+    let hole_xf = xf_at(pos.add(Vec3::new(1.25, 0.10, 0.0)), 0.0, 0.0, 0.0);
+    add_sphere(scene, hole_xf, 0.025, Vec3::new(1.0, 0.3, 1.0), mat_hang);
+}

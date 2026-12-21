@@ -1,0 +1,117 @@
+#![dialect(Rust)]
+
+use studio_engine::{
+    Camera, Char2D, Color, PBRMaterial, PointLight, Renderer, Scene, Vec3,
+    MOOD_HAPPY, POSE_EXPLAIN, POSE_WAVE, SKY_ALPINE_NOON, SKY_NIGHT_AURORA, SKY_NEON_CYBER,
+    add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, pbr, xf_at,
+};
+
+fn luma_mean(rgb: &Vec<u8>) -> f64 {
+    let mut s = 0.0;
+    let n = rgb.len() / 3;
+    let mut i = 0usize;
+    while i < n {
+        let r = rgb[i * 3] as f64;
+        let g = rgb[i * 3 + 1] as f64;
+        let b = rgb[i * 3 + 2] as f64;
+        s += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        i += 1;
+    }
+    s / (n as f64)
+}
+
+fn main() {
+    // 1. Test new analytic primitives (RoundBox, Cylinder, Capsule, Cone) + bump + water + DOF + roll
+    let mut scene = Scene::new();
+    scene.set_sky_preset(SKY_NIGHT_AURORA);
+    scene.denoise_passes = 2;
+    scene.point_light_shadows = true;
+    scene.set_water(-0.5, 24.0, 24.0, -4.0, Color::new(0.06, 0.22, 0.34), 0.04);
+
+    add_round_box(
+        &mut scene,
+        xf_at(Vec3::new(0.0, 0.0, -3.5), 0.0, 0.35, 0.0),
+        1.6, 0.8, 1.2, 0.14,
+        pbr(Color::new(0.75, 0.72, 0.68), 0.35, 0.15, 2).with_bump(0.08),
+    );
+    add_cylinder(
+        &mut scene,
+        xf_at(Vec3::new(-1.5, 0.3, -3.5), 0.0, 0.0, 0.0),
+        0.42, 1.4,
+        PBRMaterial::mirror(Color::new(0.92, 0.74, 0.36), 0.12),
+    );
+    add_capsule(
+        &mut scene,
+        xf_at(Vec3::new(1.5, 0.3, -3.5), 0.2, 0.0, 0.35),
+        0.28, 1.4,
+        pbr(Color::new(0.85, 0.24, 0.18), 0.28, 0.2, 0),
+    );
+    add_cone(
+        &mut scene,
+        xf_at(Vec3::new(0.0, 1.0, -3.5), 0.0, 0.0, 0.0),
+        0.55, 1.2,
+        pbr(Color::new(0.14, 0.48, 0.24), 0.65, 0.0, 1),
+    );
+
+    // 2. Test volumetric + additive + translucent + Char2D 3/4 view + smooth pose blend + triplanar patterns 6..10
+    add_round_box(
+        &mut scene,
+        xf_at(Vec3::new(0.0, -0.35, -3.5), 0.0, 0.0, 0.0),
+        4.2, 0.25, 3.0, 0.04,
+        pbr(Color::new(0.65, 0.42, 0.24), 0.55, 0.0, 7),
+    );
+    scene.add_char(
+        Char2D::worker(Vec3::new(-0.9, -0.22, -2.8), 0.05, MOOD_HAPPY, 0.6)
+            .with_view(0.6)
+            .with_pose_blend(POSE_EXPLAIN, POSE_WAVE, 0.5)
+            .with_gaze(0.4, 0.1)
+            .with_brow(0.25),
+    );
+    scene.add_char(
+        Char2D::mogul(Vec3::new(0.95, -0.22, -2.9), -0.04, 0.6)
+            .with_view(-0.55)
+            .with_pose_blend(POSE_WAVE, POSE_EXPLAIN, 0.4),
+    );
+    add_ellipsoid(
+        &mut scene,
+        xf_at(Vec3::new(0.0, 2.2, -5.0), 0.0, 0.0, 0.0),
+        2.5, 0.9, 0.5,
+        PBRMaterial::glow_volume(Color::new(0.15, 0.95, 0.65), 1.8, 1.8),
+    );
+    add_cone(
+        &mut scene,
+        xf_at(Vec3::new(-1.2, 1.2, -3.5), 0.0, 0.0, 0.2),
+        0.8, 2.2,
+        PBRMaterial::volumetric(Color::new(0.95, 0.85, 0.65), 0.45, 2.0),
+    );
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 1.6, -2.0),
+        color: Color::new(1.0, 0.82, 0.55),
+        intensity: 4.5,
+    });
+
+    let cam = Camera::perspective(50.0, 0.75)
+        .with_position(Vec3::new(0.0, 1.4, 2.8))
+        .with_target(Vec3::new(0.0, 0.5, -3.5))
+        .with_roll(0.04)
+        .with_dof(0.03, 6.2);
+
+    let r = Renderer::new(96, 128, 2);
+    let img = r.render(&scene, &cam);
+    assert!(img.len() == 96 * 128 * 3);
+    let m1 = luma_mean(&img);
+    assert!(m1 > 8.0 && m1 < 245.0);
+
+    // 3. Test alternate sky presets
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    let img2 = r.render(&scene, &cam);
+    let m2 = luma_mean(&img2);
+    assert!(m2 > m1);
+
+    scene.set_sky_preset(SKY_NEON_CYBER);
+    let img3 = r.render(&scene, &cam);
+    let m3 = luma_mean(&img3);
+    assert!(m3 > 5.0 && m3 < 245.0);
+
+    println!("V30_ENGINE_ALL_PASS");
+}

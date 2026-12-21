@@ -1,0 +1,102 @@
+// AnimeRattle AI-Native Module: bio09_hologram_pedestal (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_holo_pedestal(scene: &mut Scene, pos: Vec3, t: f64) {
+    let base_mat = pbr(Color::new(0.08, 0.08, 0.10), 0.3, 0.9, 0);
+    let accent_mat = pbr(Color::new(0.05, 0.05, 0.07), 0.2, 0.95, 1);
+    let glow_mat = PBRMaterial::new(Color::new(0.0, 0.8, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.0, 0.6, 1.0), 3.0);
+    let glow_mat2 = PBRMaterial::new(Color::new(0.6, 0.0, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.5, 0.0, 1.0), 2.5);
+
+    // Base platform
+    let base_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 2.4, 0.15, 2.4, base_mat);
+
+    // Stepped base layers
+    let step1 = xf_child(base_xf, Vec3::new(0.0, 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, step1, 2.0, 0.12, 2.0, accent_mat);
+
+    let step2 = xf_child(step1, Vec3::new(0.0, 0.12, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, step2, 1.6, 0.10, 1.6, base_mat);
+
+    // Central column (tall thin box)
+    let col_xf = xf_child(step2, Vec3::new(0.0, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, col_xf, 0.5, 1.2, 0.5, base_mat);
+
+    // Column accent rings (thin flat boxes)
+    let mut ri = 0;
+    while ri < 4 {
+        let ry = 0.2 + ri as f64 * 0.3;
+        let ring_xf = xf_child(col_xf, Vec3::new(0.0, ry, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, ring_xf, 0.7, 0.04, 0.7, glow_mat);
+        ri += 1;
+    }
+
+    // Top projector dish
+    let dish_xf = xf_child(col_xf, Vec3::new(0.0, 1.2, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, dish_xf, 0.9, 0.08, 0.9, accent_mat);
+
+    let dish_top = xf_child(dish_xf, Vec3::new(0.0, 0.08, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, dish_top, 0.7, 0.04, 0.7, glow_mat);
+
+    // Floating hologram rings (thin flat boxes rotating)
+    let holo_base = xf_child(dish_top, Vec3::new(0.0, 0.04, 0.0), 0.0, 0.0, 0.0);
+    let mut hi = 0;
+    while hi < 5 {
+        let hf = hi as f64;
+        let h_height = 0.3 + hf * 0.45;
+        let h_rot = t * (1.2 + hf * 0.3) + hf * 1.1;
+        let h_tilt = 0.15 * f64::sin(t * 0.7 + hf * 2.0);
+        let h_scale = 1.0 - hf * 0.12;
+        let h_xf = xf_child(holo_base, Vec3::new(0.0, h_height, 0.0), h_tilt, h_rot, 0.0);
+        let mat = if hi % 2 == 0 { glow_mat } else { glow_mat2 };
+        add_box(scene, h_xf, 0.9 * h_scale, 0.03, 0.9 * h_scale, mat);
+        hi += 1;
+    }
+
+    // Floating holographic core sphere
+    let core_y = 1.2 + 0.8 * f64::sin(t * 0.5) * 0.1 + 1.0;
+    let core_xf = xf_child(holo_base, Vec3::new(0.0, core_y, 0.0), 0.0, t * 0.8, 0.0);
+    let pulse = 0.12 + 0.03 * f64::sin(t * 3.0);
+    add_sphere(scene, core_xf, pulse, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+
+    // Orbiting small hologram spheres
+    let mut oi = 0;
+    while oi < 6 {
+        let of_ = oi as f64;
+        let angle = t * 1.5 + of_ * 1.047;
+        let orbit_r = 0.6 + 0.1 * f64::sin(t * 2.0 + of_);
+        let ox = orbit_r * f64::cos(angle);
+        let oz = orbit_r * f64::sin(angle);
+        let oy = 1.5 + 0.2 * f64::sin(t * 1.3 + of_ * 1.5);
+        let orb_xf = xf_child(holo_base, Vec3::new(ox, oy, oz), 0.0, 0.0, 0.0);
+        let orb_mat = if oi % 2 == 0 { glow_mat } else { glow_mat2 };
+        add_sphere(scene, orb_xf, 0.04, Vec3::new(1.0, 1.0, 1.0), orb_mat);
+        oi += 1;
+    }
+
+    // Corner pylons on the base
+    let mut pi = 0;
+    while pi < 4 {
+        let angle = pi as f64 * 1.5708 + 0.785;
+        let px = 1.0 * f64::cos(angle);
+        let pz = 1.0 * f64::sin(angle);
+        let pylon_xf = xf_child(base_xf, Vec3::new(px, 0.15, pz), 0.0, 0.0, 0.0);
+        add_box(scene, pylon_xf, 0.12, 0.6, 0.12, accent_mat);
+        let tip_xf = xf_child(pylon_xf, Vec3::new(0.0, 0.6, 0.0), 0.0, 0.0, 0.0);
+        add_sphere(scene, tip_xf, 0.06, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+        pi += 1;
+    }
+
+    // Point light from the hologram
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 2.5, 0.0)),
+        color: Color::new(0.0, 0.7, 1.0),
+        intensity: 4.0,
+    });
+}

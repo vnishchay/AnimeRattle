@@ -1,0 +1,137 @@
+// AnimeRattle AI-Native Module: m15_palette_studio (math)
+// Verified compiling with real bin/rattle
+
+// m15_palette_studio — Curated Studio Editorial Palette
+// Teal dark, gold, jade, alert red, chrome
+
+pub fn studio_teal_dark() -> Color {
+    Color::new(0.063, 0.137, 0.161)
+}
+
+pub fn studio_gold() -> Color {
+    Color::new(1.0, 0.816, 0.392)
+}
+
+pub fn studio_jade() -> Color {
+    Color::new(0.208, 0.816, 0.498)
+}
+
+pub fn studio_alert_red() -> Color {
+    Color::new(1.0, 0.302, 0.310)
+}
+
+pub fn studio_chrome() -> Color {
+    Color::new(0.82, 0.84, 0.86)
+}
+
+pub fn studio_chrome_dark() -> Color {
+    Color::new(0.38, 0.40, 0.42)
+}
+
+pub fn studio_ambient_sky() -> Color {
+    Color::new(0.04, 0.08, 0.10)
+}
+
+pub fn studio_ambient_ground() -> Color {
+    Color::new(0.02, 0.03, 0.04)
+}
+
+pub fn studio_key_light() -> PointLight {
+    PointLight {
+        position: Vec3::new(4.0, 6.0, 3.0),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 18.0,
+    }
+}
+
+pub fn studio_fill_light() -> PointLight {
+    PointLight {
+        position: Vec3::new(-3.0, 4.0, -2.0),
+        color: Color::new(0.6, 0.85, 0.95),
+        intensity: 8.0,
+    }
+}
+
+pub fn studio_rim_light() -> DirectionalLight {
+    DirectionalLight {
+        direction: Vec3::new(-0.5, 0.3, -1.0).normalize(),
+        color: Color::new(0.3, 0.9, 0.7),
+        intensity: 3.5,
+    }
+}
+
+pub fn studio_sun() -> DirectionalLight {
+    DirectionalLight {
+        direction: Vec3::new(0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.92, 0.80),
+        intensity: 5.0,
+    }
+}
+
+pub fn mat_gold() -> PBRMaterial {
+    pbr(studio_gold(), 0.25, 0.95, 0)
+}
+
+pub fn mat_jade() -> PBRMaterial {
+    pbr(studio_jade(), 0.35, 0.10, 0)
+}
+
+pub fn mat_alert() -> PBRMaterial {
+    PBRMaterial::new(studio_alert_red())
+        .with_roughness(0.30)
+        .with_metalness(0.05)
+        .with_emissive(studio_alert_red(), 0.6)
+        .with_pattern(0)
+}
+
+pub fn mat_chrome() -> PBRMaterial {
+    pbr(studio_chrome(), 0.08, 1.0, 0)
+}
+
+pub fn mat_chrome_dark() -> PBRMaterial {
+    pbr(studio_chrome_dark(), 0.15, 0.90, 0)
+}
+
+pub fn mat_teal_dark() -> PBRMaterial {
+    pbr(studio_teal_dark(), 0.70, 0.02, 0)
+}
+
+pub fn apply_studio_lighting(scene: &mut Scene) {
+    scene.add_point_light(studio_key_light());
+    scene.add_point_light(studio_fill_light());
+    scene.sun = studio_sun();
+    scene.rim = studio_rim_light();
+    scene.ambient_sky = studio_ambient_sky();
+    scene.ambient_ground = studio_ambient_ground();
+}
+
+pub fn studio_camera(eye: Vec3, target: Vec3) -> Camera {
+    Camera::perspective(40.0, 16.0 / 9.0)
+        .with_position(eye)
+        .with_target(target)
+}
+
+pub fn studio_backdrop(scene: &mut Scene) {
+    let bg_mat = mat_teal_dark();
+    add_box(scene, xf_at(Vec3::new(0.0, 3.0, -6.0), 0.0, 0.0, 0.0), 18.0, 12.0, 0.3, bg_mat);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.1, 0.0), 0.0, 0.0, 0.0), 18.0, 0.2, 14.0, bg_mat);
+}
+
+pub fn studio_accent_strip(scene: &mut Scene, xf: Xform, width: f64) {
+    let gold_mat = mat_gold();
+    add_box(scene, xf_child(xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0), width, 0.04, 0.04, gold_mat);
+}
+
+pub fn studio_chrome_sphere(scene: &mut Scene, pos: Vec3, radius: f64) {
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), radius, Vec3::new(1.0, 1.0, 1.0), mat_chrome());
+}
+
+pub fn studio_jade_ellipsoid(scene: &mut Scene, pos: Vec3, rx: f64, ry: f64, rz: f64) {
+    add_ellipsoid(scene, xf_at(pos, 0.0, 0.0, 0.0), rx, ry, rz, mat_jade());
+}
+
+pub fn studio_alert_beacon(scene: &mut Scene, pos: Vec3) {
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 0.15, Vec3::new(1.0, 1.0, 1.0), mat_alert());
+    let base_mat = mat_chrome_dark();
+    add_box(scene, xf_at(pos.sub(Vec3::new(0.0, 0.2, 0.0)), 0.0, 0.0, 0.0), 0.12, 0.10, 0.12, base_mat);
+}

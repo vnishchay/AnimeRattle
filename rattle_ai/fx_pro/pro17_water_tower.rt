@@ -1,0 +1,103 @@
+// AnimeRattle AI-Native Module: pro17_water_tower (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_water_tower(scene: &mut Scene, pos: Vec3) {
+    let wood_dark = pbr(Color::new(0.35, 0.22, 0.12), 0.85, 0.0, 1);
+    let wood_light = pbr(Color::new(0.55, 0.38, 0.22), 0.80, 0.0, 1);
+    let wood_band = pbr(Color::new(0.25, 0.25, 0.28), 0.40, 0.6, 0);
+    let roof_mat = pbr(Color::new(0.40, 0.35, 0.30), 0.70, 0.1, 0);
+
+    let leg_h = 8.0;
+    let leg_spread = 2.5;
+    let tank_r = 3.0;
+    let tank_h = 4.0;
+
+    // 4 legs
+    let corners = [
+        Vec3::new(1.0, 0.0, 1.0),
+        Vec3::new(-1.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, -1.0),
+        Vec3::new(-1.0, 0.0, -1.0),
+    ];
+    let mut i = 0;
+    while i < 4 {
+        let c = corners[i];
+        let lx = c.x * leg_spread;
+        let lz = c.z * leg_spread;
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(lx, leg_h * 0.5, lz), 0.0, 0.0, 0.0);
+        add_box(scene, xf, 0.35, leg_h, 0.35, wood_dark);
+        i += 1;
+    }
+
+    // Cross bracing on each side (X-braces)
+    let sides = [
+        (Vec3::new(leg_spread, 0.0, leg_spread), Vec3::new(leg_spread, 0.0, -leg_spread)),
+        (Vec3::new(-leg_spread, 0.0, leg_spread), Vec3::new(-leg_spread, 0.0, -leg_spread)),
+        (Vec3::new(leg_spread, 0.0, leg_spread), Vec3::new(-leg_spread, 0.0, leg_spread)),
+        (Vec3::new(leg_spread, 0.0, -leg_spread), Vec3::new(-leg_spread, 0.0, -leg_spread)),
+    ];
+    let mut s = 0;
+    while s < 4 {
+        let a = sides[s].0;
+        let b = sides[s].1;
+        let mid = a.add(b).scale(0.5);
+        let dx = b.x - a.x;
+        let dz = b.z - a.z;
+        let span = (dx * dx + dz * dz).sqrt();
+        let angle = (dz / dx).atan();
+        // Two diagonal braces
+        let mut b_idx = 0;
+        while b_idx < 2 {
+            let tilt = if b_idx == 0 { 0.35 } else { -0.35 };
+            let byf = leg_h * 0.5;
+            let bxf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(mid.x, byf, mid.z), tilt, angle, 0.0);
+            add_box(scene, bxf, 0.15, span * 0.9, 0.15, wood_light);
+            b_idx += 1;
+        }
+        // Horizontal brace at mid height
+        let hxf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(mid.x, leg_h * 0.5, mid.z), 0.0, angle, 0.0);
+        add_box(scene, hxf, 0.2, 0.2, span, wood_light);
+        s += 1;
+    }
+
+    // Platform under tank
+    let plat_y = leg_h + 0.15;
+    let plat_xf = xf_at(pos.add(Vec3::new(0.0, plat_y, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, plat_xf, leg_spread * 2.2, 0.3, leg_spread * 2.2, wood_dark);
+
+    // Tank body (cylinder approximated with ellipsoid)
+    let tank_y = plat_y + tank_h * 0.5 + 0.15;
+    let tank_xf = xf_at(pos.add(Vec3::new(0.0, tank_y, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tank_xf, tank_r, tank_h * 0.5, tank_r, wood_light);
+
+    // Metal bands around tank
+    let mut band = 0;
+    while band < 4 {
+        let t = (band as f64 + 0.5) / 4.0;
+        let by = tank_y - tank_h * 0.4 + t * tank_h * 0.8;
+        let band_xf = xf_at(pos.add(Vec3::new(0.0, by, 0.0)), 0.0, 0.0, 0.0);
+        let band_r = tank_r * (1.0 - (t - 0.5).abs() * 0.3);
+        add_ellipsoid(scene, band_xf, band_r + 0.05, 0.12, band_r + 0.05, wood_band);
+        band += 1;
+    }
+
+    // Conical roof
+    let roof_y = tank_y + tank_h * 0.5 + 0.3;
+    let roof_xf = xf_at(pos.add(Vec3::new(0.0, roof_y, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, roof_xf, tank_r * 0.9, 1.2, tank_r * 0.9, roof_mat);
+
+    // Spout at bottom
+    let spout_xf = xf_at(pos.add(Vec3::new(0.0, plat_y - 1.0, leg_spread + 0.5)), 0.3, 0.0, 0.0);
+    add_box(scene, spout_xf, 0.3, 1.5, 0.3, wood_band);
+
+    // Support beams under platform (radial)
+    let mut r = 0;
+    while r < 4 {
+        let ang = r as f64 * PI * 0.5;
+        let sx = ang.cos() * leg_spread * 0.7;
+        let sz = ang.sin() * leg_spread * 0.7;
+        let beam_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(sx, leg_h - 0.3, sz), 0.0, ang, 0.0);
+        add_box(scene, beam_xf, 0.25, 0.25, leg_spread * 1.4, wood_dark);
+        r += 1;
+    }
+}

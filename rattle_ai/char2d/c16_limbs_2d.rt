@@ -1,0 +1,41 @@
+// AnimeRattle AI-Native Module: c16_limbs_2d (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_limb_segment_2d(scene: &mut Scene, parent: Xform, local_offset: Vec3, angle: f64, length: f64, thickness: f64, mat: PBRMaterial) -> Xform {
+    let joint_xf = xf_child(parent, local_offset, 0.0, 0.0, angle);
+    let mid_offset = Vec3::new(0.0, -length * 0.5, 0.0);
+    add_box(scene, xf_child(joint_xf, mid_offset, 0.0, 0.0, 0.0), thickness, length, thickness, mat);
+    let end_offset = Vec3::new(0.0, -length, 0.0);
+    add_sphere(scene, xf_child(joint_xf, end_offset, 0.0, 0.0, 0.0), thickness * 0.6, Vec3::new(1.0, 1.0, 1.0), mat);
+    joint_xf
+}
+
+fn add_limbs_2d(scene: &mut Scene, torso_xf: Xform, walk_phase: f64, arm_angle: f64) {
+    let skin_mat = pbr(Color::new(0.9, 0.7, 0.5), 0.8, 0.0, 0);
+    let leg_thickness = 0.15;
+    let arm_thickness = 0.12;
+    let leg_length = 0.8;
+    let arm_length = 0.6;
+    let hip_offset = 0.2;
+    let shoulder_offset = 0.35;
+    let shoulder_height = 0.5;
+
+    let leg_swing = 0.6;
+    let left_leg_angle = f64::sin(walk_phase) * leg_swing;
+    let right_leg_angle = f64::sin(walk_phase + PI) * leg_swing;
+
+    let left_hip = Vec3::new(-hip_offset, 0.0, 0.0);
+    let right_hip = Vec3::new(hip_offset, 0.0, 0.0);
+
+    add_limb_segment_2d(scene, torso_xf, left_hip, left_leg_angle, leg_length, leg_thickness, skin_mat);
+    add_limb_segment_2d(scene, torso_xf, right_hip, right_leg_angle, leg_length, leg_thickness, skin_mat);
+
+    let left_shoulder = Vec3::new(-shoulder_offset, shoulder_height, 0.0);
+    let right_shoulder = Vec3::new(shoulder_offset, shoulder_height, 0.0);
+
+    let left_arm_angle = -arm_angle + f64::sin(walk_phase + PI) * 0.2;
+    let right_arm_angle = arm_angle + f64::sin(walk_phase) * 0.2;
+
+    add_limb_segment_2d(scene, torso_xf, left_shoulder, left_arm_angle, arm_length, arm_thickness, skin_mat);
+    add_limb_segment_2d(scene, torso_xf, right_shoulder, right_arm_angle, arm_length, arm_thickness, skin_mat);
+}

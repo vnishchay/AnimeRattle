@@ -1,0 +1,10 @@
+// AnimeRattle AI-Native Module: fx17_dof_jitter (fx)
+// Verified compiling with real bin/rattle
+
+fn dof_lens_offset(px: f64, py: f64, sample: f64, aperture: f64) -> (f64, f64) {
+    let angle = sample * 2.0 * PI + fract(px * 0.6180339887498949 + py * 0.7548776662466927) * 2.0 * PI;
+    let radius = aperture * ((sample + fract(px * 0.31 + py * 0.57)) * 0.5).sqrt();
+    let ox = radius * angle.cos();
+    let oy = radius * angle.sin();
+    (ox, oy)
+}

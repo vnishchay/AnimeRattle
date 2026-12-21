@@ -1,0 +1,119 @@
+// AnimeRattle AI-Native Module: in03_lab_bench (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_lab_bench(scene: &mut Scene, pos: Vec3) {
+    let steel = pbr(Color::new(0.72, 0.73, 0.75), 0.28, 0.92, 3);
+    let dark_steel = pbr(Color::new(0.45, 0.46, 0.48), 0.35, 0.88, 3);
+    let rubber = pbr(Color::new(0.08, 0.08, 0.09), 0.90, 0.0, 0);
+    let white_tile = pbr(Color::new(0.92, 0.92, 0.90), 0.40, 0.0, 1);
+    let grout = pbr(Color::new(0.60, 0.60, 0.58), 0.70, 0.0, 0);
+
+    // Tabletop dimensions
+    let tw = 2.4;
+    let td = 0.8;
+    let th = 0.04;
+    let leg_h = 0.85;
+    let leg_r = 0.025;
+
+    // Tabletop
+    let top_xf = xf_at(pos.add(Vec3::new(0.0, leg_h + th * 0.5, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, tw, th, td, steel);
+
+    // Slight lip/edge on front of tabletop
+    let lip_xf = xf_at(pos.add(Vec3::new(0.0, leg_h, td * 0.5 + 0.005)), 0.0, 0.0, 0.0);
+    add_box(scene, lip_xf, tw, 0.02, 0.01, dark_steel);
+
+    // Four legs
+    let lx = tw * 0.5 - 0.08;
+    let lz = td * 0.5 - 0.08;
+    let leg_positions = [
+        Vec3::new(-lx, leg_h * 0.5, -lz),
+        Vec3::new(lx, leg_h * 0.5, -lz),
+        Vec3::new(-lx, leg_h * 0.5, lz),
+        Vec3::new(lx, leg_h * 0.5, lz),
+    ];
+    let mut i = 0usize;
+    while i < 4 {
+        let lxf = xf_at(pos.add(leg_positions[i]), 0.0, 0.0, 0.0);
+        add_box(scene, lxf, leg_r * 2.0, leg_h, leg_r * 2.0, dark_steel);
+        // Rubber foot
+        let foot_xf = xf_at(pos.add(leg_positions[i].add(Vec3::new(0.0, -leg_h * 0.5 + 0.005, 0.0))), 0.0, 0.0, 0.0);
+        add_box(scene, foot_xf, leg_r * 2.5, 0.01, leg_r * 2.5, rubber);
+        i += 1;
+    }
+
+    // Cross-brace under table
+    let brace_xf = xf_at(pos.add(Vec3::new(0.0, 0.15, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, brace_xf, tw - 0.2, 0.03, 0.03, dark_steel);
+
+    // Lower shelf
+    let shelf_xf = xf_at(pos.add(Vec3::new(0.0, 0.20, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, shelf_xf, tw - 0.15, 0.02, td - 0.15, steel);
+
+    // Backsplash (vertical panel behind table)
+    let bs_h = 0.50;
+    let bs_xf = xf_at(pos.add(Vec3::new(0.0, leg_h + th + bs_h * 0.5, -td * 0.5 - 0.01)), 0.0, 0.0, 0.0);
+    add_box(scene, bs_xf, tw, bs_h, 0.02, steel);
+
+    // Backsplash top edge trim
+    let trim_xf = xf_at(pos.add(Vec3::new(0.0, leg_h + th + bs_h, -td * 0.5 - 0.01)), 0.0, 0.0, 0.0);
+    add_box(scene, trim_xf, tw, 0.015, 0.03, dark_steel);
+
+    // Wall tiles behind backsplash
+    let wall_xf = xf_at(pos.add(Vec3::new(0.0, leg_h + th + bs_h * 0.5 + 0.3, -td * 0.5 - 0.06)), 0.0, 0.0, 0.0);
+    add_box(scene, wall_xf, tw + 0.3, bs_h + 0.6, 0.04, white_tile);
+
+    // Grout lines (horizontal)
+    let mut gy = 0usize;
+    while gy < 4 {
+        let y_off = leg_h + th + 0.12 + (gy as f64) * 0.15;
+        let gx = xf_at(pos.add(Vec3::new(0.0, y_off, -td * 0.5 - 0.035)), 0.0, 0.0, 0.0);
+        add_box(scene, gx, tw + 0.28, 0.005, 0.005, grout);
+        gy += 1;
+    }
+
+    // Integrated sink basin (recessed box on right side of table)
+    let sink_w = 0.40;
+    let sink_d = 0.35;
+    let sink_depth = 0.12;
+    let sink_cx = 0.70;
+    // Sink walls (4 thin boxes forming basin)
+    let sink_base_xf = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th - sink_depth, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, sink_base_xf, sink_w, 0.005, sink_d, dark_steel);
+
+    let sw = 0.005;
+    // Left wall
+    let slx = xf_at(pos.add(Vec3::new(sink_cx - sink_w * 0.5, leg_h + th - sink_depth * 0.5, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, slx, sw, sink_depth, sink_d, dark_steel);
+    // Right wall
+    let srx = xf_at(pos.add(Vec3::new(sink_cx + sink_w * 0.5, leg_h + th - sink_depth * 0.5, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, srx, sw, sink_depth, sink_d, dark_steel);
+    // Back wall
+    let sbx = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th - sink_depth * 0.5, -sink_d * 0.5)), 0.0, 0.0, 0.0);
+    add_box(scene, sbx, sink_w, sink_depth, sw, dark_steel);
+    // Front wall
+    let sfx = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th - sink_depth * 0.5, sink_d * 0.5)), 0.0, 0.0, 0.0);
+    add_box(scene, sfx, sink_w, sink_depth, sw, dark_steel);
+
+    // Faucet
+    let faucet_base = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th + bs_h * 0.45, -td * 0.5 + 0.02)), 0.0, 0.0, 0.0);
+    add_box(scene, faucet_base, 0.03, 0.06, 0.03, steel);
+    let faucet_arm = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th + bs_h * 0.45 + 0.04, -td * 0.5 + 0.12)), 0.0, 0.0, 0.0);
+    add_box(scene, faucet_arm, 0.02, 0.02, 0.20, steel);
+    let faucet_spout = xf_at(pos.add(Vec3::new(sink_cx, leg_h + th + bs_h * 0.45 + 0.01, -td * 0.5 + 0.22)), 0.0, 0.0, 0.0);
+    add_box(scene, faucet_spout, 0.02, 0.06, 0.02, steel);
+
+    // Small items on bench: a beaker and a petri dish
+    let beaker_mat = pbr(Color::new(0.85, 0.90, 0.95), 0.10, 0.0, 0);
+    let beaker_xf = xf_at(pos.add(Vec3::new(-0.60, leg_h + th + 0.06, 0.10)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, beaker_xf, 0.035, 0.06, 0.035, beaker_mat);
+
+    let petri_mat = pbr(Color::new(0.90, 0.92, 0.88), 0.15, 0.0, 0);
+    let petri_xf = xf_at(pos.add(Vec3::new(-0.30, leg_h + th + 0.01, 0.15)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, petri_xf, 0.05, 0.01, 0.05, petri_mat);
+
+    // Sample tray on lower shelf
+    let tray_mat = pbr(Color::new(0.55, 0.55, 0.58), 0.40, 0.70, 0);
+    let tray_xf = xf_at(pos.add(Vec3::new(0.0, 0.22, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, tray_xf, 0.50, 0.02, 0.30, tray_mat);
+}

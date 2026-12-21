@@ -1,0 +1,109 @@
+// AnimeRattle AI-Native Module: cin10_spark_particles (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_rail_sparks(scene: &mut Scene, origin: Vec3, t: f64) {
+    let spark_count = 120;
+    let mut i = 0;
+    while i < spark_count {
+        let seed_a = rand_unit(i, 0, 0);
+        let seed_b = rand_unit(i, 1, 0);
+        let seed_c = rand_unit(i, 2, 0);
+        let seed_d = rand_unit(i, 3, 0);
+
+        let life_offset = seed_a * 0.4;
+        let phase = fract(t * 2.5 + life_offset);
+        if phase > 0.95 {
+            i = i + 1;
+            continue;
+        }
+
+        let angle_h = seed_b * 6.2831853;
+        let angle_v = 0.3 + seed_c * 1.2;
+        let speed = 1.5 + seed_d * 4.0;
+
+        let vx = angle_h.cos() * angle_v.sin() * speed;
+        let vy = angle_v.cos() * speed + 1.0;
+        let vz = angle_h.sin() * angle_v.sin() * speed;
+
+        let gravity = -9.8;
+        let px = origin.x + vx * phase;
+        let py = origin.y + vy * phase + 0.5 * gravity * phase * phase;
+        let pz = origin.z + vz * phase;
+
+        if py < origin.y - 0.5 {
+            i = i + 1;
+            continue;
+        }
+
+        let life_frac = 1.0 - phase / 0.95;
+        let spark_r = 0.008 + 0.015 * life_frac;
+
+        let heat = life_frac * life_frac;
+        let r = 1.0;
+        let g = 0.3 + 0.7 * heat;
+        let b = 0.05 + 0.9 * heat * heat;
+
+        let spark_color = Color::new(r, g, b);
+        let emissive_str = 3.0 + 12.0 * heat;
+
+        let mat = PBRMaterial::new(spark_color)
+            .with_roughness(0.2)
+            .with_metalness(0.9)
+            .with_emissive(spark_color, emissive_str);
+
+        let pos = Vec3::new(px, py, pz);
+        let xf = xf_at(pos, 0.0, 0.0, 0.0);
+
+        let stretch = 1.0 + phase * 3.0;
+        let vel_len = (vx * vx + vy * vy + vz * vz).sqrt();
+        if vel_len > 0.001 {
+            let nv = Vec3::new(vx / vel_len, vy / vel_len, vz / vel_len);
+            let ry = (nv.x.atan2(nv.z)).to_degrees();
+            let rx = -(nv.y.asin()).to_degrees();
+            let xf2 = xf_at(pos, rx, ry, 0.0);
+            add_ellipsoid(scene, xf2, spark_r, spark_r * stretch, spark_r, mat);
+        } else {
+            add_sphere(scene, xf, spark_r, Vec3::new(1.0, 1.0, 1.0), mat);
+        }
+
+        if seed_d > 0.7 && phase < 0.5 {
+            let trail_count = 3;
+            let mut j = 0;
+            while j < trail_count {
+                let tp = phase - (j as f64 + 1.0) * 0.03;
+                if tp > 0.0 {
+                    let tpx = origin.x + vx * tp;
+                    let tpy = origin.y + vy * tp + 0.5 * gravity * tp * tp;
+                    let tpz = origin.z + vz * tp;
+                    if tpy > origin.y - 0.3 {
+                        let tr = spark_r * 0.4;
+                        let txf = xf_at(Vec3::new(tpx, tpy, tpz), 0.0, 0.0, 0.0);
+                        let tmat = PBRMaterial::new(spark_color)
+                            .with_roughness(0.3)
+                            .with_metalness(0.8)
+                            .with_emissive(spark_color, emissive_str * 0.5);
+                        add_sphere(scene, txf, tr, Vec3::new(1.0, 1.0, 1.0), tmat);
+                    }
+                }
+                j = j + 1;
+            }
+        }
+
+        i = i + 1;
+    }
+
+    let glow_pulse = 0.7 + 0.3 * (t * 18.0).sin();
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.3))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.7, 0.15), 8.0 * glow_pulse);
+    let glow_xf = xf_at(origin, 0.0, 0.0, 0.0);
+    add_sphere(scene, glow_xf, 0.06, Vec3::new(1.0, 0.5, 1.0), glow_mat);
+
+    let hot_mat = PBRMaterial::new(Color::new(1.0, 0.4, 0.05))
+        .with_roughness(0.6)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(1.0, 0.3, 0.02), 4.0 * glow_pulse);
+    let hot_xf = xf_at(origin, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, hot_xf, 0.15, 0.02, 0.15, hot_mat);
+}

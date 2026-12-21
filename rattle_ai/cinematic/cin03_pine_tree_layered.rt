@@ -1,0 +1,37 @@
+// AnimeRattle AI-Native Module: cin03_pine_tree_layered (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_pine_tree(scene: &mut Scene, pos: Vec3, scale: f64) {
+    let bark_mat = pbr(Color::new(0.25, 0.15, 0.08), 0.9, 0.0, 0);
+    let needle_mat = pbr(Color::new(0.15, 0.35, 0.12), 0.7, 0.0, 1);
+    let needle_light_mat = pbr(Color::new(0.22, 0.45, 0.15), 0.65, 0.0, 2);
+
+    // Trunk
+    let trunk_h = 2.0 * scale;
+    let trunk_r = 0.15 * scale;
+    let trunk_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, trunk_xf, trunk_r, trunk_h * 0.5, trunk_r, bark_mat);
+
+    // Tiered foliage layers
+    let num_tiers = 5;
+    let mut i = 0;
+    while i < num_tiers {
+        let t = i as f64 / (num_tiers as f64 - 1.0);
+        let tier_y_offset = (0.6 + t * 2.5) * scale;
+        let tier_radius = (1.2 - t * 0.8) * scale;
+        let tier_height = (0.8 - t * 0.3) * scale;
+
+        let tier_pos = pos.add(Vec3::new(0.0, tier_y_offset, 0.0));
+        let tier_xf = xf_at(tier_pos, 0.0, 0.0, 0.0);
+        let mat = if i % 2 == 0 { needle_mat.clone() } else { needle_light_mat.clone() };
+
+        add_ellipsoid(scene, tier_xf, tier_radius, tier_height, tier_radius, mat);
+
+        i += 1;
+    }
+
+    // Top spike
+    let top_pos = pos.add(Vec3::new(0.0, 3.5 * scale, 0.0));
+    let top_xf = xf_at(top_pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, top_xf, 0.25 * scale, 0.6 * scale, 0.25 * scale, needle_light_mat);
+}

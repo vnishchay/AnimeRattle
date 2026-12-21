@@ -1,0 +1,38 @@
+// AnimeRattle AI-Native Module: sdf09_quad_bezier (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_bezier_quad(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, thick: f64) -> f64 {
+    let steps = 32;
+    let mut best = 1.0e18;
+    let mut prev_x = ax;
+    let mut prev_y = ay;
+    let mut i = 1;
+    while i <= steps {
+        let t = i as f64 / steps as f64;
+        let mt = 1.0 - t;
+        let w0 = mt * mt;
+        let w1 = 2.0 * mt * t;
+        let w2 = t * t;
+        let cur_x = w0 * ax + w1 * bx + w2 * cx;
+        let cur_y = w0 * ay + w1 * by + w2 * cy;
+        let ex = cur_x - prev_x;
+        let ey = cur_y - prev_y;
+        let len2 = ex * ex + ey * ey;
+        let dx = px - prev_x;
+        let dy = py - prev_y;
+        let t_proj = if len2 > 1.0e-12 { (dx * ex + dy * ey) / len2 } else { 0.0 };
+        let tc = clamp01(t_proj);
+        let qx = prev_x + tc * ex;
+        let qy = prev_y + tc * ey;
+        let ddx = px - qx;
+        let ddy = py - qy;
+        let dist = (ddx * ddx + ddy * ddy).sqrt();
+        if dist < best {
+            best = dist;
+        }
+        prev_x = cur_x;
+        prev_y = cur_y;
+        i += 1;
+    }
+    best - thick
+}

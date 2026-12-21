@@ -1,0 +1,102 @@
+// AnimeRattle AI-Native Module: m17_keyframe_scalar (math)
+// Verified compiling with real bin/rattle
+
+struct KfScalar {
+    keys: Vec<(f64, f64)>,
+}
+
+impl KfScalar {
+    fn new() -> KfScalar {
+        KfScalar { keys: Vec::new() }
+    }
+
+    fn add_key(&mut self, time: f64, value: f64) {
+        self.keys.push((time, value));
+        let mut i = 1;
+        while i < self.keys.len() {
+            let mut j = i;
+            while j > 0 && self.keys[j].0 < self.keys[j - 1].0 {
+                let tmp = self.keys[j];
+                self.keys[j] = self.keys[j - 1];
+                self.keys[j - 1] = tmp;
+                j = j - 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    fn eval(&self, t: f64) -> f64 {
+        eval_kf_scalar(&self.keys, t)
+    }
+
+    fn len(&self) -> f64 {
+        self.keys.len() as f64
+    }
+}
+
+fn eval_kf_scalar(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    let n = keys.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n == 1 {
+        return keys[0].1;
+    }
+    if t <= keys[0].0 {
+        return keys[0].1;
+    }
+    if t >= keys[n - 1].0 {
+        return keys[n - 1].1;
+    }
+    let mut i = 1;
+    while i < n {
+        if t <= keys[i].0 {
+            let t0 = keys[i - 1].0;
+            let t1 = keys[i].0;
+            let v0 = keys[i - 1].1;
+            let v1 = keys[i].1;
+            let span = t1 - t0;
+            if span <= 0.0 {
+                return v1;
+            }
+            let u = (t - t0) / span;
+            let s = u * u * (3.0 - 2.0 * u);
+            return v0 + (v1 - v0) * s;
+        }
+        i = i + 1;
+    }
+    keys[n - 1].1
+}
+
+fn eval_kf_scalar_linear(keys: &Vec<(f64, f64)>, t: f64) -> f64 {
+    let n = keys.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n == 1 {
+        return keys[0].1;
+    }
+    if t <= keys[0].0 {
+        return keys[0].1;
+    }
+    if t >= keys[n - 1].0 {
+        return keys[n - 1].1;
+    }
+    let mut i = 1;
+    while i < n {
+        if t <= keys[i].0 {
+            let t0 = keys[i - 1].0;
+            let t1 = keys[i].0;
+            let v0 = keys[i - 1].1;
+            let v1 = keys[i].1;
+            let span = t1 - t0;
+            if span <= 0.0 {
+                return v1;
+            }
+            let u = (t - t0) / span;
+            return v0 + (v1 - v0) * u;
+        }
+        i = i + 1;
+    }
+    keys[n - 1].1
+}

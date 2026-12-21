@@ -1,0 +1,846 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! PBR material descriptions and deterministic procedural textures.
+//!
+//! Materials are plain data; the renderer evaluates their BRDF parameters.
+//! `ProceduralTexture` provides tileable patterns that need no image files:
+//! Checker, NoiseFbm, Marble and Wood.
+
+#![dialect(Rust)]
+
+use rattle_math::{Color, Vec3, clamp, fract, lerp};
+
+fn clamp01(value: f64) -> f64 {
+    clamp(value, 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------------------
+// Procedural texture primitives
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum Side {
+    FrontSide,
+    BackSide,
+    DoubleSide,
+}
+
+/// A deterministic 2D hash in `[0, 1)`.
+fn hash2(ix: i32, iy: i32) -> f64 {
+    let x = (ix as i64) as u64;
+    let y = (iy as i64) as u64;
+    let mut h = x
+        .wrapping_mul(374761393)
+        .wrapping_add(y.wrapping_mul(668265263));
+    h = (h ^ (h >> 13)).wrapping_mul(1274126177);
+    h = h ^ (h >> 16);
+    ((h & 0x00ff_ffff) as f64) / 16777216.0
+}
+
+/// Quintic smoothstep on `[0, 1]`.
+fn smootherstep(t: f64) -> f64 {
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+/// Smooth 2D value noise in `[0, 1]`.
+pub fn value_noise(x: f64, y: f64) -> f64 {
+    let ix = x.floor();
+    let iy = y.floor();
+    let fx = smootherstep(x - ix);
+    let fy = smootherstep(y - iy);
+    let x0 = ix as i32;
+    let y0 = iy as i32;
+    let x1 = x0 + 1;
+    let y1 = y0 + 1;
+    let a = hash2(x0, y0);
+    let b = hash2(x1, y0);
+    let c = hash2(x0, y1);
+    let d = hash2(x1, y1);
+    let top = lerp(a, b, fx);
+    let bottom = lerp(c, d, fx);
+    lerp(top, bottom, fy)
+}
+
+/// Fractional Brownian motion: `octaves` of value noise with `gain` and
+/// `lacunarity`.
+pub fn fbm(x: f64, y: f64, octaves: u32, gain: f64, lacunarity: f64) -> f64 {
+    let mut sum = 0.0;
+    let mut amplitude = 0.5;
+    let mut frequency = 1.0;
+    let mut normalization = 0.0;
+    let mut octave = 0u32;
+    while octave < octaves {
+        sum = sum + amplitude * value_noise(x * frequency, y * frequency);
+        normalization = normalization + amplitude;
+        amplitude = amplitude * gain;
+        frequency = frequency * lacunarity;
+        octave = octave + 1;
+    }
+    if normalization > 0.0 {
+        sum / normalization
+    } else {
+        0.0
+    }
+}
+
+#[derive(Clone)]
+pub enum ProceduralTexture {
+    Checker {
+        scale: f64,
+        color_a: Color,
+        color_b: Color,
+    },
+    NoiseFbm {
+        scale: f64,
+        octaves: u32,
+        gain: f64,
+        lacunarity: f64,
+        color_a: Color,
+        color_b: Color,
+    },
+    Marble {
+        scale: f64,
+        turbulence: f64,
+        contrast: f64,
+        color_a: Color,
+        color_b: Color,
+    },
+    Wood {
+        scale: f64,
+        turbulence: f64,
+        rings: f64,
+        color_a: Color,
+        color_b: Color,
+    },
+}
+
+impl ProceduralTexture {
+    pub fn checker(scale: f64, color_a: Color, color_b: Color) -> Self {
+        ProceduralTexture::Checker { scale, color_a, color_b }
+    }
+
+    pub fn noise_fbm(
+        scale: f64,
+        octaves: u32,
+        gain: f64,
+        lacunarity: f64,
+        color_a: Color,
+        color_b: Color,
+    ) -> Self {
+        ProceduralTexture::NoiseFbm {
+            scale,
+            octaves,
+            gain,
+            lacunarity,
+            color_a,
+            color_b,
+        }
+    }
+
+    pub fn marble(scale: f64, turbulence: f64, color_a: Color, color_b: Color) -> Self {
+        ProceduralTexture::Marble {
+            scale,
+            turbulence,
+            contrast: 1.0,
+            color_a,
+            color_b,
+        }
+    }
+
+    pub fn wood(scale: f64, turbulence: f64, rings: f64, color_a: Color, color_b: Color) -> Self {
+        ProceduralTexture::Wood { scale, turbulence, rings, color_a, color_b }
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            ProceduralTexture::Checker { .. } => "checker",
+            ProceduralTexture::NoiseFbm { .. } => "noise_fbm",
+            ProceduralTexture::Marble { .. } => "marble",
+            ProceduralTexture::Wood { .. } => "wood",
+        }
+    }
+
+    /// Evaluates the pattern at texture coordinates `(u, v)`.
+    pub fn sample(&self, u: f64, v: f64) -> Color {
+        match self {
+            ProceduralTexture::Checker { scale, color_a, color_b } => {
+                let s = if *scale > 0.0 { *scale } else { 1.0 };
+                let ix = (u * s).floor() as i64;
+                let iy = (v * s).floor() as i64;
+                let cell = ix.wrapping_add(iy);
+                if cell % 2 == 0 {
+                    *color_a
+                } else {
+                    *color_b
+                }
+            }
+            ProceduralTexture::NoiseFbm {
+                scale,
+                octaves,
+                gain,
+                lacunarity,
+                color_a,
+                color_b,
+            } => {
+                let s = if *scale > 0.0 { *scale } else { 1.0 };
+                let value = clamp01(fbm(u * s, v * s, *octaves, *gain, *lacunarity));
+                color_a.lerp(*color_b, value)
+            }
+            ProceduralTexture::Marble { scale, turbulence, contrast, color_a, color_b } => {
+                let s = if *scale > 0.0 { *scale } else { 1.0 };
+                let wobble = fbm(u * s * 0.5, v * s * 0.5, 5, 0.55, 2.0);
+                let wave = ((u * s + v * s) * 3.141592653589793 + wobble * *turbulence * 6.283185307179586).sin();
+                let vein = clamp01(1.0 - wave.abs());
+                let shaped = clamp01(vein.powf(if *contrast > 0.0 { *contrast } else { 1.0 }));
+                color_a.lerp(*color_b, shaped)
+            }
+            ProceduralTexture::Wood { scale, turbulence, rings, color_a, color_b } => {
+                let s = if *scale > 0.0 { *scale } else { 1.0 };
+                let dx = u - 0.5;
+                let dy = v - 0.5;
+                let radius = (dx * dx + dy * dy).sqrt();
+                let wobble = fbm(u * s * 0.75, v * s * 0.75, 4, 0.5, 2.0);
+                let ring_value = fract(radius * s * 2.0 * *rings + wobble * *turbulence * 2.0);
+                let band = 0.5 + 0.5 * (ring_value * 6.283185307179586).cos();
+                let grain = clamp01(band * 0.8 + fbm(u * 40.0, v * 4.0, 2, 0.5, 2.0) * 0.2);
+                color_a.lerp(*color_b, grain)
+            }
+        }
+    }
+
+    /// Grayscale height in `[0, 1]` for bump mapping.
+    pub fn height(&self, u: f64, v: f64) -> f64 {
+        self.sample(u, v).luminance().max(0.0)
+    }
+
+    pub fn sample_rgb8(&self, u: f64, v: f64) -> [u8; 3] {
+        self.sample(u, v).srgb_u8()
+    }
+
+    /// Rasterises the texture to a flat RGB8 buffer, row-major from the top.
+    pub fn render_rgb8(&self, width: usize, height: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(width * height * 3);
+        for y in 0..height {
+            let v = if height > 1 { (y as f64) / ((height - 1) as f64) } else { 0.5 };
+            for x in 0..width {
+                let u = if width > 1 { (x as f64) / ((width - 1) as f64) } else { 0.5 };
+                let rgb = self.sample_rgb8(u, v);
+                out.push(rgb[0]);
+                out.push(rgb[1]);
+                out.push(rgb[2]);
+            }
+        }
+        out
+    }
+
+    /// Rasterises the texture to linear `Color` samples.
+    pub fn render_colors(&self, width: usize, height: usize) -> Vec<Color> {
+        let mut out = Vec::with_capacity(width * height);
+        for y in 0..height {
+            let v = if height > 1 { (y as f64) / ((height - 1) as f64) } else { 0.5 };
+            for x in 0..width {
+                let u = if width > 1 { (x as f64) / ((width - 1) as f64) } else { 0.5 };
+                out.push(self.sample(u, v));
+            }
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MeshBasicMaterial
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct MeshBasicMaterial {
+    pub color: Color,
+    pub opacity: f64,
+    pub transparent: bool,
+    pub wireframe: bool,
+    pub side: Side,
+    pub vertex_colors: bool,
+    pub fog: bool,
+    pub tone_mapped: bool,
+    pub depth_test: bool,
+    pub depth_write: bool,
+    pub map: Option<ProceduralTexture>,
+}
+
+impl MeshBasicMaterial {
+    pub fn new(color: Color) -> Self {
+        MeshBasicMaterial {
+            color,
+            opacity: 1.0,
+            transparent: false,
+            wireframe: false,
+            side: Side::FrontSide,
+            vertex_colors: false,
+            fog: true,
+            tone_mapped: true,
+            depth_test: true,
+            depth_write: true,
+            map: None,
+        }
+    }
+
+    pub fn with_opacity(mut self, opacity: f64) -> Self {
+        self.opacity = clamp01(opacity);
+        self.transparent = self.opacity < 1.0;
+        self
+    }
+
+    pub fn with_side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn with_wireframe(mut self, wireframe: bool) -> Self {
+        self.wireframe = wireframe;
+        self
+    }
+
+    pub fn with_map(mut self, map: ProceduralTexture) -> Self {
+        self.map = Some(map);
+        self
+    }
+
+    pub fn sample(&self, u: f64, v: f64) -> Color {
+        match &self.map {
+            Some(texture) => self.color.mul(texture.sample(u, v)),
+            None => self.color,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MeshStandardMaterial
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct MeshStandardMaterial {
+    pub color: Color,
+    pub roughness: f64,
+    pub metalness: f64,
+    pub emissive: Color,
+    pub emissive_intensity: f64,
+    /// Multiplier applied to procedural height data in bump mapping.
+    pub bump_scale: f64,
+    pub opacity: f64,
+    pub transparent: bool,
+    pub wireframe: bool,
+    pub side: Side,
+    pub vertex_colors: bool,
+    pub fog: bool,
+    pub map: Option<ProceduralTexture>,
+    pub bump_map: Option<ProceduralTexture>,
+}
+
+impl MeshStandardMaterial {
+    pub fn new(color: Color) -> Self {
+        MeshStandardMaterial {
+            color,
+            roughness: 0.5,
+            metalness: 0.0,
+            emissive: Color::BLACK,
+            emissive_intensity: 1.0,
+            bump_scale: 1.0,
+            opacity: 1.0,
+            transparent: false,
+            wireframe: false,
+            side: Side::FrontSide,
+            vertex_colors: false,
+            fog: true,
+            map: None,
+            bump_map: None,
+        }
+    }
+
+    pub fn with_roughness(mut self, roughness: f64) -> Self {
+        self.roughness = clamp01(roughness);
+        self
+    }
+
+    pub fn with_metalness(mut self, metalness: f64) -> Self {
+        self.metalness = clamp01(metalness);
+        self
+    }
+
+    pub fn with_emissive(mut self, emissive: Color, intensity: f64) -> Self {
+        self.emissive = emissive;
+        self.emissive_intensity = intensity.max(0.0);
+        self
+    }
+
+    pub fn with_bump_scale(mut self, bump_scale: f64) -> Self {
+        self.bump_scale = bump_scale;
+        self
+    }
+
+    pub fn with_opacity(mut self, opacity: f64) -> Self {
+        self.opacity = clamp01(opacity);
+        self.transparent = self.opacity < 1.0;
+        self
+    }
+
+    pub fn with_side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn with_map(mut self, map: ProceduralTexture) -> Self {
+        self.map = Some(map);
+        self
+    }
+
+    pub fn with_bump_map(mut self, bump_map: ProceduralTexture) -> Self {
+        self.bump_map = Some(bump_map);
+        self
+    }
+
+    pub fn sample_albedo(&self, u: f64, v: f64) -> Color {
+        match &self.map {
+            Some(texture) => self.color.mul(texture.sample(u, v)),
+            None => self.color,
+        }
+    }
+
+    pub fn emissive_radiance(&self) -> Color {
+        self.emissive.scale(self.emissive_intensity)
+    }
+
+    pub fn bump_height(&self, u: f64, v: f64) -> f64 {
+        match &self.bump_map {
+            Some(texture) => texture.height(u, v) * self.bump_scale,
+            None => 0.0,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MeshPhysicalMaterial
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct MeshPhysicalMaterial {
+    pub color: Color,
+    pub roughness: f64,
+    pub metalness: f64,
+    pub emissive: Color,
+    pub emissive_intensity: f64,
+    pub bump_scale: f64,
+    pub opacity: f64,
+    pub transparent: bool,
+    pub wireframe: bool,
+    pub side: Side,
+    pub vertex_colors: bool,
+    pub fog: bool,
+    pub map: Option<ProceduralTexture>,
+    pub bump_map: Option<ProceduralTexture>,
+
+    /// 0 = opaque, 1 = fully transmissive glass.
+    pub transmission: f64,
+    /// Index of refraction (1.0 air, 1.33 water, 1.5 glass, 2.42 diamond).
+    pub ior: f64,
+    /// Clearcoat layer strength.
+    pub clearcoat: f64,
+    pub clearcoat_roughness: f64,
+    /// Volume thickness used with `attenuation_color`.
+    pub thickness: f64,
+    pub attenuation_color: Color,
+    pub attenuation_distance: f64,
+    /// Subsurface scattering strength.
+    pub subsurface: f64,
+    pub subsurface_color: Color,
+    pub subsurface_radius: f64,
+    pub specular_intensity: f64,
+    pub sheen: f64,
+    pub sheen_color: Color,
+    pub sheen_roughness: f64,
+}
+
+impl MeshPhysicalMaterial {
+    pub fn new(color: Color) -> Self {
+        MeshPhysicalMaterial {
+            color,
+            roughness: 0.5,
+            metalness: 0.0,
+            emissive: Color::BLACK,
+            emissive_intensity: 1.0,
+            bump_scale: 1.0,
+            opacity: 1.0,
+            transparent: false,
+            wireframe: false,
+            side: Side::FrontSide,
+            vertex_colors: false,
+            fog: true,
+            map: None,
+            bump_map: None,
+            transmission: 0.0,
+            ior: 1.5,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.05,
+            thickness: 0.0,
+            attenuation_color: Color::linear(1.0, 1.0, 1.0),
+            attenuation_distance: 1.0,
+            subsurface: 0.0,
+            subsurface_color: Color::srgb(0.9, 0.35, 0.25),
+            subsurface_radius: 0.1,
+            specular_intensity: 1.0,
+            sheen: 0.0,
+            sheen_color: Color::linear(1.0, 1.0, 1.0),
+            sheen_roughness: 0.5,
+        }
+    }
+
+    pub fn from_standard(material: MeshStandardMaterial) -> Self {
+        let mut out = MeshPhysicalMaterial::new(material.color);
+        out.roughness = material.roughness;
+        out.metalness = material.metalness;
+        out.emissive = material.emissive;
+        out.emissive_intensity = material.emissive_intensity;
+        out.bump_scale = material.bump_scale;
+        out.opacity = material.opacity;
+        out.transparent = material.transparent;
+        out.wireframe = material.wireframe;
+        out.side = material.side;
+        out.vertex_colors = material.vertex_colors;
+        out.fog = material.fog;
+        out.map = material.map;
+        out.bump_map = material.bump_map;
+        out
+    }
+
+    pub fn with_roughness(mut self, roughness: f64) -> Self {
+        self.roughness = clamp01(roughness);
+        self
+    }
+
+    pub fn with_metalness(mut self, metalness: f64) -> Self {
+        self.metalness = clamp01(metalness);
+        self
+    }
+
+    pub fn with_emissive(mut self, emissive: Color, intensity: f64) -> Self {
+        self.emissive = emissive;
+        self.emissive_intensity = intensity.max(0.0);
+        self
+    }
+
+    pub fn with_bump_scale(mut self, bump_scale: f64) -> Self {
+        self.bump_scale = bump_scale;
+        self
+    }
+
+    pub fn with_transmission(mut self, transmission: f64) -> Self {
+        self.transmission = clamp01(transmission);
+        self.transparent = true;
+        self
+    }
+
+    pub fn with_ior(mut self, ior: f64) -> Self {
+        self.ior = ior.max(1.0);
+        self
+    }
+
+    pub fn with_clearcoat(mut self, clearcoat: f64) -> Self {
+        self.clearcoat = clamp01(clearcoat);
+        self
+    }
+
+    pub fn with_clearcoat_roughness(mut self, roughness: f64) -> Self {
+        self.clearcoat_roughness = clamp01(roughness);
+        self
+    }
+
+    pub fn with_attenuation(mut self, color: Color, distance: f64) -> Self {
+        self.attenuation_color = color;
+        self.attenuation_distance = distance.max(1e-6);
+        self
+    }
+
+    pub fn with_thickness(mut self, thickness: f64) -> Self {
+        self.thickness = thickness.max(0.0);
+        self
+    }
+
+    pub fn with_subsurface(mut self, strength: f64, color: Color, radius: f64) -> Self {
+        self.subsurface = clamp01(strength);
+        self.subsurface_color = color;
+        self.subsurface_radius = radius.max(0.0);
+        self
+    }
+
+    pub fn with_sheen(mut self, sheen: f64, color: Color, roughness: f64) -> Self {
+        self.sheen = clamp01(sheen);
+        self.sheen_color = color;
+        self.sheen_roughness = clamp01(roughness);
+        self
+    }
+
+    pub fn with_opacity(mut self, opacity: f64) -> Self {
+        self.opacity = clamp01(opacity);
+        self.transparent = self.opacity < 1.0;
+        self
+    }
+
+    pub fn with_side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn with_map(mut self, map: ProceduralTexture) -> Self {
+        self.map = Some(map);
+        self
+    }
+
+    pub fn with_bump_map(mut self, bump_map: ProceduralTexture) -> Self {
+        self.bump_map = Some(bump_map);
+        self
+    }
+
+    pub fn sample_albedo(&self, u: f64, v: f64) -> Color {
+        match &self.map {
+            Some(texture) => self.color.mul(texture.sample(u, v)),
+            None => self.color,
+        }
+    }
+
+    pub fn emissive_radiance(&self) -> Color {
+        self.emissive.scale(self.emissive_intensity)
+    }
+
+    pub fn bump_height(&self, u: f64, v: f64) -> f64 {
+        match &self.bump_map {
+            Some(texture) => texture.height(u, v) * self.bump_scale,
+            None => 0.0,
+        }
+    }
+
+    /// Beer-Lambert transmittance through `thickness` of the medium.
+    pub fn transmittance(&self) -> Color {
+        if self.thickness <= 0.0 {
+            return Color::linear(1.0, 1.0, 1.0);
+        }
+        let distance = self.attenuation_distance.max(1e-6);
+        let optical = self.thickness / distance;
+        Color::linear(
+            (-optical * (1.0 - self.attenuation_color.r).max(0.0)).exp(),
+            (-optical * (1.0 - self.attenuation_color.g).max(0.0)).exp(),
+            (-optical * (1.0 - self.attenuation_color.b).max(0.0)).exp(),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unified material enum
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub enum Material {
+    Basic(MeshBasicMaterial),
+    Standard(MeshStandardMaterial),
+    Physical(MeshPhysicalMaterial),
+}
+
+impl Material {
+    pub fn basic(material: MeshBasicMaterial) -> Self {
+        Material::Basic(material)
+    }
+
+    pub fn standard(material: MeshStandardMaterial) -> Self {
+        Material::Standard(material)
+    }
+
+    pub fn physical(material: MeshPhysicalMaterial) -> Self {
+        Material::Physical(material)
+    }
+
+    pub fn from_standard(material: MeshStandardMaterial) -> Self {
+        Material::Standard(material)
+    }
+
+    pub fn from_physical(material: MeshPhysicalMaterial) -> Self {
+        Material::Physical(material)
+    }
+
+    pub fn from_basic(material: MeshBasicMaterial) -> Self {
+        Material::Basic(material)
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Material::Basic(_) => "basic",
+            Material::Standard(_) => "standard",
+            Material::Physical(_) => "physical",
+        }
+    }
+
+    pub fn base_color(&self) -> Color {
+        match self {
+            Material::Basic(m) => m.color,
+            Material::Standard(m) => m.color,
+            Material::Physical(m) => m.color,
+        }
+    }
+
+    pub fn set_base_color(&mut self, color: Color) {
+        match self {
+            Material::Basic(m) => m.color = color,
+            Material::Standard(m) => m.color = color,
+            Material::Physical(m) => m.color = color,
+        }
+    }
+
+    pub fn emissive(&self) -> Color {
+        match self {
+            Material::Basic(_) => Color::BLACK,
+            Material::Standard(m) => m.emissive_radiance(),
+            Material::Physical(m) => m.emissive_radiance(),
+        }
+    }
+
+    pub fn roughness(&self) -> f64 {
+        match self {
+            Material::Basic(_) => 1.0,
+            Material::Standard(m) => m.roughness,
+            Material::Physical(m) => m.roughness,
+        }
+    }
+
+    pub fn metalness(&self) -> f64 {
+        match self {
+            Material::Basic(_) => 0.0,
+            Material::Standard(m) => m.metalness,
+            Material::Physical(m) => m.metalness,
+        }
+    }
+
+    pub fn bump_scale(&self) -> f64 {
+        match self {
+            Material::Basic(_) => 0.0,
+            Material::Standard(m) => m.bump_scale,
+            Material::Physical(m) => m.bump_scale,
+        }
+    }
+
+    pub fn opacity(&self) -> f64 {
+        match self {
+            Material::Basic(m) => m.opacity,
+            Material::Standard(m) => m.opacity,
+            Material::Physical(m) => m.opacity,
+        }
+    }
+
+    pub fn is_transparent(&self) -> bool {
+        match self {
+            Material::Basic(m) => m.transparent,
+            Material::Standard(m) => m.transparent,
+            Material::Physical(m) => m.transparent || m.transmission > 0.0,
+        }
+    }
+
+    pub fn wireframe(&self) -> bool {
+        match self {
+            Material::Basic(m) => m.wireframe,
+            Material::Standard(m) => m.wireframe,
+            Material::Physical(m) => m.wireframe,
+        }
+    }
+
+    pub fn side(&self) -> Side {
+        match self {
+            Material::Basic(m) => m.side,
+            Material::Standard(m) => m.side,
+            Material::Physical(m) => m.side,
+        }
+    }
+
+    pub fn fog_enabled(&self) -> bool {
+        match self {
+            Material::Basic(m) => m.fog,
+            Material::Standard(m) => m.fog,
+            Material::Physical(m) => m.fog,
+        }
+    }
+
+    pub fn tone_mapped(&self) -> bool {
+        match self {
+            Material::Basic(m) => m.tone_mapped,
+            Material::Standard(_) => true,
+            Material::Physical(_) => true,
+        }
+    }
+
+    pub fn transmission(&self) -> f64 {
+        match self {
+            Material::Physical(m) => m.transmission,
+            _ => 0.0,
+        }
+    }
+
+    pub fn ior(&self) -> f64 {
+        match self {
+            Material::Physical(m) => m.ior,
+            _ => 1.5,
+        }
+    }
+
+    pub fn clearcoat(&self) -> f64 {
+        match self {
+            Material::Physical(m) => m.clearcoat,
+            _ => 0.0,
+        }
+    }
+
+    pub fn attenuation_color(&self) -> Color {
+        match self {
+            Material::Physical(m) => m.attenuation_color,
+            _ => Color::linear(1.0, 1.0, 1.0),
+        }
+    }
+
+    pub fn subsurface(&self) -> f64 {
+        match self {
+            Material::Physical(m) => m.subsurface,
+            _ => 0.0,
+        }
+    }
+
+    pub fn map(&self) -> Option<&ProceduralTexture> {
+        match self {
+            Material::Basic(m) => m.map.as_ref(),
+            Material::Standard(m) => m.map.as_ref(),
+            Material::Physical(m) => m.map.as_ref(),
+        }
+    }
+
+    pub fn bump_map(&self) -> Option<&ProceduralTexture> {
+        match self {
+            Material::Basic(_) => None,
+            Material::Standard(m) => m.bump_map.as_ref(),
+            Material::Physical(m) => m.bump_map.as_ref(),
+        }
+    }
+
+    pub fn sample_albedo(&self, u: f64, v: f64) -> Color {
+        match self {
+            Material::Basic(m) => m.sample(u, v),
+            Material::Standard(m) => m.sample_albedo(u, v),
+            Material::Physical(m) => m.sample_albedo(u, v),
+        }
+    }
+
+    /// Rough luminance-preserving tint helper for renderers and editors.
+    pub fn preview_color(&self) -> Color {
+        match self {
+            Material::Basic(m) => m.color,
+            Material::Standard(m) => m.color.add(m.emissive_radiance()),
+            Material::Physical(m) => m.color.add(m.emissive_radiance()),
+        }
+    }
+}
+
+/// Small helper for normal perturbation from a height sample.
+pub fn perturb_normal(normal: Vec3, tangent: Vec3, bitangent: Vec3, height_gradient: Vec3) -> Vec3 {
+    normal.sub(height_gradient.component_mul(tangent)).sub(height_gradient.component_mul(bitangent)).normalize()
+}

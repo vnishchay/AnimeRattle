@@ -1,0 +1,62 @@
+// AnimeRattle AI-Native Module: st05_safe_halo (story)
+// Verified compiling with real bin/rattle
+
+fn add_safe_halo(scene: &mut Scene, pos: Vec3, radius: f64, t: f64) {
+    let pulse = 0.5 + 0.5 * (t * 3.0).sin();
+    let glow = 0.6 + 0.4 * pulse;
+    let emerald = Color::new(0.1, 0.9, 0.4);
+    let bright_emerald = Color::new(0.2, 1.0, 0.5);
+
+    let seg_count = 24;
+    let seg_angle = 2.0 * PI / seg_count as f64;
+    let seg_len = 2.0 * PI * radius / seg_count as f64;
+
+    let mut i = 0;
+    while i < seg_count {
+        let a = seg_angle * i as f64;
+        let ox = radius * a.cos();
+        let oz = radius * a.sin();
+        let seg_pos = pos.add(Vec3::new(ox, 0.0, oz));
+
+        let phase = (i as f64 / seg_count as f64 + t * 0.5).fract();
+        let seg_pulse = 0.5 + 0.5 * (phase * 2.0 * PI).sin();
+        let seg_glow = glow * (0.7 + 0.3 * seg_pulse);
+
+        let mat = PBRMaterial::new(emerald)
+            .with_roughness(0.3)
+            .with_metalness(0.1)
+            .with_emissive(bright_emerald, seg_glow * 2.0);
+
+        let xf = xf_at(seg_pos, 0.0, -a, 0.0);
+        add_box(scene, xf, seg_len * 1.1, 0.06, 0.12, mat);
+
+        i += 1;
+    }
+
+    let inner_mat = PBRMaterial::new(emerald)
+        .with_roughness(0.4)
+        .with_metalness(0.0)
+        .with_emissive(emerald, glow * 0.8);
+
+    let inner_xf = xf_at(pos.add(Vec3::new(0.0, -0.02, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, inner_xf, radius * 0.85, 0.02, radius * 0.85, inner_mat);
+
+    let spark_count = 8;
+    let mut j = 0;
+    while j < spark_count {
+        let sa = (2.0 * PI / spark_count as f64 * j as f64 + t * 1.2).fract() * 2.0 * PI;
+        let sr = radius * (0.9 + 0.15 * (t * 2.0 + j as f64).sin());
+        let sy = 0.15 * (t * 3.0 + j as f64 * 0.7).sin();
+        let spark_pos = pos.add(Vec3::new(sr * sa.cos(), sy, sr * sa.sin()));
+
+        let spark_mat = PBRMaterial::new(bright_emerald)
+            .with_roughness(0.2)
+            .with_metalness(0.0)
+            .with_emissive(bright_emerald, glow * 3.0);
+
+        let spark_xf = xf_at(spark_pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, spark_xf, 0.04, Vec3::new(1.0, 1.0, 1.0), spark_mat);
+
+        j += 1;
+    }
+}

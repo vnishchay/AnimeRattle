@@ -1,0 +1,100 @@
+// AnimeRattle AI-Native Module: w24_studio_cove (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_studio_cove(scene: &mut Scene) {
+    // Warm infinity cove backdrop — large curved wall sweeping into floor
+    let cove_mat = pbr(Color::new(0.92, 0.88, 0.82), 0.85, 0.0, 0);
+
+    // Back wall (tall, wide)
+    let back_xf = xf_at(Vec3::new(0.0, 0.0, 6.0), 0.0, 0.0, 0.0);
+    add_box(scene, back_xf, 30.0, 14.0, 0.5, cove_mat);
+
+    // Floor plane
+    let floor_xf = xf_at(Vec3::new(0.0, 0.0, -0.25), 0.0, 0.0, 0.0);
+    add_box(scene, floor_xf, 30.0, 20.0, 0.5, cove_mat);
+
+    // Curved cove transition — series of thin boxes rotated to approximate radius
+    let cove_radius = 4.0;
+    let cove_segs = 12;
+    let seg_angle = 90.0 / (cove_segs as f64);
+    let mut i = 0;
+    while i < cove_segs {
+        let a = (i as f64) * seg_angle * PI / 180.0;
+        let a_next = ((i + 1) as f64) * seg_angle * PI / 180.0;
+        let a_mid = (a + a_next) * 0.5;
+        let cx = cove_radius * (1.0 - a_mid.cos());
+        let cy = cove_radius * (1.0 - a_mid.sin());
+        let seg_w = 2.0 * cove_radius * ((a_next - a) * 0.5).sin() + 0.05;
+        let seg_xf = xf_at(Vec3::new(0.0, cy, cx), 0.0, 0.0, -(a_mid * 180.0 / PI));
+        add_box(scene, seg_xf, 30.0, 0.3, seg_w, cove_mat);
+        i += 1;
+    }
+
+    // Central plinth / pedestal
+    let plinth_mat = pbr(Color::new(0.95, 0.95, 0.95), 0.3, 0.0, 0);
+    let plinth_xf = xf_at(Vec3::new(0.0, 0.0, 1.2), 0.0, 0.0, 0.0);
+    add_box(scene, plinth_xf, 3.0, 3.0, 2.4, plinth_mat);
+
+    // Plinth top bevel (slightly inset)
+    let bevel_mat = pbr(Color::new(0.97, 0.97, 0.97), 0.2, 0.0, 0);
+    let bevel_xf = xf_at(Vec3::new(0.0, 0.0, 2.45), 0.0, 0.0, 0.0);
+    add_box(scene, bevel_xf, 2.8, 2.8, 0.1, bevel_mat);
+
+    // Warm rim wall — subtle warm-toned accent strip along back wall top
+    let rim_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.65))
+        .with_roughness(0.6)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.75, 0.5), 0.4);
+    let rim_xf = xf_at(Vec3::new(0.0, 0.0, 12.5), 0.0, 0.0, 0.0);
+    add_box(scene, rim_xf, 28.0, 0.3, 1.0, rim_mat);
+
+    // Warm rim wall lower accent
+    let rim_low_xf = xf_at(Vec3::new(0.0, 0.0, 0.15), 0.0, 0.0, 0.0);
+    add_box(scene, rim_low_xf, 28.0, 0.2, 0.6, rim_mat);
+
+    // Side fill panels (subtle)
+    let side_mat = pbr(Color::new(0.88, 0.85, 0.80), 0.9, 0.0, 0);
+    let left_xf = xf_at(Vec3::new(-14.0, 0.0, 6.0), 0.0, 0.0, 0.0);
+    add_box(scene, left_xf, 0.4, 14.0, 12.0, side_mat);
+    let right_xf = xf_at(Vec3::new(14.0, 0.0, 6.0), 0.0, 0.0, 0.0);
+    add_box(scene, right_xf, 0.4, 14.0, 12.0, side_mat);
+
+    // Lighting: warm key from upper-right
+    scene.add_point_light(PointLight {
+        position: Vec3::new(5.0, -4.0, 10.0),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 18.0,
+    });
+
+    // Cool fill from left
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-6.0, -2.0, 6.0),
+        color: Color::new(0.8, 0.85, 1.0),
+        intensity: 8.0,
+    });
+
+    // Soft top fill
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.0, 14.0),
+        color: Color::new(1.0, 1.0, 1.0),
+        intensity: 6.0,
+    });
+
+    // Sun for clean directional highlights
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -0.4, -1.0).normalize(),
+        color: Color::new(1.0, 0.96, 0.9),
+        intensity: 1.8,
+    };
+
+    // Warm rim light from behind
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(0.0, 0.6, -0.8).normalize(),
+        color: Color::new(1.0, 0.8, 0.55),
+        intensity: 1.2,
+    };
+
+    // Ambient: warm sky, neutral ground
+    scene.ambient_sky = Color::new(0.35, 0.33, 0.30);
+    scene.ambient_ground = Color::new(0.15, 0.14, 0.13);
+}

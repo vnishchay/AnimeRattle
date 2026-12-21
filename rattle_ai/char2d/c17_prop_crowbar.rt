@@ -1,0 +1,60 @@
+// AnimeRattle AI-Native Module: c17_prop_crowbar (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_prop_crowbar(scene: &mut Scene, hand_xf: Xform) {
+    let steel = pbr(Color::new(0.55, 0.57, 0.60), 0.35, 0.90, 0);
+    let dark_steel = pbr(Color::new(0.35, 0.37, 0.40), 0.45, 0.85, 0);
+    let grip_mat = pbr(Color::new(0.15, 0.12, 0.10), 0.80, 0.05, 0);
+
+    // Main shaft — long thin box angled slightly
+    let shaft_xf = xf_child(hand_xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.05);
+    add_box(scene, shaft_xf, 0.04, 0.04, 0.70, steel);
+
+    // Upper shaft taper (slightly narrower section near the tip)
+    let upper_xf = xf_child(shaft_xf, Vec3::new(0.0, 0.0, 0.38), 0.0, 0.0, 0.0);
+    add_box(scene, upper_xf, 0.032, 0.032, 0.18, steel);
+
+    // Curved claw head — approximated with a few angled boxes
+    let head_base = xf_child(shaft_xf, Vec3::new(0.0, 0.0, 0.48), 0.0, 0.0, 0.0);
+    add_box(scene, head_base, 0.06, 0.025, 0.06, dark_steel);
+
+    // Claw prong left
+    let claw_l = xf_child(head_base, Vec3::new(-0.025, 0.0, 0.06), 0.0, 0.0, -0.30);
+    add_box(scene, claw_l, 0.018, 0.020, 0.10, dark_steel);
+
+    // Claw prong right
+    let claw_r = xf_child(head_base, Vec3::new(0.025, 0.0, 0.06), 0.0, 0.0, 0.30);
+    add_box(scene, claw_r, 0.018, 0.020, 0.10, dark_steel);
+
+    // Claw tips (small angled nubs)
+    let tip_l = xf_child(claw_l, Vec3::new(0.0, 0.0, 0.055), 0.25, 0.0, 0.0);
+    add_box(scene, tip_l, 0.014, 0.016, 0.03, dark_steel);
+
+    let tip_r = xf_child(claw_r, Vec3::new(0.0, 0.0, 0.055), 0.25, 0.0, 0.0);
+    add_box(scene, tip_r, 0.014, 0.016, 0.03, dark_steel);
+
+    // Flat hammer/poll end (opposite side)
+    let poll_xf = xf_child(shaft_xf, Vec3::new(0.0, 0.0, -0.36), 0.0, 0.0, 0.0);
+    add_box(scene, poll_xf, 0.07, 0.03, 0.05, dark_steel);
+
+    // Strike face (flat end)
+    let face_xf = xf_child(poll_xf, Vec3::new(0.0, 0.0, -0.03), 0.0, 0.0, 0.0);
+    add_box(scene, face_xf, 0.065, 0.028, 0.015, steel);
+
+    // Grip wrap — rubberized section near the middle
+    let grip1 = xf_child(shaft_xf, Vec3::new(0.0, 0.0, -0.10), 0.0, 0.0, 0.0);
+    add_box(scene, grip1, 0.048, 0.048, 0.14, grip_mat);
+
+    // Grip wrap ridges (subtle detail rings)
+    let mut i = 0.0f64;
+    while i < 5.0 {
+        let z_off = -0.16 + i * 0.03;
+        let ridge = xf_child(shaft_xf, Vec3::new(0.0, 0.0, z_off), 0.0, 0.0, 0.0);
+        add_box(scene, ridge, 0.052, 0.052, 0.012, grip_mat);
+        i = i + 1.0;
+    }
+
+    // Slight bend indicator — angled section between shaft and head
+    let bend = xf_child(shaft_xf, Vec3::new(0.0, 0.0, 0.44), 0.15, 0.0, 0.0);
+    add_box(scene, bend, 0.045, 0.030, 0.04, steel);
+}

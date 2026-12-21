@@ -1,0 +1,81 @@
+// AnimeRattle AI-Native Module: cin20_scene_transition_wipe (cinematic)
+// Verified compiling with real bin/rattle
+
+fn wipe_factor(px: usize, py: usize, w: usize, h: usize, progress: f64) -> f64 {
+    let u = px as f64 / w as f64;
+    let v = py as f64 / h as f64;
+    let diagonal = u * 0.7 + v * 0.3;
+    let edge_width = 0.08;
+    let edge_pos = progress * (1.0 + edge_width) - edge_width * 0.5;
+    let t = (diagonal - (edge_pos - edge_width * 0.5)) / edge_width;
+    clamp01(t)
+}
+
+fn wipe_blend_color(c_from: Color, c_to: Color, px: usize, py: usize, w: usize, h: usize, progress: f64) -> Color {
+    let f = wipe_factor(px, py, w, h, progress);
+    c_from.mix(c_to, f)
+}
+
+fn wipe_edge_glow(px: usize, py: usize, w: usize, h: usize, progress: f64, glow_width: f64) -> f64 {
+    let u = px as f64 / w as f64;
+    let v = py as f64 / h as f64;
+    let diagonal = u * 0.7 + v * 0.3;
+    let edge_pos = progress * (1.0 + glow_width) - glow_width * 0.5;
+    let dist = (diagonal - edge_pos).abs();
+    if dist < glow_width * 0.5 {
+        1.0 - (dist / (glow_width * 0.5))
+    } else {
+        0.0
+    }
+}
+
+fn wipe_scene(scene: &mut Scene, progress: f64) {
+    let cam = Camera::perspective(50.0, 1.7778)
+        .with_position(Vec3::new(0.0, 2.0, 8.0))
+        .with_target(Vec3::new(0.0, 0.0, 0.0));
+
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(-0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.95, 0.8),
+        intensity: 3.0,
+    };
+    scene.ambient_sky = Color::new(0.25, 0.30, 0.45);
+    scene.ambient_ground = Color::new(0.10, 0.08, 0.06);
+
+    let ground_mat = pbr(Color::new(0.35, 0.32, 0.28), 0.85, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0), 20.0, 1.0, 20.0, ground_mat);
+
+    let sphere_mat = pbr(Color::new(0.9, 0.3, 0.2), 0.25, 0.6, 1);
+    add_sphere(scene, xf_at(Vec3::new(0.0, 1.5, 0.0), 0.0, 0.0, 0.0), 1.2, Vec3::new(1.0, 1.0, 1.0), sphere_mat);
+
+    let box_mat = pbr(Color::new(0.2, 0.5, 0.8), 0.4, 0.3, 2);
+    add_box(scene, xf_at(Vec3::new(-3.0, 0.8, -1.0), 0.0, 0.4, 0.0), 1.5, 2.5, 1.5, box_mat);
+
+    let cyl_mat = pbr(Color::new(0.8, 0.75, 0.2), 0.3, 0.7, 3);
+    add_ellipsoid(scene, xf_at(Vec3::new(3.0, 1.0, 0.5), 0.0, 0.0, 0.0), 0.8, 1.5, 0.8, cyl_mat);
+
+    scene.add_point_light(PointLight {
+        position: Vec3::new(2.0, 4.0, 3.0),
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 5.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-3.0, 3.0, -2.0),
+        color: Color::new(0.5, 0.6, 1.0),
+        intensity: 3.0,
+    });
+}
+
+fn wipe_progress_at_time(t: f64, duration: f64) -> f64 {
+    let raw = t / duration;
+    let clamped = clamp01(raw);
+    let smooth = clamped * clamped * (3.0 - 2.0 * clamped);
+    smooth
+}
+
+fn wipe_with_noise(px: usize, py: usize, w: usize, h: usize, progress: f64, noise_scale: f64) -> f64 {
+    let base = wipe_factor(px, py, w, h, progress);
+    let n = rand_unit(px, py, 7) * 2.0 - 1.0;
+    let perturbed = base + n * noise_scale * 0.1;
+    clamp01(perturbed)
+}

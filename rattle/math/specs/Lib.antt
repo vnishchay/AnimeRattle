@@ -1,0 +1,64 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Specification model of AnimeRattle's core math.
+--
+-- The clauses in `src/lib.rt` use IEEE-754 binary64 operations, one rounding
+-- per operator, matching the semantics of Rattle's `f64` arithmetic.
+
+from RattleIeee.Float use Float, binary64, fin, neg as ieee_neg
+use RattleIeee.Arithmetic as arithmetic
+from RattleIntegers.Integer use pos, negsuc
+from std.Bool use false, true
+
+abbrev pub fzero : Float
+fzero = fin false 0 (pos 0)
+
+abbrev pub fone : Float
+fone = fin false 1 (pos 0)
+
+abbrev pub ftwo : Float
+ftwo = fin false 1 (pos 1)
+
+abbrev pub fhalf : Float
+fhalf = fin false 1 (negsuc 0)
+
+abbrev pub fadd : Float → Float → Float
+fadd x y = arithmetic.add binary64 x y
+
+abbrev pub fsub : Float → Float → Float
+fsub x y = arithmetic.sub binary64 x y
+
+abbrev pub fmul : Float → Float → Float
+fmul x y = arithmetic.mul binary64 x y
+
+abbrev pub fdiv : Float → Float → Float
+fdiv x y = arithmetic.div binary64 x y
+
+abbrev pub fsqrt : Float → Float
+fsqrt x = arithmetic.sqrt binary64 x
+
+abbrev pub fneg : Float → Float
+fneg x = ieee_neg x
+
+-- Component-wise specifications for the 3D vector algebra, stated over plain
+-- coordinates so they do not depend on the representation of `Vec3`.
+
+abbrev pub vec3_dot : Float → Float → Float → Float → Float → Float → Float
+vec3_dot x0 y0 z0 x1 y1 z1 =
+    fadd (fadd (fmul x0 x1) (fmul y0 y1)) (fmul z0 z1)
+
+abbrev pub vec3_cross_x : Float → Float → Float → Float → Float → Float → Float
+vec3_cross_x x0 y0 z0 x1 y1 z1 = fsub (fmul y0 z1) (fmul z0 y1)
+
+abbrev pub vec3_cross_y : Float → Float → Float → Float → Float → Float → Float
+vec3_cross_y x0 y0 z0 x1 y1 z1 = fsub (fmul z0 x1) (fmul x0 z1)
+
+abbrev pub vec3_cross_z : Float → Float → Float → Float → Float → Float → Float
+vec3_cross_z x0 y0 z0 x1 y1 z1 = fsub (fmul x0 y1) (fmul y0 x1)
+
+abbrev pub vec2_dot : Float → Float → Float → Float → Float
+vec2_dot x0 y0 x1 y1 = fadd (fmul x0 x1) (fmul y0 y1)
+
+abbrev pub vec2_cross : Float → Float → Float → Float → Float
+vec2_cross x0 y0 x1 y1 = fsub (fmul x0 y1) (fmul y0 x1)
+

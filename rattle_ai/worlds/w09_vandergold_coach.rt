@@ -1,0 +1,110 @@
+// AnimeRattle AI-Native Module: w09_vandergold_coach (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_vandergold_coach(scene: &mut Scene, pos: Vec3) {
+    let dark_green = pbr(Color::new(0.04, 0.12, 0.06), 0.25, 0.1, 0);
+    let gold_trim = pbr(Color::new(0.85, 0.65, 0.15), 0.2, 0.9, 0);
+    let gold_bright = pbr(Color::new(0.95, 0.78, 0.2), 0.15, 0.95, 0);
+    let undercarriage = pbr(Color::new(0.06, 0.06, 0.06), 0.6, 0.3, 0);
+    let wheel_mat = pbr(Color::new(0.1, 0.1, 0.1), 0.4, 0.7, 0);
+    let window_glow = PBRMaterial::new(Color::new(0.05, 0.03, 0.01))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.72, 0.3), 3.5);
+    let silhouette_mat = pbr(Color::new(0.02, 0.015, 0.01), 0.9, 0.0, 0);
+    let roof_mat = pbr(Color::new(0.06, 0.08, 0.06), 0.35, 0.15, 0);
+    let headlight_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.8))
+        .with_roughness(0.05)
+        .with_emissive(Color::new(1.0, 0.9, 0.7), 5.0);
+    let tail_mat = PBRMaterial::new(Color::new(0.6, 0.05, 0.02))
+        .with_roughness(0.1)
+        .with_emissive(Color::new(0.8, 0.1, 0.05), 2.0);
+
+    let body_y = 1.8;
+    let body_h = 2.6;
+    let body_w = 3.0;
+    let body_l = 14.0;
+    let hw = body_w * 0.5 + 0.02;
+    let hl = body_l * 0.5 + 0.02;
+
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, body_y, 0.0)), 0.0, 0.0, 0.0), body_w, body_h, body_l, dark_green);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.55, 0.0)), 0.0, 0.0, 0.0), body_w + 0.1, 0.3, body_l + 0.2, undercarriage);
+
+    let roof_y = body_y + body_h * 0.5 + 0.15;
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, roof_y, 0.0)), 0.0, 0.0, 0.0), body_w * 0.48, 0.35, body_l * 0.48, roof_mat);
+
+    let trim_ys = [1.0, 2.85, 3.15];
+    let mut ti = 0;
+    while ti < trim_ys.len() {
+        let thick = if ti == 0 { 0.06 } else { 0.04 };
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, trim_ys[ti], 0.0)), 0.0, 0.0, 0.0), body_w + 0.06, thick, body_l + 0.06, gold_trim);
+        ti += 1;
+    }
+
+    let pillar_h = body_h + 0.1;
+    let corners = [
+        Vec3::new(hw, body_y, hl),
+        Vec3::new(-hw, body_y, hl),
+        Vec3::new(hw, body_y, -hl),
+        Vec3::new(-hw, body_y, -hl),
+    ];
+    let mut ci = 0;
+    while ci < corners.len() {
+        add_box(scene, xf_at(pos.add(corners[ci]), 0.0, 0.0, 0.0), 0.08, pillar_h, 0.08, gold_bright);
+        ci += 1;
+    }
+
+    let win_count = 7;
+    let win_spacing = 1.7;
+    let win_start_z = -(win_count as f64 - 1.0) * win_spacing * 0.5;
+    let win_y = 2.5;
+    let win_h = 1.1;
+    let win_w = 0.9;
+    let mut wi = 0;
+    while wi < win_count {
+        let wz = win_start_z + wi as f64 * win_spacing;
+        add_box(scene, xf_at(pos.add(Vec3::new(-hw + 0.01, win_y, wz)), 0.0, 0.0, 0.0), 0.06, win_h + 0.12, win_w + 0.12, gold_bright);
+        add_box(scene, xf_at(pos.add(Vec3::new(-hw - 0.01, win_y, wz)), 0.0, 0.0, 0.0), 0.08, win_h, win_w, window_glow);
+        add_box(scene, xf_at(pos.add(Vec3::new(-hw + 0.04, win_y - 0.15, wz)), 0.0, 0.0, 0.0), 0.02, win_h * 0.55, win_w * 0.4, silhouette_mat);
+        add_box(scene, xf_at(pos.add(Vec3::new(hw - 0.01, win_y, wz)), 0.0, 0.0, 0.0), 0.06, win_h + 0.12, win_w + 0.12, gold_bright);
+        add_box(scene, xf_at(pos.add(Vec3::new(hw + 0.01, win_y, wz)), 0.0, 0.0, 0.0), 0.08, win_h, win_w, window_glow);
+        add_box(scene, xf_at(pos.add(Vec3::new(hw - 0.04, win_y - 0.15, wz)), 0.0, 0.0, 0.0), 0.02, win_h * 0.55, win_w * 0.4, silhouette_mat);
+        wi += 1;
+    }
+
+    let end_win_y = 2.6;
+    let end_win_h = 0.9;
+    let end_win_w = 1.8;
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, end_win_y, hl - 0.01)), 0.0, 0.0, 0.0), end_win_w, end_win_h + 0.1, 0.06, gold_bright);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, end_win_y, hl + 0.01)), 0.0, 0.0, 0.0), end_win_w - 0.1, end_win_h, 0.06, window_glow);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, end_win_y, -hl + 0.01)), 0.0, 0.0, 0.0), end_win_w, end_win_h + 0.1, 0.06, gold_bright);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, end_win_y, -hl - 0.01)), 0.0, 0.0, 0.0), end_win_w - 0.1, end_win_h, 0.06, window_glow);
+
+    let hl_y = 1.2;
+    add_sphere(scene, xf_at(pos.add(Vec3::new(-0.8, hl_y, hl + 0.05)), 0.0, 0.0, 0.0), 0.15, Vec3::new(1.0, 1.0, 0.5), headlight_mat);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(0.8, hl_y, hl + 0.05)), 0.0, 0.0, 0.0), 0.15, Vec3::new(1.0, 1.0, 0.5), headlight_mat);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(-0.9, hl_y, -hl - 0.05)), 0.0, 0.0, 0.0), 0.12, Vec3::new(1.0, 1.0, 0.5), tail_mat);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(0.9, hl_y, -hl - 0.05)), 0.0, 0.0, 0.0), 0.12, Vec3::new(1.0, 1.0, 0.5), tail_mat);
+
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 3.2, hl + 0.04)), 0.0, 0.0, 0.0), 0.6, 0.35, 0.04, gold_bright);
+    add_sphere(scene, xf_at(pos.add(Vec3::new(0.0, 3.2, hl + 0.08)), 0.0, 0.0, 0.0), 0.12, Vec3::new(1.0, 1.0, 0.3), gold_bright);
+
+    let bogie_zs = [4.5, -4.5];
+    let wheel_r = 0.4;
+    let axle_w = body_w + 0.3;
+    let mut bi = 0;
+    while bi < bogie_zs.len() {
+        let bz = bogie_zs[bi];
+        add_box(scene, xf_at(pos.add(Vec3::new(0.0, 0.35, bz)), 0.0, 0.0, 0.0), body_w - 0.4, 0.25, 2.2, undercarriage);
+        let axle_offs = [0.7, -0.7];
+        let mut ai = 0;
+        while ai < axle_offs.len() {
+            let az = bz + axle_offs[ai];
+            add_box(scene, xf_at(pos.add(Vec3::new(0.0, wheel_r, az)), 0.0, 0.0, 0.0), axle_w, 0.08, 0.08, wheel_mat);
+            add_sphere(scene, xf_at(pos.add(Vec3::new(-axle_w * 0.5, wheel_r, az)), 0.0, 0.0, 0.0), wheel_r, Vec3::new(0.3, 1.0, 1.0), wheel_mat);
+            add_sphere(scene, xf_at(pos.add(Vec3::new(axle_w * 0.5, wheel_r, az)), 0.0, 0.0, 0.0), wheel_r, Vec3::new(0.3, 1.0, 1.0), wheel_mat);
+            ai += 1;
+        }
+        bi += 1;
+    }
+}

@@ -1,0 +1,67 @@
+// AnimeRattle AI-Native Module: in12_ceramic_pitcher (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_ceramic_pitcher(scene: &mut Scene, pos: Vec3) {
+    let cream = pbr(Color::new(0.95, 0.90, 0.82), 0.35, 0.0, 0);
+    let cream_inner = pbr(Color::new(0.92, 0.87, 0.78), 0.30, 0.0, 0);
+    let glaze = pbr(Color::new(0.98, 0.95, 0.90), 0.15, 0.0, 0);
+
+    // Pitcher body - main vessel using ellipsoid
+    let body_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, body_xf, 0.38, 0.55, 0.38, cream);
+
+    // Pitcher upper body / neck
+    let neck_xf = xf_child(body_xf, Vec3::new(0.0, 0.45, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, neck_xf, 0.28, 0.30, 0.28, cream);
+
+    // Pitcher rim / lip
+    let rim_xf = xf_child(body_xf, Vec3::new(0.0, 0.72, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 0.32, 0.06, 0.32, glaze);
+
+    // Spout - tilted forward
+    let spout_xf = xf_child(body_xf, Vec3::new(0.0, 0.70, 0.25), 0.4, 0.0, 0.0);
+    add_ellipsoid(scene, spout_xf, 0.12, 0.08, 0.18, glaze);
+
+    // Handle - series of small boxes forming a curved handle
+    let handle_base = xf_child(body_xf, Vec3::new(0.0, 0.30, -0.38), 0.0, 0.0, 0.0);
+    add_box(scene, handle_base, 0.06, 0.08, 0.12, cream);
+
+    let handle_mid1 = xf_child(body_xf, Vec3::new(0.0, 0.50, -0.50), 0.0, 0.0, 0.0);
+    add_box(scene, handle_mid1, 0.06, 0.12, 0.08, cream);
+
+    let handle_mid2 = xf_child(body_xf, Vec3::new(0.0, 0.65, -0.48), 0.0, 0.0, 0.0);
+    add_box(scene, handle_mid2, 0.06, 0.10, 0.08, cream);
+
+    let handle_top = xf_child(body_xf, Vec3::new(0.0, 0.72, -0.35), 0.0, 0.0, 0.0);
+    add_box(scene, handle_top, 0.06, 0.08, 0.12, cream);
+
+    // Decorative band around body
+    let band_xf = xf_child(body_xf, Vec3::new(0.0, 0.10, 0.0), 0.0, 0.0, 0.0);
+    let band_mat = pbr(Color::new(0.85, 0.80, 0.70), 0.25, 0.0, 0);
+    add_ellipsoid(scene, band_xf, 0.40, 0.04, 0.40, band_mat);
+
+    // Second decorative band
+    let band2_xf = xf_child(body_xf, Vec3::new(0.0, -0.15, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, band2_xf, 0.39, 0.03, 0.39, band_mat);
+
+    // Base of pitcher
+    let base_xf = xf_child(body_xf, Vec3::new(0.0, -0.52, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, base_xf, 0.35, 0.06, 0.35, cream);
+
+    // Matching tumbler beside the pitcher
+    let tumbler_pos = pos.add(Vec3::new(0.7, -0.20, 0.1));
+    let tumbler_body = xf_at(tumbler_pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tumbler_body, 0.20, 0.30, 0.20, cream);
+
+    // Tumbler rim
+    let tumbler_rim = xf_child(tumbler_body, Vec3::new(0.0, 0.28, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tumbler_rim, 0.22, 0.04, 0.22, glaze);
+
+    // Tumbler base
+    let tumbler_base = xf_child(tumbler_body, Vec3::new(0.0, -0.28, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tumbler_base, 0.18, 0.04, 0.18, cream);
+
+    // Tumbler decorative band
+    let t_band = xf_child(tumbler_body, Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, t_band, 0.21, 0.03, 0.21, band_mat);
+}

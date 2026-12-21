@@ -1,0 +1,2019 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The linear-algebra, geometry-query and colour core of AnimeRattle.
+//!
+//! Conventions match Three.js:
+//!   * matrices are 4x4, column-major, stored in `elements[col * 4 + row]`;
+//!   * vectors are column vectors, so `m.mul(n)` transforms a vector by `n`
+//!     first and then by `m`;
+//!   * Euler angles and `PerspectiveCamera.fov` are in radians / degrees as
+//!     documented on each type (`Euler` stores radians, camera fov is degrees);
+//!   * `Color` stores linear RGB; `rgb`, `hex` and `srgb` decode sRGB input.
+
+#![dialect(Rust)]
+
+use std::f64::consts::{PI, TAU};
+
+/// Clamp `value` into `[low, high]` without trait-method ambiguity.
+fn clamp_f64(value: f64, low: f64, high: f64) -> f64 {
+    if value < low {
+        low
+    } else if value > high {
+        high
+    } else {
+        value
+    }
+}
+
+/// Fractional part in `[0, 1)` even for negative inputs.
+fn fract_f64(value: f64) -> f64 {
+    value - value.floor()
+}
+
+/// Linear interpolation that is exact at both ends.
+fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+// ---------------------------------------------------------------------------
+// Vec2
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Vec2 {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Vec2 {
+    pub const ZERO: Vec2 = Vec2 { x: 0.0, y: 0.0 };
+    pub const ONE: Vec2 = Vec2 { x: 1.0, y: 1.0 };
+
+    #[total]
+    pub fn new(x: f64, y: f64) -> Self
+        ensures { (result.x ≡ x) × (result.y ≡ y) }
+    {
+        Vec2 { x, y }
+    }
+
+    #[total]
+    pub fn zero() -> Self {
+        Vec2 { x: 0.0, y: 0.0 }
+    }
+
+    #[total]
+    pub fn one() -> Self {
+        Vec2 { x: 1.0, y: 1.0 }
+    }
+
+    #[total]
+    pub fn splat(value: f64) -> Self {
+        Vec2 { x: value, y: value }
+    }
+
+    #[total]
+    pub fn from_array(values: [f64; 2]) -> Self {
+        Vec2 { x: values[0], y: values[1] }
+    }
+
+    #[total]
+    pub fn to_array(self) -> [f64; 2] {
+        [self.x, self.y]
+    }
+
+    #[total]
+    pub fn add(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fadd self.x other.x)
+            × (result.y ≡ specs.fadd self.y other.y)
+        }
+    {
+        Vec2 { x: self.x + other.x, y: self.y + other.y }
+    }
+
+    #[total]
+    pub fn sub(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fsub self.x other.x)
+            × (result.y ≡ specs.fsub self.y other.y)
+        }
+    {
+        Vec2 { x: self.x - other.x, y: self.y - other.y }
+    }
+
+    #[total]
+    pub fn scale(self, scalar: f64) -> Self
+        ensures {
+            (result.x ≡ specs.fmul self.x scalar)
+            × (result.y ≡ specs.fmul self.y scalar)
+        }
+    {
+        Vec2 { x: self.x * scalar, y: self.y * scalar }
+    }
+
+    #[total]
+    pub fn div_scalar(self, scalar: f64) -> Self {
+        Vec2 { x: self.x / scalar, y: self.y / scalar }
+    }
+
+    #[total]
+    pub fn negate(self) -> Self {
+        Vec2 { x: -self.x, y: -self.y }
+    }
+
+    #[total]
+    pub fn component_mul(self, other: Self) -> Self {
+        Vec2 { x: self.x * other.x, y: self.y * other.y }
+    }
+
+    #[total]
+    pub fn component_min(self, other: Self) -> Self {
+        Vec2 { x: self.x.min(other.x), y: self.y.min(other.y) }
+    }
+
+    #[total]
+    pub fn component_max(self, other: Self) -> Self {
+        Vec2 { x: self.x.max(other.x), y: self.y.max(other.y) }
+    }
+
+    #[total]
+    pub fn dot(self, other: Self) -> f64
+        ensures { result ≡ specs.fadd (specs.fmul self.x other.x) (specs.fmul self.y other.y) }
+    {
+        self.x * other.x + self.y * other.y
+    }
+
+    #[total]
+    pub fn cross(self, other: Self) -> f64
+        ensures { result ≡ specs.fsub (specs.fmul self.x other.y) (specs.fmul self.y other.x) }
+    {
+        self.x * other.y - self.y * other.x
+    }
+
+    #[total]
+    pub fn length_squared(self) -> f64 {
+        self.x * self.x + self.y * self.y
+    }
+
+    #[total]
+    pub fn length(self) -> f64 {
+        self.length_squared().sqrt()
+    }
+
+    #[total]
+    pub fn normalize(self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            self.scale(1.0 / len)
+        } else {
+            Vec2 { x: 0.0, y: 0.0 }
+        }
+    }
+
+    #[total]
+    pub fn normalize_or(self, fallback: Self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            self.scale(1.0 / len)
+        } else {
+            fallback
+        }
+    }
+
+    #[total]
+    pub fn distance_to(self, other: Self) -> f64 {
+        self.sub(other).length()
+    }
+
+    #[total]
+    pub fn lerp(self, other: Self, t: f64) -> Self {
+        Vec2 { x: lerp_f64(self.x, other.x, t), y: lerp_f64(self.y, other.y, t) }
+    }
+
+    #[total]
+    pub fn angle(self) -> f64 {
+        self.y.atan2(self.x)
+    }
+
+    #[total]
+    pub fn angle_to(self, other: Self) -> f64 {
+        let denom = self.length() * other.length();
+        if denom > 1e-12 {
+            let value = clamp_f64(self.dot(other) / denom, -1.0, 1.0);
+            value.acos()
+        } else {
+            0.0
+        }
+    }
+
+    #[total]
+    pub fn rotate(self, angle: f64) -> Self {
+        let (s, c) = angle.sin_cos();
+        Vec2 { x: self.x * c - self.y * s, y: self.x * s + self.y * c }
+    }
+
+    #[total]
+    pub fn clamp(self, low: Self, high: Self) -> Self {
+        Vec2 {
+            x: clamp_f64(self.x, low.x, high.x),
+            y: clamp_f64(self.y, low.y, high.y),
+        }
+    }
+
+    #[total]
+    pub fn equals(self, other: Self) -> bool {
+        self.x == other.x && self.y == other.y
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Vec3
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+impl Vec3 {
+    pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+    pub const ONE: Vec3 = Vec3 { x: 1.0, y: 1.0, z: 1.0 };
+    pub const UNIT_X: Vec3 = Vec3 { x: 1.0, y: 0.0, z: 0.0 };
+    pub const UNIT_Y: Vec3 = Vec3 { x: 0.0, y: 1.0, z: 0.0 };
+    pub const UNIT_Z: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+
+    #[total]
+    pub fn new(x: f64, y: f64, z: f64) -> Self
+        ensures { (result.x ≡ x) × (result.y ≡ y) × (result.z ≡ z) }
+    {
+        Vec3 { x, y, z }
+    }
+
+    #[total]
+    pub fn zero() -> Self {
+        Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    }
+
+    #[total]
+    pub fn one() -> Self {
+        Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+    }
+
+    #[total]
+    pub fn splat(value: f64) -> Self {
+        Vec3 { x: value, y: value, z: value }
+    }
+
+    #[total]
+    pub fn from_array(values: [f64; 3]) -> Self {
+        Vec3 { x: values[0], y: values[1], z: values[2] }
+    }
+
+    #[total]
+    pub fn to_array(self) -> [f64; 3] {
+        [self.x, self.y, self.z]
+    }
+
+    #[total]
+    pub fn add(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fadd self.x other.x)
+            × (result.y ≡ specs.fadd self.y other.y)
+            × (result.z ≡ specs.fadd self.z other.z)
+        }
+    {
+        Vec3 { x: self.x + other.x, y: self.y + other.y, z: self.z + other.z }
+    }
+
+    #[total]
+    pub fn sub(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fsub self.x other.x)
+            × (result.y ≡ specs.fsub self.y other.y)
+            × (result.z ≡ specs.fsub self.z other.z)
+        }
+    {
+        Vec3 { x: self.x - other.x, y: self.y - other.y, z: self.z - other.z }
+    }
+
+    #[total]
+    pub fn scale(self, scalar: f64) -> Self
+        ensures {
+            (result.x ≡ specs.fmul self.x scalar)
+            × (result.y ≡ specs.fmul self.y scalar)
+            × (result.z ≡ specs.fmul self.z scalar)
+        }
+    {
+        Vec3 { x: self.x * scalar, y: self.y * scalar, z: self.z * scalar }
+    }
+
+    #[total]
+    pub fn div_scalar(self, scalar: f64) -> Self {
+        Vec3 { x: self.x / scalar, y: self.y / scalar, z: self.z / scalar }
+    }
+
+    #[total]
+    pub fn negate(self) -> Self {
+        Vec3 { x: -self.x, y: -self.y, z: -self.z }
+    }
+
+    #[total]
+    pub fn add_scaled(self, other: Self, scalar: f64) -> Self {
+        Vec3 {
+            x: self.x + other.x * scalar,
+            y: self.y + other.y * scalar,
+            z: self.z + other.z * scalar,
+        }
+    }
+
+    #[total]
+    pub fn component_mul(self, other: Self) -> Self {
+        Vec3 { x: self.x * other.x, y: self.y * other.y, z: self.z * other.z }
+    }
+
+    #[total]
+    pub fn component_div(self, other: Self) -> Self {
+        Vec3 { x: self.x / other.x, y: self.y / other.y, z: self.z / other.z }
+    }
+
+    #[total]
+    pub fn component_min(self, other: Self) -> Self {
+        Vec3 {
+            x: self.x.min(other.x),
+            y: self.y.min(other.y),
+            z: self.z.min(other.z),
+        }
+    }
+
+    #[total]
+    pub fn component_max(self, other: Self) -> Self {
+        Vec3 {
+            x: self.x.max(other.x),
+            y: self.y.max(other.y),
+            z: self.z.max(other.z),
+        }
+    }
+
+    #[total]
+    pub fn dot(self, other: Self) -> f64
+        ensures {
+            result
+              ≡ specs.fadd
+                  (specs.fadd (specs.fmul self.x other.x) (specs.fmul self.y other.y))
+                  (specs.fmul self.z other.z)
+        }
+    {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+
+    #[total]
+    pub fn cross(self, other: Self) -> Self {
+        Vec3 {
+            x: self.y * other.z - self.z * other.y,
+            y: self.z * other.x - self.x * other.z,
+            z: self.x * other.y - self.y * other.x,
+        }
+    }
+
+    #[total]
+    pub fn length_squared(self) -> f64 {
+        self.x * self.x + self.y * self.y + self.z * self.z
+    }
+
+    #[total]
+    pub fn length(self) -> f64 {
+        self.length_squared().sqrt()
+    }
+
+    #[total]
+    pub fn normalize(self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            self.scale(1.0 / len)
+        } else {
+            Vec3 { x: 0.0, y: 0.0, z: 1.0 }
+        }
+    }
+
+    #[total]
+    pub fn normalize_or(self, fallback: Self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            self.scale(1.0 / len)
+        } else {
+            fallback
+        }
+    }
+
+    #[total]
+    pub fn distance_to(self, other: Self) -> f64 {
+        self.sub(other).length()
+    }
+
+    #[total]
+    pub fn lerp(self, other: Self, t: f64) -> Self {
+        Vec3 {
+            x: lerp_f64(self.x, other.x, t),
+            y: lerp_f64(self.y, other.y, t),
+            z: lerp_f64(self.z, other.z, t),
+        }
+    }
+
+    #[total]
+    pub fn min_value(self) -> f64 {
+        self.x.min(self.y).min(self.z)
+    }
+
+    #[total]
+    pub fn max_value(self) -> f64 {
+        self.x.max(self.y).max(self.z)
+    }
+
+    #[total]
+    pub fn abs(self) -> Self {
+        Vec3 { x: self.x.abs(), y: self.y.abs(), z: self.z.abs() }
+    }
+
+    #[total]
+    pub fn clamp(self, low: Self, high: Self) -> Self {
+        Vec3 {
+            x: clamp_f64(self.x, low.x, high.x),
+            y: clamp_f64(self.y, low.y, high.y),
+            z: clamp_f64(self.z, low.z, high.z),
+        }
+    }
+
+    #[total]
+    pub fn clamp_length(self, max_length: f64) -> Self {
+        let len = self.length();
+        if len > max_length && len > 1e-12 {
+            self.scale(max_length / len)
+        } else {
+            self
+        }
+    }
+
+    #[total]
+    pub fn reflect(self, normal: Self) -> Self {
+        let projected = normal.scale(2.0 * self.dot(normal));
+        self.sub(projected)
+    }
+
+    #[total]
+    pub fn refract(self, normal: Self, eta: f64) -> Self {
+        let cos_i = -self.dot(normal);
+        let k = 1.0 - eta * eta * (1.0 - cos_i * cos_i);
+        if k < 0.0 {
+            self.reflect(normal)
+        } else {
+            self.scale(eta).add(normal.scale(eta * cos_i - k.sqrt()))
+        }
+    }
+
+    #[total]
+    pub fn rotate_axis(self, axis: Self, angle: f64) -> Self {
+        let unit = axis.normalize();
+        let (s, c) = angle.sin_cos();
+        let parallel = unit.scale(self.dot(unit));
+        let perpendicular = self.sub(parallel);
+        let crossed = unit.cross(perpendicular);
+        perpendicular.scale(c).add(crossed.scale(s)).add(parallel)
+    }
+
+    #[total]
+    pub fn from_spherical(radius: f64, theta: f64, phi: f64) -> Self {
+        let sin_theta = theta.sin();
+        Vec3 {
+            x: radius * sin_theta * phi.sin(),
+            y: radius * theta.cos(),
+            z: radius * sin_theta * phi.cos(),
+        }
+    }
+
+    #[total]
+    pub fn to_spherical(self) -> [f64; 3] {
+        let radius = self.length();
+        if radius < 1e-12 {
+            [0.0, 0.0, 0.0]
+        } else {
+            [
+                radius,
+                (self.y / radius).acos(),
+                self.x.atan2(self.z),
+            ]
+        }
+    }
+
+    #[total]
+    pub fn equals(self, other: Self) -> bool {
+        self.x == other.x && self.y == other.y && self.z == other.z
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Vec4
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Vec4 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub w: f64,
+}
+
+impl Vec4 {
+    pub const ZERO: Vec4 = Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
+    pub const ONE: Vec4 = Vec4 { x: 1.0, y: 1.0, z: 1.0, w: 1.0 };
+
+    #[total]
+    pub fn new(x: f64, y: f64, z: f64, w: f64) -> Self
+        ensures {
+            (result.x ≡ x) × (result.y ≡ y) × (result.z ≡ z) × (result.w ≡ w)
+        }
+    {
+        Vec4 { x, y, z, w }
+    }
+
+    #[total]
+    pub fn from_vec3(value: Vec3, w: f64) -> Self {
+        Vec4 { x: value.x, y: value.y, z: value.z, w }
+    }
+
+    #[total]
+    pub fn to_vec3(self) -> Vec3 {
+        Vec3 { x: self.x, y: self.y, z: self.z }
+    }
+
+    #[total]
+    pub fn add(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fadd self.x other.x)
+            × (result.y ≡ specs.fadd self.y other.y)
+            × (result.z ≡ specs.fadd self.z other.z)
+            × (result.w ≡ specs.fadd self.w other.w)
+        }
+    {
+        Vec4 {
+            x: self.x + other.x,
+            y: self.y + other.y,
+            z: self.z + other.z,
+            w: self.w + other.w,
+        }
+    }
+
+    #[total]
+    pub fn sub(self, other: Self) -> Self
+        ensures {
+            (result.x ≡ specs.fsub self.x other.x)
+            × (result.y ≡ specs.fsub self.y other.y)
+            × (result.z ≡ specs.fsub self.z other.z)
+            × (result.w ≡ specs.fsub self.w other.w)
+        }
+    {
+        Vec4 {
+            x: self.x - other.x,
+            y: self.y - other.y,
+            z: self.z - other.z,
+            w: self.w - other.w,
+        }
+    }
+
+    #[total]
+    pub fn scale(self, scalar: f64) -> Self
+        ensures {
+            (result.x ≡ specs.fmul self.x scalar)
+            × (result.y ≡ specs.fmul self.y scalar)
+            × (result.z ≡ specs.fmul self.z scalar)
+            × (result.w ≡ specs.fmul self.w scalar)
+        }
+    {
+        Vec4 {
+            x: self.x * scalar,
+            y: self.y * scalar,
+            z: self.z * scalar,
+            w: self.w * scalar,
+        }
+    }
+
+    #[total]
+    pub fn dot(self, other: Self) -> f64 {
+        self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
+    }
+
+    #[total]
+    pub fn length_squared(self) -> f64 {
+        self.dot(self)
+    }
+
+    #[total]
+    pub fn length(self) -> f64 {
+        self.length_squared().sqrt()
+    }
+
+    #[total]
+    pub fn normalize(self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            self.scale(1.0 / len)
+        } else {
+            Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+        }
+    }
+
+    #[total]
+    pub fn lerp(self, other: Self, t: f64) -> Self {
+        Vec4 {
+            x: lerp_f64(self.x, other.x, t),
+            y: lerp_f64(self.y, other.y, t),
+            z: lerp_f64(self.z, other.z, t),
+            w: lerp_f64(self.w, other.w, t),
+        }
+    }
+
+    #[total]
+    pub fn to_array(self) -> [f64; 4] {
+        [self.x, self.y, self.z, self.w]
+    }
+
+    #[total]
+    pub fn from_array(values: [f64; 4]) -> Self {
+        Vec4 { x: values[0], y: values[1], z: values[2], w: values[3] }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Quaternion
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Quat {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub w: f64,
+}
+
+impl Quat {
+    pub const IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+
+    #[total]
+    pub fn new(x: f64, y: f64, z: f64, w: f64) -> Self {
+        Quat { x, y, z, w }
+    }
+
+    #[total]
+    pub fn identity() -> Self
+        ensures {
+            (result.x ≡ specs.fzero)
+            × (result.y ≡ specs.fzero)
+            × (result.z ≡ specs.fzero)
+            × (result.w ≡ specs.fone)
+        }
+    {
+        Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+    }
+
+    #[total]
+    pub fn from_axis_angle(axis: Vec3, angle: f64) -> Self {
+        let unit = axis.normalize_or(Vec3::UNIT_Y);
+        let half = angle * 0.5;
+        let (s, c) = half.sin_cos();
+        Quat { x: unit.x * s, y: unit.y * s, z: unit.z * s, w: c }
+    }
+
+    #[total]
+    pub fn from_euler(euler: Euler) -> Self {
+        let hx = euler.x * 0.5;
+        let hy = euler.y * 0.5;
+        let hz = euler.z * 0.5;
+        let (sx, cx) = hx.sin_cos();
+        let (sy, cy) = hy.sin_cos();
+        let (sz, cz) = hz.sin_cos();
+        let qx = Quat { x: sx, y: 0.0, z: 0.0, w: cx };
+        let qy = Quat { x: 0.0, y: sy, z: 0.0, w: cy };
+        let qz = Quat { x: 0.0, y: 0.0, z: sz, w: cz };
+        match euler.order {
+            EulerOrder::XYZ => qx.mul(qy).mul(qz),
+            EulerOrder::XZY => qx.mul(qz).mul(qy),
+            EulerOrder::YXZ => qy.mul(qx).mul(qz),
+            EulerOrder::YZX => qy.mul(qz).mul(qx),
+            EulerOrder::ZXY => qz.mul(qx).mul(qy),
+            EulerOrder::ZYX => qz.mul(qy).mul(qx),
+        }
+    }
+
+    #[total]
+    pub fn from_rotation_matrix(matrix: Mat4) -> Self {
+        let e = matrix.elements;
+        let m00 = e[0];
+        let m10 = e[1];
+        let m20 = e[2];
+        let m01 = e[4];
+        let m11 = e[5];
+        let m21 = e[6];
+        let m02 = e[8];
+        let m12 = e[9];
+        let m22 = e[10];
+        let trace = m00 + m11 + m22;
+        let q = if trace > 0.0 {
+            let s = (trace + 1.0).sqrt() * 2.0;
+            Quat {
+                x: (m21 - m12) / s,
+                y: (m02 - m20) / s,
+                z: (m10 - m01) / s,
+                w: 0.25 * s,
+            }
+        } else if m00 > m11 && m00 > m22 {
+            let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
+            Quat {
+                x: 0.25 * s,
+                y: (m01 + m10) / s,
+                z: (m02 + m20) / s,
+                w: (m21 - m12) / s,
+            }
+        } else if m11 > m22 {
+            let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
+            Quat {
+                x: (m01 + m10) / s,
+                y: 0.25 * s,
+                z: (m12 + m21) / s,
+                w: (m02 - m20) / s,
+            }
+        } else {
+            let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
+            Quat {
+                x: (m02 + m20) / s,
+                y: (m12 + m21) / s,
+                z: 0.25 * s,
+                w: (m10 - m01) / s,
+            }
+        };
+        q.normalize()
+    }
+
+    #[total]
+    pub fn mul(self, other: Self) -> Self {
+        Quat {
+            x: self.w * other.x + self.x * other.w + self.y * other.z - self.z * other.y,
+            y: self.w * other.y - self.x * other.z + self.y * other.w + self.z * other.x,
+            z: self.w * other.z + self.x * other.y - self.y * other.x + self.z * other.w,
+            w: self.w * other.w - self.x * other.x - self.y * other.y - self.z * other.z,
+        }
+    }
+
+    #[total]
+    pub fn dot(self, other: Self) -> f64 {
+        self.x * other.x + self.y * other.y + self.z * other.z + self.w * other.w
+    }
+
+    #[total]
+    pub fn length_squared(self) -> f64 {
+        self.dot(self)
+    }
+
+    #[total]
+    pub fn length(self) -> f64 {
+        self.length_squared().sqrt()
+    }
+
+    #[total]
+    pub fn conjugate(self) -> Self {
+        Quat { x: -self.x, y: -self.y, z: -self.z, w: self.w }
+    }
+
+    #[total]
+    pub fn inverse(self) -> Self {
+        let n = self.length_squared();
+        if n > 1e-12 {
+            let inv = 1.0 / n;
+            Quat {
+                x: -self.x * inv,
+                y: -self.y * inv,
+                z: -self.z * inv,
+                w: self.w * inv,
+            }
+        } else {
+            Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+        }
+    }
+
+    #[total]
+    pub fn normalize(self) -> Self {
+        let len = self.length();
+        if len > 1e-12 {
+            let inv = 1.0 / len;
+            Quat {
+                x: self.x * inv,
+                y: self.y * inv,
+                z: self.z * inv,
+                w: self.w * inv,
+            }
+        } else {
+            Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+        }
+    }
+
+    #[total]
+    pub fn rotate_vec3(self, vector: Vec3) -> Vec3 {
+        let q = Vec3 { x: self.x, y: self.y, z: self.z };
+        let t = q.cross(vector).scale(2.0);
+        vector.add(t.scale(self.w)).add(q.cross(t))
+    }
+
+    #[total]
+    pub fn slerp(a: Quat, b: Quat, t: f64) -> Self {
+        let u = clamp_f64(t, 0.0, 1.0);
+        let mut cos_theta = a.dot(b);
+        let mut bx = b.x;
+        let mut by = b.y;
+        let mut bz = b.z;
+        let mut bw = b.w;
+        if cos_theta < 0.0 {
+            cos_theta = -cos_theta;
+            bx = -bx;
+            by = -by;
+            bz = -bz;
+            bw = -bw;
+        }
+        if cos_theta > 0.9995 {
+            let out = Quat {
+                x: lerp_f64(a.x, bx, u),
+                y: lerp_f64(a.y, by, u),
+                z: lerp_f64(a.z, bz, u),
+                w: lerp_f64(a.w, bw, u),
+            };
+            out.normalize()
+        } else {
+            let theta = clamp_f64(cos_theta, -1.0, 1.0).acos();
+            let sin_theta = theta.sin();
+            if sin_theta.abs() < 1e-12 {
+                return a;
+            }
+            let w1 = ((1.0 - u) * theta).sin() / sin_theta;
+            let w2 = (u * theta).sin() / sin_theta;
+            Quat {
+                x: a.x * w1 + bx * w2,
+                y: a.y * w1 + by * w2,
+                z: a.z * w1 + bz * w2,
+                w: a.w * w1 + bw * w2,
+            }
+            .normalize()
+        }
+    }
+
+    #[total]
+    pub fn slerp_to(self, other: Self, t: f64) -> Self {
+        Quat::slerp(self, other, t)
+    }
+
+    #[total]
+    pub fn nlerp(a: Quat, b: Quat, t: f64) -> Self {
+        let u = clamp_f64(t, 0.0, 1.0);
+        let sign = if a.dot(b) < 0.0 { -1.0 } else { 1.0 };
+        Quat {
+            x: lerp_f64(a.x, b.x * sign, u),
+            y: lerp_f64(a.y, b.y * sign, u),
+            z: lerp_f64(a.z, b.z * sign, u),
+            w: lerp_f64(a.w, b.w * sign, u),
+        }
+        .normalize()
+    }
+
+    #[total]
+    pub fn to_euler(self, order: EulerOrder) -> Euler {
+        Euler::from_quat(self, order)
+    }
+
+    #[total]
+    pub fn to_mat4(self) -> Mat4 {
+        Mat4::from_quat(self)
+    }
+
+    #[total]
+    pub fn equals(self, other: Self) -> bool {
+        self.x == other.x && self.y == other.y && self.z == other.z && self.w == other.w
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Euler
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum EulerOrder {
+    XYZ,
+    XZY,
+    YXZ,
+    YZX,
+    ZXY,
+    ZYX,
+}
+
+#[derive(Clone, Copy)]
+pub struct Euler {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub order: EulerOrder,
+}
+
+impl Euler {
+    #[total]
+    pub fn new(x: f64, y: f64, z: f64) -> Self {
+        Euler { x, y, z, order: EulerOrder::XYZ }
+    }
+
+    #[total]
+    pub fn with_order(x: f64, y: f64, z: f64, order: EulerOrder) -> Self {
+        Euler { x, y, z, order }
+    }
+
+    #[total]
+    pub fn from_quat(q: Quat, order: EulerOrder) -> Self {
+        let matrix = Mat4::from_quat(q);
+        let e = matrix.elements;
+        let m00 = e[0];
+        let m10 = e[1];
+        let m20 = e[2];
+        let m01 = e[4];
+        let m11 = e[5];
+        let m21 = e[6];
+        let m02 = e[8];
+        let m12 = e[9];
+        let m22 = e[10];
+        match order {
+            EulerOrder::XYZ => {
+                let y = clamp_f64(m02, -1.0, 1.0).asin();
+                if m02.abs() < 0.9999999 {
+                    Euler {
+                        x: (-m12).atan2(m22),
+                        y,
+                        z: (-m01).atan2(m00),
+                        order,
+                    }
+                } else {
+                    Euler { x: m21.atan2(m11), y, z: 0.0, order }
+                }
+            }
+            EulerOrder::XZY => {
+                let z = clamp_f64(-m01, -1.0, 1.0).asin();
+                if m01.abs() < 0.9999999 {
+                    Euler {
+                        x: m21.atan2(m11),
+                        y: m02.atan2(m00),
+                        z,
+                        order,
+                    }
+                } else {
+                    Euler { x: 0.0, y: m02.atan2(m00), z, order }
+                }
+            }
+            EulerOrder::YXZ => {
+                let x = clamp_f64(-m12, -1.0, 1.0).asin();
+                if m12.abs() < 0.9999999 {
+                    Euler {
+                        x,
+                        y: m02.atan2(m22),
+                        z: m10.atan2(m11),
+                        order,
+                    }
+                } else {
+                    Euler { x, y: (-m20).atan2(m00), z: 0.0, order }
+                }
+            }
+            EulerOrder::YZX => {
+                let z = clamp_f64(m10, -1.0, 1.0).asin();
+                if m10.abs() < 0.9999999 {
+                    Euler {
+                        x: (-m12).atan2(m11),
+                        y: (-m20).atan2(m00),
+                        z,
+                        order,
+                    }
+                } else {
+                    Euler { x: 0.0, y: (-m20).atan2(m00), z, order }
+                }
+            }
+            EulerOrder::ZXY => {
+                let x = clamp_f64(m21, -1.0, 1.0).asin();
+                if m21.abs() < 0.9999999 {
+                    Euler {
+                        x,
+                        y: (-m20).atan2(m22),
+                        z: (-m01).atan2(m11),
+                        order,
+                    }
+                } else {
+                    Euler { x, y: m02.atan2(m00), z: 0.0, order }
+                }
+            }
+            EulerOrder::ZYX => {
+                let y = clamp_f64(-m20, -1.0, 1.0).asin();
+                if m20.abs() < 0.9999999 {
+                    Euler {
+                        x: m21.atan2(m22),
+                        y,
+                        z: m10.atan2(m00),
+                        order,
+                    }
+                } else {
+                    Euler { x: (-m12).atan2(m11), y, z: 0.0, order }
+                }
+            }
+        }
+    }
+
+    #[total]
+    pub fn to_quat(self) -> Quat {
+        Quat::from_euler(self)
+    }
+
+    #[total]
+    pub fn to_mat4(self) -> Mat4 {
+        Mat4::from_quat(Quat::from_euler(self))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mat4
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Mat4 {
+    /// Column-major storage: `elements[col * 4 + row]`.
+    pub elements: [f64; 16],
+}
+
+impl Mat4 {
+    #[total]
+    pub fn new(elements: [f64; 16]) -> Self {
+        Mat4 { elements }
+    }
+
+    #[total]
+    pub fn zero() -> Self {
+        Mat4 {
+            elements: [
+                0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn identity() -> Self {
+        Mat4 {
+            elements: [
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    /// Builds a matrix from four row-major rows.
+    #[total]
+    pub fn from_rows(r0: [f64; 4], r1: [f64; 4], r2: [f64; 4], r3: [f64; 4]) -> Self {
+        Mat4 {
+            elements: [
+                r0[0], r1[0], r2[0], r3[0],
+                r0[1], r1[1], r2[1], r3[1],
+                r0[2], r1[2], r2[2], r3[2],
+                r0[3], r1[3], r2[3], r3[3],
+            ],
+        }
+    }
+
+    pub fn get_elem(&self, row: usize, col: usize) -> f64 {
+        self.elements[col * 4 + row]
+    }
+
+    pub fn set_elem(&mut self, row: usize, col: usize, value: f64) {
+        self.elements[col * 4 + row] = value;
+    }
+
+    pub fn column(&self, col: usize) -> Vec4 {
+        let base = col * 4;
+        Vec4 {
+            x: self.elements[base],
+            y: self.elements[base + 1],
+            z: self.elements[base + 2],
+            w: self.elements[base + 3],
+        }
+    }
+
+    pub fn row(&self, row: usize) -> Vec4 {
+        Vec4 {
+            x: self.elements[row],
+            y: self.elements[4 + row],
+            z: self.elements[8 + row],
+            w: self.elements[12 + row],
+        }
+    }
+
+    #[total]
+    pub fn mul(self, other: Mat4) -> Mat4 {
+        let a = self.elements;
+        let b = other.elements;
+        Mat4 {
+            elements: [
+                a[0] * b[0] + a[4] * b[1] + a[8] * b[2] + a[12] * b[3],
+                a[1] * b[0] + a[5] * b[1] + a[9] * b[2] + a[13] * b[3],
+                a[2] * b[0] + a[6] * b[1] + a[10] * b[2] + a[14] * b[3],
+                a[3] * b[0] + a[7] * b[1] + a[11] * b[2] + a[15] * b[3],
+
+                a[0] * b[4] + a[4] * b[5] + a[8] * b[6] + a[12] * b[7],
+                a[1] * b[4] + a[5] * b[5] + a[9] * b[6] + a[13] * b[7],
+                a[2] * b[4] + a[6] * b[5] + a[10] * b[6] + a[14] * b[7],
+                a[3] * b[4] + a[7] * b[5] + a[11] * b[6] + a[15] * b[7],
+
+                a[0] * b[8] + a[4] * b[9] + a[8] * b[10] + a[12] * b[11],
+                a[1] * b[8] + a[5] * b[9] + a[9] * b[10] + a[13] * b[11],
+                a[2] * b[8] + a[6] * b[9] + a[10] * b[10] + a[14] * b[11],
+                a[3] * b[8] + a[7] * b[9] + a[11] * b[10] + a[15] * b[11],
+
+                a[0] * b[12] + a[4] * b[13] + a[8] * b[14] + a[12] * b[15],
+                a[1] * b[12] + a[5] * b[13] + a[9] * b[14] + a[13] * b[15],
+                a[2] * b[12] + a[6] * b[13] + a[10] * b[14] + a[14] * b[15],
+                a[3] * b[12] + a[7] * b[13] + a[11] * b[14] + a[15] * b[15],
+            ],
+        }
+    }
+
+    #[total]
+    pub fn mul_vec4(self, v: Vec4) -> Vec4 {
+        let e = self.elements;
+        Vec4 {
+            x: e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12] * v.w,
+            y: e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13] * v.w,
+            z: e[2] * v.x + e[6] * v.y + e[10] * v.z + e[14] * v.w,
+            w: e[3] * v.x + e[7] * v.y + e[11] * v.z + e[15] * v.w,
+        }
+    }
+
+    #[total]
+    pub fn transform_point(self, point: Vec3) -> Vec3 {
+        let e = self.elements;
+        let x = e[0] * point.x + e[4] * point.y + e[8] * point.z + e[12];
+        let y = e[1] * point.x + e[5] * point.y + e[9] * point.z + e[13];
+        let z = e[2] * point.x + e[6] * point.y + e[10] * point.z + e[14];
+        let w = e[3] * point.x + e[7] * point.y + e[11] * point.z + e[15];
+        if w.abs() > 1e-12 && w != 1.0 {
+            let inv = 1.0 / w;
+            Vec3 { x: x * inv, y: y * inv, z: z * inv }
+        } else {
+            Vec3 { x, y, z }
+        }
+    }
+
+    #[total]
+    pub fn transform_direction(self, direction: Vec3) -> Vec3 {
+        let e = self.elements;
+        Vec3 {
+            x: e[0] * direction.x + e[4] * direction.y + e[8] * direction.z,
+            y: e[1] * direction.x + e[5] * direction.y + e[9] * direction.z,
+            z: e[2] * direction.x + e[6] * direction.y + e[10] * direction.z,
+        }
+    }
+
+    #[total]
+    pub fn transpose(self) -> Mat4 {
+        let e = self.elements;
+        Mat4 {
+            elements: [
+                e[0], e[4], e[8], e[12],
+                e[1], e[5], e[9], e[13],
+                e[2], e[6], e[10], e[14],
+                e[3], e[7], e[11], e[15],
+            ],
+        }
+    }
+
+    #[total]
+    pub fn determinant(self) -> f64 {
+        let a = self.elements;
+        let b00 = a[0] * a[5] - a[1] * a[4];
+        let b01 = a[0] * a[6] - a[2] * a[4];
+        let b02 = a[0] * a[7] - a[3] * a[4];
+        let b03 = a[1] * a[6] - a[2] * a[5];
+        let b04 = a[1] * a[7] - a[3] * a[5];
+        let b05 = a[2] * a[7] - a[3] * a[6];
+        let b06 = a[8] * a[13] - a[9] * a[12];
+        let b07 = a[8] * a[14] - a[10] * a[12];
+        let b08 = a[8] * a[15] - a[11] * a[12];
+        let b09 = a[9] * a[14] - a[10] * a[13];
+        let b10 = a[9] * a[15] - a[11] * a[13];
+        let b11 = a[10] * a[15] - a[11] * a[14];
+        b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+    }
+
+    #[total]
+    pub fn inverse(self) -> Mat4 {
+        let a = self.elements;
+        let a00 = a[0];
+        let a01 = a[1];
+        let a02 = a[2];
+        let a03 = a[3];
+        let a10 = a[4];
+        let a11 = a[5];
+        let a12 = a[6];
+        let a13 = a[7];
+        let a20 = a[8];
+        let a21 = a[9];
+        let a22 = a[10];
+        let a23 = a[11];
+        let a30 = a[12];
+        let a31 = a[13];
+        let a32 = a[14];
+        let a33 = a[15];
+        let b00 = a00 * a11 - a01 * a10;
+        let b01 = a00 * a12 - a02 * a10;
+        let b02 = a00 * a13 - a03 * a10;
+        let b03 = a01 * a12 - a02 * a11;
+        let b04 = a01 * a13 - a03 * a11;
+        let b05 = a02 * a13 - a03 * a12;
+        let b06 = a20 * a31 - a21 * a30;
+        let b07 = a20 * a32 - a22 * a30;
+        let b08 = a20 * a33 - a23 * a30;
+        let b09 = a21 * a32 - a22 * a31;
+        let b10 = a21 * a33 - a23 * a31;
+        let b11 = a22 * a33 - a23 * a32;
+        let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+        if det.abs() < 1e-18 {
+            return Mat4::zero();
+        }
+        let inv_det = 1.0 / det;
+        Mat4 {
+            elements: [
+                (a11 * b11 - a12 * b10 + a13 * b09) * inv_det,
+                (a02 * b10 - a01 * b11 - a03 * b09) * inv_det,
+                (a31 * b05 - a32 * b04 + a33 * b03) * inv_det,
+                (a22 * b04 - a21 * b05 - a23 * b03) * inv_det,
+                (a12 * b08 - a10 * b11 - a13 * b07) * inv_det,
+                (a00 * b11 - a02 * b08 + a03 * b07) * inv_det,
+                (a32 * b02 - a30 * b05 - a33 * b01) * inv_det,
+                (a20 * b05 - a22 * b02 + a23 * b01) * inv_det,
+                (a10 * b10 - a11 * b08 + a13 * b06) * inv_det,
+                (a01 * b08 - a00 * b10 - a03 * b06) * inv_det,
+                (a30 * b04 - a31 * b02 + a33 * b00) * inv_det,
+                (a21 * b02 - a20 * b04 - a23 * b00) * inv_det,
+                (a11 * b07 - a10 * b09 - a12 * b06) * inv_det,
+                (a00 * b09 - a01 * b07 + a02 * b06) * inv_det,
+                (a31 * b01 - a30 * b03 - a32 * b00) * inv_det,
+                (a20 * b03 - a21 * b01 + a22 * b00) * inv_det,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn try_inverse(self) -> Option<Mat4> {
+        if self.determinant().abs() < 1e-18 {
+            None
+        } else {
+            Some(self.inverse())
+        }
+    }
+
+    /// Right-handed perspective projection into OpenGL clip space (-1..1 depth).
+    /// `fovy` is the full vertical field of view in radians.
+    #[total]
+    pub fn perspective(fovy: f64, aspect: f64, near: f64, far: f64) -> Mat4 {
+        let f = 1.0 / (fovy * 0.5).tan();
+        let range = near - far;
+        Mat4 {
+            elements: [
+                f / aspect, 0.0, 0.0, 0.0,
+                0.0, f, 0.0, 0.0,
+                0.0, 0.0, (far + near) / range, -1.0,
+                0.0, 0.0, (2.0 * far * near) / range, 0.0,
+            ],
+        }
+    }
+
+    /// Perspective projection taking the vertical field of view in degrees.
+    #[total]
+    pub fn perspective_deg(fov_degrees: f64, aspect: f64, near: f64, far: f64) -> Mat4 {
+        Mat4::perspective(fov_degrees.to_radians(), aspect, near, far)
+    }
+
+    #[total]
+    pub fn ortho(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> Mat4 {
+        let w = right - left;
+        let h = top - bottom;
+        let d = far - near;
+        Mat4 {
+            elements: [
+                2.0 / w, 0.0, 0.0, 0.0,
+                0.0, 2.0 / h, 0.0, 0.0,
+                0.0, 0.0, -2.0 / d, 0.0,
+                -(right + left) / w, -(top + bottom) / h, -(far + near) / d, 1.0,
+            ],
+        }
+    }
+
+    /// Right-handed view matrix looking from `eye` toward `target`.
+    #[total]
+    pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
+        let z = eye.sub(target).normalize_or(Vec3::UNIT_Z);
+        let mut x = up.cross(z);
+        if x.length_squared() < 1e-12 {
+            let fallback = if z.y.abs() > 0.9 { Vec3::UNIT_Z } else { Vec3::UNIT_Y };
+            x = fallback.cross(z);
+        }
+        x = x.normalize_or(Vec3::UNIT_X);
+        let y = z.cross(x);
+        Mat4 {
+            elements: [
+                x.x, y.x, z.x, 0.0,
+                x.y, y.y, z.y, 0.0,
+                x.z, y.z, z.z, 0.0,
+                -x.dot(eye), -y.dot(eye), -z.dot(eye), 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn from_quat(q: Quat) -> Mat4 {
+        let n = q.normalize();
+        let x = n.x;
+        let y = n.y;
+        let z = n.z;
+        let w = n.w;
+        let xx = x * x;
+        let yy = y * y;
+        let zz = z * z;
+        let xy = x * y;
+        let xz = x * z;
+        let yz = y * z;
+        let wx = w * x;
+        let wy = w * y;
+        let wz = w * z;
+        Mat4 {
+            elements: [
+                1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 0.0,
+                2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 0.0,
+                2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy), 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_translation(x: f64, y: f64, z: f64) -> Mat4 {
+        Mat4 {
+            elements: [
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                x, y, z, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_scale(x: f64, y: f64, z: f64) -> Mat4 {
+        Mat4 {
+            elements: [
+                x, 0.0, 0.0, 0.0,
+                0.0, y, 0.0, 0.0,
+                0.0, 0.0, z, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_rotation_x(angle: f64) -> Mat4 {
+        let (s, c) = angle.sin_cos();
+        Mat4 {
+            elements: [
+                1.0, 0.0, 0.0, 0.0,
+                0.0, c, s, 0.0,
+                0.0, -s, c, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_rotation_y(angle: f64) -> Mat4 {
+        let (s, c) = angle.sin_cos();
+        Mat4 {
+            elements: [
+                c, 0.0, -s, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                s, 0.0, c, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_rotation_z(angle: f64) -> Mat4 {
+        let (s, c) = angle.sin_cos();
+        Mat4 {
+            elements: [
+                c, s, 0.0, 0.0,
+                -s, c, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn make_rotation_axis_angle(axis: Vec3, angle: f64) -> Mat4 {
+        Mat4::from_quat(Quat::from_axis_angle(axis, angle))
+    }
+
+    #[total]
+    pub fn compose_trs(position: Vec3, rotation: Quat, scale: Vec3) -> Mat4 {
+        let r = Mat4::from_quat(rotation);
+        let e = r.elements;
+        Mat4 {
+            elements: [
+                e[0] * scale.x, e[1] * scale.x, e[2] * scale.x, 0.0,
+                e[4] * scale.y, e[5] * scale.y, e[6] * scale.y, 0.0,
+                e[8] * scale.z, e[9] * scale.z, e[10] * scale.z, 0.0,
+                position.x, position.y, position.z, 1.0,
+            ],
+        }
+    }
+
+    #[total]
+    pub fn compose(position: Vec3, rotation: Quat, scale: Vec3) -> Mat4 {
+        Mat4::compose_trs(position, rotation, scale)
+    }
+
+    #[total]
+    pub fn from_euler(euler: Euler) -> Mat4 {
+        Mat4::from_quat(Quat::from_euler(euler))
+    }
+
+    #[total]
+    pub fn extract_translation(self) -> Vec3 {
+        let e = self.elements;
+        Vec3 { x: e[12], y: e[13], z: e[14] }
+    }
+
+    #[total]
+    pub fn extract_scale(self) -> Vec3 {
+        let e = self.elements;
+        let sx = Vec3 { x: e[0], y: e[1], z: e[2] }.length();
+        let sy = Vec3 { x: e[4], y: e[5], z: e[6] }.length();
+        let sz = Vec3 { x: e[8], y: e[9], z: e[10] }.length();
+        Vec3 { x: sx, y: sy, z: sz }
+    }
+
+    #[total]
+    pub fn extract_rotation(self) -> Quat {
+        let scale = self.extract_scale();
+        let e = self.elements;
+        let inv_x = if scale.x.abs() > 1e-12 { 1.0 / scale.x } else { 0.0 };
+        let inv_y = if scale.y.abs() > 1e-12 { 1.0 / scale.y } else { 0.0 };
+        let inv_z = if scale.z.abs() > 1e-12 { 1.0 / scale.z } else { 0.0 };
+        let rotation = Mat4 {
+            elements: [
+                e[0] * inv_x, e[1] * inv_x, e[2] * inv_x, 0.0,
+                e[4] * inv_y, e[5] * inv_y, e[6] * inv_y, 0.0,
+                e[8] * inv_z, e[9] * inv_z, e[10] * inv_z, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ],
+        };
+        Quat::from_rotation_matrix(rotation)
+    }
+
+    #[total]
+    pub fn decompose_trs(self) -> (Vec3, Quat, Vec3) {
+        (
+            self.extract_translation(),
+            self.extract_rotation(),
+            self.extract_scale(),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ray
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Ray {
+    pub origin: Vec3,
+    pub direction: Vec3,
+}
+
+impl Ray {
+    #[total]
+    pub fn new(origin: Vec3, direction: Vec3) -> Self {
+        let dir = direction.normalize_or(Vec3::new(0.0, 0.0, -1.0));
+        Ray { origin, direction: dir }
+    }
+
+    #[total]
+    pub fn at(self, t: f64) -> Vec3 {
+        self.origin.add(self.direction.scale(t))
+    }
+
+    #[total]
+    pub fn point_at(self, t: f64) -> Vec3 {
+        self.at(t)
+    }
+
+    #[total]
+    pub fn transform(self, matrix: Mat4) -> Self {
+        Ray {
+            origin: matrix.transform_point(self.origin),
+            direction: matrix.transform_direction(self.direction).normalize_or(self.direction),
+        }
+    }
+
+    pub fn intersect_box_range(
+        self,
+        bounds: Box3,
+        t_min: f64,
+        t_max: f64,
+    ) -> Option<(f64, f64)> {
+        if bounds.is_empty() {
+            return None;
+        }
+        let x = axis_interval(self.origin.x, self.direction.x, bounds.min.x, bounds.max.x);
+        let y = axis_interval(self.origin.y, self.direction.y, bounds.min.y, bounds.max.y);
+        let z = axis_interval(self.origin.z, self.direction.z, bounds.min.z, bounds.max.z);
+        match (x, y, z) {
+            (Some((x0, x1)), Some((y0, y1)), Some((z0, z1))) => {
+                let low = t_min.max(x0.max(y0.max(z0)));
+                let high = t_max.min(x1.min(y1.min(z1)));
+                if low <= high && high >= 0.0 {
+                    Some((low.max(0.0), high))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub fn intersect_box(self, bounds: Box3) -> Option<f64> {
+        match self.intersect_box_range(bounds, 0.0, f64::INFINITY) {
+            Some((entry, _)) => Some(entry),
+            None => None,
+        }
+    }
+
+    pub fn intersect_sphere(self, center: Vec3, radius: f64) -> Option<f64> {
+        let oc = self.origin.sub(center);
+        let b = oc.dot(self.direction);
+        let c = oc.dot(oc) - radius * radius;
+        let disc = b * b - c;
+        if disc < 0.0 {
+            None
+        } else {
+            let root = disc.sqrt();
+            let t0 = -b - root;
+            if t0 >= 0.0 {
+                Some(t0)
+            } else {
+                let t1 = -b + root;
+                if t1 >= 0.0 { Some(t1) } else { None }
+            }
+        }
+    }
+
+    /// Moller-Trumbore ray/triangle intersection. Returns `(t, u, v)` with
+    /// barycentric coordinates `u` (weight of `b`) and `v` (weight of `c`).
+    pub fn intersect_triangle(
+        self,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+    ) -> Option<(f64, f64, f64)> {
+        let edge1 = b.sub(a);
+        let edge2 = c.sub(a);
+        let pvec = self.direction.cross(edge2);
+        let det = edge1.dot(pvec);
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        let inv_det = 1.0 / det;
+        let tvec = self.origin.sub(a);
+        let u = tvec.dot(pvec) * inv_det;
+        if u < 0.0 || u > 1.0 {
+            return None;
+        }
+        let qvec = tvec.cross(edge1);
+        let v = self.direction.dot(qvec) * inv_det;
+        if v < 0.0 || u + v > 1.0 {
+            return None;
+        }
+        let t = edge2.dot(qvec) * inv_det;
+        if t > 1e-9 {
+            Some((t, u, v))
+        } else {
+            None
+        }
+    }
+
+    pub fn intersect_plane(self, point: Vec3, normal: Vec3) -> Option<f64> {
+        let denom = normal.dot(self.direction);
+        if denom.abs() < 1e-12 {
+            None
+        } else {
+            let t = point.sub(self.origin).dot(normal) / denom;
+            if t >= 0.0 { Some(t) } else { None }
+        }
+    }
+}
+
+/// Per-axis slab interval used by ray/AABB tests. `None` when the ray cannot
+/// reach the slab along that axis.
+fn axis_interval(origin: f64, dir: f64, low: f64, high: f64) -> Option<(f64, f64)> {
+    if dir.abs() < 1e-12 {
+        if origin < low || origin > high {
+            None
+        } else {
+            Some((f64::NEG_INFINITY, f64::INFINITY))
+        }
+    } else {
+        let inv = 1.0 / dir;
+        let a = (low - origin) * inv;
+        let b = (high - origin) * inv;
+        if a <= b { Some((a, b)) } else { Some((b, a)) }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Box3 (AABB)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Box3 {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+impl Box3 {
+    #[total]
+    pub fn new(min: Vec3, max: Vec3) -> Self {
+        Box3 { min, max }
+    }
+
+    #[total]
+    pub fn empty() -> Self {
+        Box3 {
+            min: Vec3 { x: f64::INFINITY, y: f64::INFINITY, z: f64::INFINITY },
+            max: Vec3 { x: f64::NEG_INFINITY, y: f64::NEG_INFINITY, z: f64::NEG_INFINITY },
+        }
+    }
+
+    #[total]
+    pub fn from_center_size(center: Vec3, size: Vec3) -> Self {
+        let half = size.scale(0.5);
+        Box3 { min: center.sub(half), max: center.add(half) }
+    }
+
+    #[total]
+    pub fn from_points(points: &[Vec3]) -> Self {
+        let mut bounds = Box3::empty();
+        for point in points {
+            bounds.expand_by_point(*point);
+        }
+        bounds
+    }
+
+    #[total]
+    pub fn is_empty(self) -> bool {
+        self.max.x < self.min.x || self.max.y < self.min.y || self.max.z < self.min.z
+    }
+
+    #[total]
+    pub fn expand_by_point(&mut self, point: Vec3) {
+        self.min = self.min.component_min(point);
+        self.max = self.max.component_max(point);
+    }
+
+    #[total]
+    pub fn expand_by_box(&mut self, other: Box3) {
+        if !other.is_empty() {
+            self.min = self.min.component_min(other.min);
+            self.max = self.max.component_max(other.max);
+        }
+    }
+
+    #[total]
+    pub fn union(self, other: Box3) -> Self {
+        if self.is_empty() {
+            other
+        } else if other.is_empty() {
+            self
+        } else {
+            Box3 {
+                min: self.min.component_min(other.min),
+                max: self.max.component_max(other.max),
+            }
+        }
+    }
+
+    #[total]
+    pub fn intersect(self, other: Box3) -> Self {
+        if self.is_empty() || other.is_empty() {
+            return Box3::empty();
+        }
+        let min = self.min.component_max(other.min);
+        let max = self.max.component_min(other.max);
+        if max.x < min.x || max.y < min.y || max.z < min.z {
+            Box3::empty()
+        } else {
+            Box3 { min, max }
+        }
+    }
+
+    #[total]
+    pub fn intersects_box(self, other: Box3) -> bool {
+        !self.intersect(other).is_empty()
+    }
+
+    #[total]
+    pub fn contains_point(self, point: Vec3) -> bool {
+        !self.is_empty()
+            && point.x >= self.min.x
+            && point.x <= self.max.x
+            && point.y >= self.min.y
+            && point.y <= self.max.y
+            && point.z >= self.min.z
+            && point.z <= self.max.z
+    }
+
+    #[total]
+    pub fn contains_box(self, other: Box3) -> bool {
+        if other.is_empty() {
+            return true;
+        }
+        !self.is_empty()
+            && other.min.x >= self.min.x
+            && other.max.x <= self.max.x
+            && other.min.y >= self.min.y
+            && other.max.y <= self.max.y
+            && other.min.z >= self.min.z
+            && other.max.z <= self.max.z
+    }
+
+    pub fn intersects_sphere(self, center: Vec3, radius: f64) -> bool {
+        if self.is_empty() {
+            return false;
+        }
+        let closest = self.clamp_point(center);
+        closest.distance_to(center) <= radius
+    }
+
+    #[total]
+    pub fn clamp_point(self, point: Vec3) -> Vec3 {
+        point.clamp(self.min, self.max)
+    }
+
+    #[total]
+    pub fn center(self) -> Vec3 {
+        self.min.add(self.max).scale(0.5)
+    }
+
+    #[total]
+    pub fn size(self) -> Vec3 {
+        self.max.sub(self.min)
+    }
+
+    #[total]
+    pub fn surface_area(self) -> f64 {
+        if self.is_empty() {
+            return 0.0;
+        }
+        let d = self.size();
+        2.0 * (d.x * d.y + d.y * d.z + d.z * d.x)
+    }
+
+    #[total]
+    pub fn volume(self) -> f64 {
+        if self.is_empty() {
+            return 0.0;
+        }
+        let d = self.size();
+        d.x * d.y * d.z
+    }
+
+    /// 0 for X, 1 for Y, 2 for Z.
+    #[total]
+    pub fn longest_axis(self) -> usize {
+        let d = self.size();
+        if d.x >= d.y && d.x >= d.z {
+            0
+        } else if d.y >= d.z {
+            1
+        } else {
+            2
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Color (linear RGB, sRGB transfer functions)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub struct Color {
+    /// Linear-light red.
+    pub r: f64,
+    /// Linear-light green.
+    pub g: f64,
+    /// Linear-light blue.
+    pub b: f64,
+}
+
+impl Color {
+    pub const BLACK: Color = Color { r: 0.0, g: 0.0, b: 0.0 };
+    pub const WHITE: Color = Color { r: 1.0, g: 1.0, b: 1.0 };
+
+    /// Direct linear-light components.
+    #[total]
+    pub fn linear(r: f64, g: f64, b: f64) -> Self
+        ensures {
+            (result.r ≡ r) × (result.g ≡ g) × (result.b ≡ b)
+        }
+    {
+        Color { r, g, b }
+    }
+
+    /// Components in sRGB space (nominally 0..1), stored as linear light.
+    #[total]
+    pub fn srgb(r: f64, g: f64, b: f64) -> Self {
+        Color {
+            r: srgb_to_linear(r),
+            g: srgb_to_linear(g),
+            b: srgb_to_linear(b),
+        }
+    }
+
+    /// 8-bit sRGB channels, stored as linear light.
+    #[total]
+    pub fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Color::srgb(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0)
+    }
+
+    /// `0xRRGGBB`, interpreted as sRGB, stored as linear light.
+    #[total]
+    pub fn hex(value: u32) -> Self {
+        let r = ((value >> 16) & 0xff) as u8;
+        let g = ((value >> 8) & 0xff) as u8;
+        let b = (value & 0xff) as u8;
+        Color::rgb(r, g, b)
+    }
+
+    #[total]
+    pub fn to_linear(self) -> [f64; 3] {
+        [self.r, self.g, self.b]
+    }
+
+    #[total]
+    pub fn to_srgb(self) -> [f64; 3] {
+        [linear_to_srgb(self.r), linear_to_srgb(self.g), linear_to_srgb(self.b)]
+    }
+
+    #[total]
+    pub fn srgb_u8(self) -> [u8; 3] {
+        let srgb = self.to_srgb();
+        [
+            to_byte(srgb[0]),
+            to_byte(srgb[1]),
+            to_byte(srgb[2]),
+        ]
+    }
+
+    #[total]
+    pub fn hex_value(self) -> u32 {
+        let channels = self.srgb_u8();
+        ((channels[0] as u32) << 16) | ((channels[1] as u32) << 8) | (channels[2] as u32)
+    }
+
+    #[total]
+    pub fn add(self, other: Self) -> Self {
+        Color { r: self.r + other.r, g: self.g + other.g, b: self.b + other.b }
+    }
+
+    #[total]
+    pub fn sub(self, other: Self) -> Self {
+        Color { r: self.r - other.r, g: self.g - other.g, b: self.b - other.b }
+    }
+
+    #[total]
+    pub fn scale(self, scalar: f64) -> Self {
+        Color { r: self.r * scalar, g: self.g * scalar, b: self.b * scalar }
+    }
+
+    #[total]
+    pub fn mul(self, other: Self) -> Self {
+        Color { r: self.r * other.r, g: self.g * other.g, b: self.b * other.b }
+    }
+
+    #[total]
+    pub fn lerp(self, other: Self, t: f64) -> Self {
+        Color {
+            r: lerp_f64(self.r, other.r, t),
+            g: lerp_f64(self.g, other.g, t),
+            b: lerp_f64(self.b, other.b, t),
+        }
+    }
+
+    #[total]
+    pub fn luminance(self) -> f64 {
+        0.2126 * self.r + 0.7152 * self.g + 0.0722 * self.b
+    }
+
+    #[total]
+    pub fn from_luminance(luminance: f64) -> Self {
+        Color { r: luminance, g: luminance, b: luminance }
+    }
+
+    #[total]
+    pub fn clamp(self) -> Self {
+        Color {
+            r: clamp_f64(self.r, 0.0, 1.0),
+            g: clamp_f64(self.g, 0.0, 1.0),
+            b: clamp_f64(self.b, 0.0, 1.0),
+        }
+    }
+
+    #[total]
+    pub fn clamp_nonnegative(self) -> Self {
+        Color {
+            r: self.r.max(0.0),
+            g: self.g.max(0.0),
+            b: self.b.max(0.0),
+        }
+    }
+
+    #[total]
+    pub fn is_black(self) -> bool {
+        self.r <= 0.0 && self.g <= 0.0 && self.b <= 0.0
+    }
+}
+
+/// Decode one sRGB channel (0..1) into linear light.
+pub fn srgb_to_linear(channel: f64) -> f64 {
+    let value = clamp_f64(channel, 0.0, 1.0);
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Encode one linear-light channel into sRGB (0..1).
+pub fn linear_to_srgb(channel: f64) -> f64 {
+    let value = clamp_f64(channel, 0.0, 1.0);
+    if value <= 0.0031308 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Round a 0..1 channel to an 8-bit code.
+fn to_byte(channel: f64) -> u8 {
+    let scaled = (clamp_f64(channel, 0.0, 1.0) * 255.0 + 0.5).floor();
+    if scaled < 0.0 {
+        0
+    } else if scaled > 255.0 {
+        255
+    } else {
+        scaled as u8
+    }
+}
+
+/// Free helpers for callers that operate on plain components.
+pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    lerp_f64(a, b, t)
+}
+
+pub fn clamp(value: f64, low: f64, high: f64) -> f64 {
+    clamp_f64(value, low, high)
+}
+
+pub fn fract(value: f64) -> f64 {
+    fract_f64(value)
+}
+
+pub fn degrees_to_radians(degrees: f64) -> f64 {
+    degrees * PI / 180.0
+}
+
+pub fn radians_to_degrees(radians: f64) -> f64 {
+    radians * 180.0 / PI
+}
+
+pub fn tau() -> f64 {
+    TAU
+}

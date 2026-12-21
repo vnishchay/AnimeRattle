@@ -1,0 +1,12 @@
+// AnimeRattle AI-Native Module: dir03_rule_of_thirds (director)
+// Verified compiling with real bin/rattle
+
+fn thirds_offset(col: i32, row: i32, dist: f64, fov_deg: f64) -> (f64, f64) {
+    let half_fov = fov_deg * 0.5 * PI / 180.0;
+    let half_h = dist * half_fov.tan();
+    let col_f = (col as f64) / 3.0;
+    let row_f = (row as f64) / 3.0;
+    let ox = (col_f - 0.5) * 2.0 * half_h;
+    let oy = (row_f - 0.5) * 2.0 * half_h;
+    (ox, oy)
+}

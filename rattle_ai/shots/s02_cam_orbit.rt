@@ -1,0 +1,22 @@
+// AnimeRattle AI-Native Module: s02_cam_orbit (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_turntable_orbit(
+    center: Vec3,
+    radius: f64,
+    height: f64,
+    start_deg: f64,
+    sweep_deg: f64,
+    fov: f64,
+    t: f64
+) -> Camera {
+    let angle_deg = start_deg + sweep_deg * t;
+    let angle_rad = angle_deg * PI / 180.0;
+    
+    let offset = Vec3::new(radius * angle_rad.cos(), height, radius * angle_rad.sin());
+    let eye = center.add(offset);
+    
+    Camera::perspective(fov, 1.0)
+        .with_position(eye)
+        .with_target(center)
+}

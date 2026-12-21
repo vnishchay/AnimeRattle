@@ -1,0 +1,44 @@
+// AnimeRattle AI-Native Module: fx18_ambient_occlusion (fx)
+// Verified compiling with real bin/rattle
+
+fn estimate_ao(
+    p: Vec3,
+    n: Vec3,
+    scene: &Scene,
+    bvh: &BvhData,
+    px: usize,
+    py: usize,
+    ignore: usize,
+    stack: &mut Vec<i32>,
+) -> f64 {
+    let nn = n.normalize();
+    let up = if nn.y.abs() < 0.99 { Vec3::new(0.0, 1.0, 0.0) } else { Vec3::new(1.0, 0.0, 0.0) };
+    let tangent = up.cross(nn).normalize();
+    let bitangent = nn.cross(tangent).normalize();
+
+    let ox = p.x + nn.x * 0.015;
+    let oy = p.y + nn.y * 0.015;
+    let oz = p.z + nn.z * 0.015;
+    let max_t = 1.6;
+
+    let mut unoccluded = 0.0;
+    let mut k: usize = 0;
+    while k < 3 {
+        let u1 = rand_unit(px, py, k * 2 + 11);
+        let u2 = rand_unit(px, py, k * 2 + 12);
+        let r = u1.sqrt();
+        let phi = 2.0 * PI * u2;
+        let lx = r * phi.cos();
+        let ly = r * phi.sin();
+        let lz = fmax(0.0, 1.0 - u1).sqrt();
+
+        let dir = tangent.scale(lx).add(bitangent.scale(ly)).add(nn.scale(lz)).normalize();
+        if !occluded(scene, bvh, ox, oy, oz, dir.x, dir.y, dir.z, max_t, ignore, stack) {
+            unoccluded = unoccluded + 1.0;
+        }
+        k = k + 1;
+    }
+
+    let ao = unoccluded / 3.0;
+    0.25 + 0.75 * clamp01(ao)
+}

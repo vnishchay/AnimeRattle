@@ -1,0 +1,2085 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Parametric Aircraft, Airships & Maritime Vessels
+// ============================================================================
+// Reusable builders with `style`, `paint`, `sail_col`, `hull_col`, and `time`
+// parameters for airplanes (jetliner, vintage biplane, fighter jet, glider),
+// helicopters (animated rotors), hot air balloons, blimps, sailboats (sloop,
+// pirate galleon, luxury yacht), cargo ships, submarines, and speedboats.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn v_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn v_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(v_rot(local.scale(scale), yaw))
+}
+
+fn add_wheel(scene: &mut Scene, origin: Vec3, yaw: f64, scale: f64, local: Vec3, r: f64, w: f64) {
+    let tire = pbr(Color::new(0.08, 0.09, 0.10), 0.75, 0.05, 0);
+    let rim = pbr(Color::new(0.84, 0.86, 0.90), 0.16, 0.92, 0);
+    let p = v_pos(origin, yaw, scale, local);
+    add_cylinder(scene, xf_at(p, 0.0, yaw, 1.5708), r * scale, w * scale, tire);
+    add_cylinder(scene, xf_at(p, 0.0, yaw, 1.5708), r * 0.56 * scale, (w + 0.03) * scale, rim);
+}
+
+fn add_prop_blades(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    hub_local: Vec3,
+    n_blades: i32,
+    blade_len: f64,
+    blade_w: f64,
+    spin: f64,
+    mat: PBRMaterial,
+) {
+    let mut i: i32 = 0;
+    while i < n_blades {
+        let ang = spin + (i as f64) * (6.283185 / (n_blades as f64));
+        let bx = ang.cos() * (blade_len * 0.5);
+        let by = ang.sin() * (blade_len * 0.5);
+        let bl = Vec3::new(hub_local.x + bx, hub_local.y + by, hub_local.z);
+        add_round_box(
+            scene,
+            xf_at(v_pos(origin, yaw, scale, bl), 0.0, yaw, ang),
+            blade_len * scale,
+            blade_w * scale,
+            0.035 * scale,
+            0.012 * scale,
+            mat,
+        );
+        i += 1;
+    }
+}
+
+/// Parametric 3D Airplane:
+/// style: 0=Jetliner, 1=Vintage Biplane, 2=Fighter Jet, 3=Glider
+pub fn lego_airplane_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    style: i32,
+    paint: Color,
+) {
+    let body_mat = pbr(paint, 0.16, 0.28, 0);
+    let accent_mat = pbr(Color::new(0.15, 0.22, 0.42), 0.22, 0.30, 0);
+    let white_mat = pbr(Color::new(0.95, 0.96, 0.98), 0.18, 0.12, 0);
+    let dark_mat = pbr(Color::new(0.12, 0.13, 0.15), 0.45, 0.30, 0);
+    let chrome = pbr(Color::new(0.88, 0.90, 0.94), 0.12, 0.94, 0);
+    let wood_mat = pbr(Color::new(0.46, 0.26, 0.12), 0.52, 0.04, 0);
+    let glass = PBRMaterial::glass(Color::new(0.24, 0.40, 0.55), 1.48).with_roughness(0.04);
+    let nav_red = PBRMaterial::new(Color::new(1.0, 0.12, 0.10))
+        .with_emissive(Color::new(1.0, 0.15, 0.10), 3.0);
+    let nav_green = PBRMaterial::new(Color::new(0.12, 1.0, 0.28))
+        .with_emissive(Color::new(0.15, 1.0, 0.30), 3.0);
+    let nav_white = PBRMaterial::new(Color::new(1.0, 0.98, 0.90))
+        .with_emissive(Color::new(1.0, 0.98, 0.92), 3.0);
+
+    if style == 0 {
+        // --- JETLINER ---
+        // Fuselage cylinder & tapered nose/tail
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.80, 0.0)), 1.5708, yaw, 0.0),
+            0.78 * scale,
+            6.80 * scale,
+            body_mat,
+        );
+        // Decorative cheatline stripe
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 0.0)), 0.0, yaw, 0.0),
+            1.60 * scale,
+            0.14 * scale,
+            6.40 * scale,
+            0.03 * scale,
+            accent_mat,
+        );
+        // Nose dome & cone
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.76, 3.60)), 0.0, yaw, 0.0),
+            0.74 * scale,
+            Vec3::new(0.96, 0.92, 1.65),
+            body_mat,
+        );
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 4.70)), 1.5708, yaw, 0.0),
+            0.40 * scale,
+            0.75 * scale,
+            dark_mat,
+        );
+        // Cockpit windscreen
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.24, 3.55)), 0.25, yaw, 0.0),
+            1.02 * scale,
+            0.34 * scale,
+            0.65 * scale,
+            0.08 * scale,
+            glass,
+        );
+        // Tail taper
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.86, -4.55)), -1.5708, yaw, 0.0),
+            0.78 * scale,
+            2.40 * scale,
+            body_mat,
+        );
+        // Passenger windows along both sides
+        let mut wi: i32 = 0;
+        while wi < 9 {
+            let wz = -2.40 + (wi as f64) * 0.62;
+            let mut side: f64 = -1.0;
+            let mut si: i32 = 0;
+            while si < 2 {
+                add_round_box(
+                    scene,
+                    xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 0.77, 1.98, wz)), 0.0, yaw, 0.0),
+                    0.06 * scale,
+                    0.20 * scale,
+                    0.22 * scale,
+                    0.04 * scale,
+                    glass,
+                );
+                side = 1.0;
+                si += 1;
+            }
+            wi += 1;
+        }
+        // Swept main wings + winglets + turbofan engines
+        let mut side_w: f64 = -1.0;
+        let mut swi: i32 = 0;
+        while swi < 2 {
+            // Belly fairing
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_w * 0.45, 1.15, 0.20)), 0.0, yaw, 0.0),
+                0.70 * scale,
+                0.42 * scale,
+                2.50 * scale,
+                0.12 * scale,
+                white_mat,
+            );
+            // Swept wing panel
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_w * 2.85, 1.24, -0.35)),
+                    0.0,
+                    yaw + side_w * 0.34,
+                    side_w * 0.07,
+                ),
+                4.90 * scale,
+                0.16 * scale,
+                1.55 * scale,
+                0.05 * scale,
+                white_mat,
+            );
+            // Winglet
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_w * 5.20, 1.78, -1.25)),
+                    -0.18,
+                    yaw,
+                    side_w * -0.18,
+                ),
+                0.10 * scale,
+                0.92 * scale,
+                0.55 * scale,
+                0.03 * scale,
+                accent_mat,
+            );
+            // Turbofan engine pod
+            let ex = side_w * 2.15;
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(ex, 0.96, 0.48)), 0.0, yaw, 0.0),
+                0.22 * scale,
+                0.40 * scale,
+                0.95 * scale,
+                0.05 * scale,
+                dark_mat,
+            );
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(ex, 0.72, 0.65)), 1.5708, yaw, 0.0),
+                0.48 * scale,
+                1.45 * scale,
+                chrome,
+            );
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(ex, 0.72, 1.32)), 1.5708, yaw, 0.0),
+                0.38 * scale,
+                0.16 * scale,
+                dark_mat,
+            );
+            add_cone(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(ex, 0.72, 1.38)), 1.5708, yaw, 0.0),
+                0.14 * scale,
+                0.28 * scale,
+                chrome,
+            );
+            // Nav light at wingtip
+            let tip_mat = if side_w < 0.0 { nav_red } else { nav_green };
+            add_sphere(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_w * 5.22, 1.42, -1.05)), 0.0, yaw, 0.0),
+                0.11 * scale,
+                Vec3::new(1.0, 1.0, 1.0),
+                tip_mat,
+            );
+            // Horizontal stabilizer
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_w * 1.45, 2.02, -4.35)),
+                    0.0,
+                    yaw + side_w * 0.36,
+                    0.0,
+                ),
+                2.25 * scale,
+                0.12 * scale,
+                0.95 * scale,
+                0.04 * scale,
+                white_mat,
+            );
+            side_w = 1.0;
+            swi += 1;
+        }
+        // Vertical tail fin
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, -4.25)), -0.34, yaw, 0.0),
+            0.16 * scale,
+            2.15 * scale,
+            1.45 * scale,
+            0.05 * scale,
+            accent_mat,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, -5.68)), 0.0, yaw, 0.0),
+            0.09 * scale,
+            Vec3::new(1.0, 1.0, 1.0),
+            nav_white,
+        );
+        // Tricycle landing gear
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.72, 3.15)), 0.0, yaw, 0.0),
+            0.07 * scale,
+            0.85 * scale,
+            chrome,
+        );
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.0, 0.28, 3.15), 0.26, 0.22);
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(-1.05, 0.72, -0.15)), 0.0, yaw, 0.0),
+            0.08 * scale,
+            0.90 * scale,
+            chrome,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(1.05, 0.72, -0.15)), 0.0, yaw, 0.0),
+            0.08 * scale,
+            0.90 * scale,
+            chrome,
+        );
+        add_wheel(scene, pos, yaw, scale, Vec3::new(-1.05, 0.30, -0.15), 0.30, 0.26);
+        add_wheel(scene, pos, yaw, scale, Vec3::new(1.05, 0.30, -0.15), 0.30, 0.26);
+    } else if style == 1 {
+        // --- VINTAGE BIPLANE ---
+        // Tapered wooden/painted fuselage
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 0.15)), 0.0, yaw, 0.0),
+            0.86 * scale,
+            0.78 * scale,
+            3.30 * scale,
+            0.16 * scale,
+            body_mat,
+        );
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.18, -2.15)), -1.5708, yaw, 0.0),
+            0.46 * scale,
+            2.10 * scale,
+            body_mat,
+        );
+        // Radial engine cowling & nose cone
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 1.92)), 1.5708, yaw, 0.0),
+            0.48 * scale,
+            0.55 * scale,
+            chrome,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 2.22)), 1.5708, yaw, 0.0),
+            0.34 * scale,
+            0.14 * scale,
+            dark_mat,
+        );
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 2.38)), 1.5708, yaw, 0.0),
+            0.14 * scale,
+            0.32 * scale,
+            chrome,
+        );
+        add_prop_blades(
+            scene,
+            pos,
+            yaw,
+            scale,
+            Vec3::new(0.0, 1.15, 2.32),
+            2,
+            2.15,
+            0.16,
+            0.45,
+            wood_mat,
+        );
+        // Open cockpit coaming, seat & windscreen
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.56, -0.35)), 0.0, yaw, 0.0),
+            0.66 * scale,
+            0.14 * scale,
+            0.95 * scale,
+            0.05 * scale,
+            wood_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 0.14)), -0.38, yaw, 0.0),
+            0.54 * scale,
+            0.28 * scale,
+            0.06 * scale,
+            0.02 * scale,
+            glass,
+        );
+        // Lower & upper wings
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.88, 0.45)), 0.0, yaw, 0.0),
+            5.60 * scale,
+            0.12 * scale,
+            1.12 * scale,
+            0.04 * scale,
+            white_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.22, 0.62)), 0.0, yaw, 0.0),
+            6.20 * scale,
+            0.13 * scale,
+            1.22 * scale,
+            0.04 * scale,
+            body_mat,
+        );
+        // Interplane struts
+        let mut bi: i32 = 0;
+        while bi < 4 {
+            let sx = if bi == 0 { -2.25 } else if bi == 1 { -0.82 } else if bi == 2 { 0.82 } else { 2.25 };
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(sx, 1.55, 0.25)), 0.10, yaw, 0.0),
+                0.045 * scale,
+                1.36 * scale,
+                wood_mat,
+            );
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(sx, 1.55, 0.82)), 0.10, yaw, 0.0),
+                0.045 * scale,
+                1.36 * scale,
+                wood_mat,
+            );
+            bi += 1;
+        }
+        // Tailplane & rudder
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.25, -2.85)), 0.0, yaw, 0.0),
+            2.35 * scale,
+            0.09 * scale,
+            0.78 * scale,
+            0.03 * scale,
+            white_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.68, -2.92)), -0.18, yaw, 0.0),
+            0.10 * scale,
+            1.02 * scale,
+            0.84 * scale,
+            0.03 * scale,
+            body_mat,
+        );
+        // Fixed landing gear & axle
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.34, 0.92)), 0.0, yaw, 1.5708),
+            0.045 * scale,
+            1.65 * scale,
+            dark_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.75, 0.66, 0.92)), 0.0, yaw, -0.22),
+            0.045 * scale,
+            0.78 * scale,
+            dark_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.75, 0.66, 0.92)), 0.0, yaw, 0.22),
+            0.045 * scale,
+            0.78 * scale,
+            dark_mat,
+        );
+        add_wheel(scene, pos, yaw, scale, Vec3::new(-0.85, 0.34, 0.92), 0.34, 0.14);
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.85, 0.34, 0.92), 0.34, 0.14);
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.0, 0.85, -2.85), 0.12, 0.08);
+    } else if style == 2 {
+        // --- FIGHTER JET ---
+        let jet_glow = PBRMaterial::new(Color::new(1.0, 0.52, 0.12))
+            .with_emissive(Color::new(1.0, 0.45, 0.08), 4.2);
+        // Sleek main fuselage
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.25, -0.15)), 0.0, yaw, 0.0),
+            1.28 * scale,
+            0.66 * scale,
+            4.80 * scale,
+            0.20 * scale,
+            body_mat,
+        );
+        // Sharp nose cone & pitot probe
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.22, 3.25)), 1.5708, yaw, 0.0),
+            0.52 * scale,
+            2.35 * scale,
+            dark_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.22, 4.65)), 1.5708, yaw, 0.0),
+            0.03 * scale,
+            0.65 * scale,
+            chrome,
+        );
+        // Bubble glass canopy
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, 1.28)), 0.0, yaw, 0.0),
+            0.46 * scale,
+            Vec3::new(0.82, 0.72, 2.35),
+            glass,
+        );
+        // Twin air intakes, delta wings, twin vertical tails & afterburners
+        let mut side_j: f64 = -1.0;
+        let mut sji: i32 = 0;
+        while sji < 2 {
+            // Side intake housing
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 0.80, 1.18, 0.35)), 0.0, yaw, 0.0),
+                0.48 * scale,
+                0.52 * scale,
+                2.80 * scale,
+                0.10 * scale,
+                body_mat,
+            );
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 0.80, 1.18, 1.76)), 0.0, yaw, 0.0),
+                0.38 * scale,
+                0.40 * scale,
+                0.08 * scale,
+                dark_mat,
+            );
+            // Swept delta wing
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_j * 2.05, 1.16, -0.75)),
+                    0.0,
+                    yaw + side_j * 0.56,
+                    0.0,
+                ),
+                3.20 * scale,
+                0.12 * scale,
+                1.65 * scale,
+                0.04 * scale,
+                body_mat,
+            );
+            // Under-wing missile pylon & missile
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 2.35, 0.94, -0.65)), 1.5708, yaw, 0.0),
+                0.08 * scale,
+                1.55 * scale,
+                white_mat,
+            );
+            add_cone(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 2.35, 0.94, 0.25)), 1.5708, yaw, 0.0),
+                0.08 * scale,
+                0.28 * scale,
+                nav_red,
+            );
+            // Canted twin vertical stabilizer
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_j * 0.72, 2.02, -2.18)),
+                    -0.28,
+                    yaw,
+                    side_j * -0.26,
+                ),
+                0.10 * scale,
+                1.32 * scale,
+                1.10 * scale,
+                0.03 * scale,
+                accent_mat,
+            );
+            // Rear horizontal stabilator
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_j * 1.15, 1.15, -2.35)),
+                    0.0,
+                    yaw + side_j * 0.45,
+                    0.0,
+                ),
+                1.35 * scale,
+                0.10 * scale,
+                0.85 * scale,
+                0.03 * scale,
+                body_mat,
+            );
+            // Afterburner nozzle + emissive core
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 0.36, 1.18, -2.78)), 1.5708, yaw, 0.0),
+                0.28 * scale,
+                0.62 * scale,
+                dark_mat,
+            );
+            add_sphere(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 0.36, 1.18, -3.08)), 0.0, yaw, 0.0),
+                0.20 * scale,
+                Vec3::new(1.0, 1.0, 0.45),
+                jet_glow,
+            );
+            let tip_mat = if side_j < 0.0 { nav_red } else { nav_green };
+            add_sphere(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(side_j * 3.35, 1.18, -1.60)), 0.0, yaw, 0.0),
+                0.08 * scale,
+                Vec3::new(1.0, 1.0, 1.0),
+                tip_mat,
+            );
+            side_j = 1.0;
+            sji += 1;
+        }
+        // Retracted/deployed landing gear
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.0, 0.24, 1.95), 0.20, 0.16);
+        add_wheel(scene, pos, yaw, scale, Vec3::new(-0.92, 0.26, -0.55), 0.24, 0.20);
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.92, 0.26, -0.55), 0.24, 0.20);
+    } else {
+        // --- GLIDER ---
+        // Ultra-slender composite fuselage
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.05, 1.35)), 0.0, yaw, 0.0),
+            0.40 * scale,
+            Vec3::new(0.88, 0.85, 3.20),
+            white_mat,
+        );
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.08, -1.65)), -1.5708, yaw, 0.0),
+            0.34 * scale,
+            4.20 * scale,
+            white_mat,
+        );
+        // Teardrop canopy
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.24, 1.50)), 0.0, yaw, 0.0),
+            0.32 * scale,
+            Vec3::new(0.84, 0.72, 2.15),
+            glass,
+        );
+        // Long high-aspect-ratio wings with painted tips
+        let mut side_g: f64 = -1.0;
+        let mut sgi: i32 = 0;
+        while sgi < 2 {
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_g * 3.15, 1.18, 0.42)),
+                    0.0,
+                    yaw + side_g * 0.06,
+                    side_g * 0.06,
+                ),
+                6.20 * scale,
+                0.08 * scale,
+                0.68 * scale,
+                0.025 * scale,
+                white_mat,
+            );
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, scale, Vec3::new(side_g * 6.22, 1.52, 0.26)),
+                    0.0,
+                    yaw,
+                    side_g * -0.16,
+                ),
+                0.07 * scale,
+                0.42 * scale,
+                0.38 * scale,
+                0.02 * scale,
+                body_mat,
+            );
+            side_g = 1.0;
+            sgi += 1;
+        }
+        // T-tail fin & high horizontal stabilizer
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, -3.55)), -0.22, yaw, 0.0),
+            0.08 * scale,
+            1.28 * scale,
+            0.66 * scale,
+            0.025 * scale,
+            body_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.34, -3.66)), 0.0, yaw, 0.0),
+            2.15 * scale,
+            0.07 * scale,
+            0.46 * scale,
+            0.02 * scale,
+            white_mat,
+        );
+        // Small belly monowheel
+        add_wheel(scene, pos, yaw, scale, Vec3::new(0.0, 0.62, 0.90), 0.16, 0.10);
+    }
+}
+
+/// Parametric 3D Helicopter with animated spinning main & tail rotors
+pub fn lego_helicopter_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+    time: f64,
+) {
+    let body_mat = pbr(paint, 0.16, 0.30, 0);
+    let accent_mat = pbr(Color::new(0.95, 0.96, 0.98), 0.20, 0.15, 0);
+    let dark_mat = pbr(Color::new(0.12, 0.13, 0.15), 0.44, 0.32, 0);
+    let chrome = pbr(Color::new(0.88, 0.90, 0.94), 0.12, 0.94, 0);
+    let glass = PBRMaterial::glass(Color::new(0.22, 0.42, 0.56), 1.48).with_roughness(0.04);
+    let light_mat = PBRMaterial::new(Color::new(1.0, 0.96, 0.80))
+        .with_emissive(Color::new(1.0, 0.95, 0.72), 3.6);
+    let nav_red = PBRMaterial::new(Color::new(1.0, 0.14, 0.10))
+        .with_emissive(Color::new(1.0, 0.15, 0.10), 2.8);
+
+    // Main sculpted fuselage pod
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, 0.35)), 0.0, yaw, 0.0),
+        1.05 * scale,
+        Vec3::new(0.86, 0.76, 1.65),
+        body_mat,
+    );
+    // White cheatline belt
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.24, 0.15)), 0.0, yaw, 0.0),
+        1.82 * scale,
+        0.16 * scale,
+        2.15 * scale,
+        0.04 * scale,
+        accent_mat,
+    );
+    // Curved panoramic glass canopy
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.48, 1.15)), 0.0, yaw, 0.0),
+        0.84 * scale,
+        Vec3::new(0.92, 0.70, 1.05),
+        glass,
+    );
+    // Top turbine engine cowling + twin exhaust pipes
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.22, -0.15)), 0.0, yaw, 0.0),
+        0.92 * scale,
+        0.46 * scale,
+        1.75 * scale,
+        0.14 * scale,
+        body_mat,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.28, 2.24, -1.08)), 1.5708, yaw, 0.0),
+        0.12 * scale,
+        0.38 * scale,
+        dark_mat,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.28, 2.24, -1.08)), 1.5708, yaw, 0.0),
+        0.12 * scale,
+        0.38 * scale,
+        dark_mat,
+    );
+    // Tail boom & tail fin
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, -2.55)), -1.5708, yaw, 0.0),
+        0.34 * scale,
+        3.40 * scale,
+        body_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, -4.02)), -0.28, yaw, 0.0),
+        0.12 * scale,
+        1.15 * scale,
+        0.65 * scale,
+        0.04 * scale,
+        body_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.60, -3.50)), 0.0, yaw, 0.0),
+        1.45 * scale,
+        0.09 * scale,
+        0.40 * scale,
+        0.03 * scale,
+        accent_mat,
+    );
+    // Landing skids & cross-tubes
+    let mut side: f64 = -1.0;
+    let mut si: i32 = 0;
+    while si < 2 {
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 0.92, 0.14, 0.25)), 1.5708, yaw, 0.0),
+            0.075 * scale,
+            3.35 * scale,
+            dark_mat,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 0.92, 0.22, 1.92)), 0.0, yaw, 0.0),
+            0.09 * scale,
+            Vec3::new(1.0, 1.35, 1.45),
+            dark_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 0.72, 0.48, 0.92)), 0.0, yaw, side * -0.45),
+            0.05 * scale,
+            0.78 * scale,
+            chrome,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 0.72, 0.48, -0.52)), 0.0, yaw, side * -0.45),
+            0.05 * scale,
+            0.78 * scale,
+            chrome,
+        );
+        side = 1.0;
+        si += 1;
+    }
+    // Searchlight & tail beacon
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.72, 1.62)), 0.0, yaw, 0.0),
+        0.16 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        light_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.66, -4.18)), 0.0, yaw, 0.0),
+        0.09 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        nav_red,
+    );
+    // Main rotor mast & hub
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.68, 0.15)), 0.0, yaw, 0.0),
+        0.12 * scale,
+        0.65 * scale,
+        chrome,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.98, 0.15)), 0.0, yaw, 0.0),
+        0.24 * scale,
+        0.14 * scale,
+        dark_mat,
+    );
+    // Animated main rotor (4 blades spinning around Y)
+    let spin_main = time * 18.0;
+    let mut bi: i32 = 0;
+    while bi < 4 {
+        let ang = spin_main + (bi as f64) * 1.5708;
+        let bx = ang.sin() * 1.85;
+        let bz = 0.15 + ang.cos() * 1.85;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(bx, 2.98, bz)), 0.0, yaw + ang, 0.0),
+            0.22 * scale,
+            0.04 * scale,
+            3.65 * scale,
+            0.015 * scale,
+            dark_mat,
+        );
+        bi += 1;
+    }
+    // Animated tail rotor (spinning around X)
+    let spin_tail = time * 32.0;
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.18, 2.15, -4.18)), 0.0, yaw, 1.5708),
+        0.08 * scale,
+        0.26 * scale,
+        chrome,
+    );
+    let mut ti: i32 = 0;
+    while ti < 2 {
+        let tang = spin_tail + (ti as f64) * 3.14159;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.28, 2.15, -4.18)), tang, yaw, 0.0),
+            0.04 * scale,
+            1.15 * scale,
+            0.12 * scale,
+            0.015 * scale,
+            dark_mat,
+        );
+        ti += 1;
+    }
+}
+
+/// Parametric 3D Hot Air Balloon with gentle bobbing & flickering burner flame
+pub fn lego_hot_air_balloon(
+    scene: &mut Scene,
+    pos: Vec3,
+    scale: f64,
+    paint: Color,
+    time: f64,
+) {
+    let bob = (time * 1.4).sin() * 0.18 * scale;
+    let base = Vec3::new(pos.x, pos.y + bob, pos.z);
+    let yaw = (time * 0.35).sin() * 0.10;
+
+    let main_mat = pbr(paint, 0.42, 0.04, 0);
+    let cream_mat = pbr(Color::new(0.96, 0.93, 0.84), 0.46, 0.02, 0);
+    let gold_mat = pbr(Color::new(0.92, 0.72, 0.18), 0.34, 0.18, 0);
+    let wicker = pbr(Color::new(0.56, 0.36, 0.16), 0.78, 0.02, 0);
+    let rim_mat = pbr(Color::new(0.32, 0.18, 0.09), 0.65, 0.05, 0);
+    let rope_mat = pbr(Color::new(0.24, 0.20, 0.16), 0.80, 0.05, 0);
+    let brass = pbr(Color::new(0.84, 0.66, 0.24), 0.24, 0.88, 0);
+    let flame_pwr = 3.2 + (time * 9.0).sin() * 1.1;
+    let flame_mat = PBRMaterial::new(Color::new(1.0, 0.68, 0.18))
+        .with_emissive(Color::new(1.0, 0.56, 0.10), flame_pwr);
+
+    // Wicker basket gondola
+    add_round_box(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 0.65, 0.0)), 0.0, yaw, 0.0),
+        1.25 * scale,
+        1.15 * scale,
+        1.25 * scale,
+        0.12 * scale,
+        wicker,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 1.22, 0.0)), 0.0, yaw, 0.0),
+        1.34 * scale,
+        0.14 * scale,
+        1.34 * scale,
+        0.04 * scale,
+        rim_mat,
+    );
+    // Corner rigging cables & sandbags
+    let mut ci: i32 = 0;
+    while ci < 4 {
+        let sx = if ci == 0 || ci == 2 { -0.56 } else { 0.56 };
+        let sz = if ci == 0 || ci == 1 { -0.56 } else { 0.56 };
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(base, yaw, scale, Vec3::new(sx, 2.02, sz)),
+                sz * -0.22,
+                yaw,
+                sx * 0.22,
+            ),
+            0.032 * scale,
+            1.68 * scale,
+            rope_mat,
+        );
+        // Sandbag hanging on outside edge
+        add_sphere(
+            scene,
+            xf_at(v_pos(base, yaw, scale, Vec3::new(sx * 1.24, 0.92, sz * 1.24)), 0.0, yaw, 0.0),
+            0.14 * scale,
+            Vec3::new(0.85, 1.20, 0.85),
+            cream_mat,
+        );
+        ci += 1;
+    }
+    // Burner assembly & flickering flame
+    add_cylinder(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 2.45, 0.0)), 0.0, yaw, 0.0),
+        0.48 * scale,
+        0.12 * scale,
+        brass,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 2.75, 0.0)), 0.0, yaw, 0.0),
+        0.22 * scale,
+        Vec3::new(0.85, 1.45, 0.85),
+        flame_mat,
+    );
+    // Lower mouth skirt collar
+    add_cylinder(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 3.05, 0.0)), 0.0, yaw, 0.0),
+        0.85 * scale,
+        0.55 * scale,
+        gold_mat,
+    );
+    // Sculpted layered teardrop envelope
+    add_cone(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 4.18, 0.0)), 3.14159, yaw, 0.0),
+        2.32 * scale,
+        2.20 * scale,
+        main_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 5.15, 0.0)), 0.0, yaw, 0.0),
+        2.42 * scale,
+        Vec3::new(1.0, 0.42, 1.0),
+        cream_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 5.88, 0.0)), 0.0, yaw, 0.0),
+        2.62 * scale,
+        Vec3::new(1.0, 0.48, 1.0),
+        gold_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 6.42, 0.0)), 0.0, yaw, 0.0),
+        2.56 * scale,
+        Vec3::new(1.0, 0.72, 1.0),
+        main_mat,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 7.65, 0.0)), 0.0, yaw, 0.0),
+        1.55 * scale,
+        Vec3::new(1.0, 0.55, 1.0),
+        cream_mat,
+    );
+    // Top crown vent cap
+    add_cylinder(
+        scene,
+        xf_at(v_pos(base, yaw, scale, Vec3::new(0.0, 8.42, 0.0)), 0.0, yaw, 0.0),
+        0.58 * scale,
+        0.16 * scale,
+        gold_mat,
+    );
+}
+
+/// Parametric 3D Blimp / Airship
+pub fn lego_blimp_airship(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let hull_mat = pbr(paint, 0.28, 0.14, 0);
+    let stripe_mat = pbr(Color::new(0.96, 0.96, 0.98), 0.22, 0.16, 0);
+    let accent_mat = pbr(Color::new(0.14, 0.24, 0.48), 0.24, 0.28, 0);
+    let chrome = pbr(Color::new(0.86, 0.88, 0.92), 0.14, 0.92, 0);
+    let dark_mat = pbr(Color::new(0.14, 0.15, 0.18), 0.45, 0.30, 0);
+    let glass = PBRMaterial::glass(Color::new(0.24, 0.42, 0.56), 1.48).with_roughness(0.05);
+    let beacon = PBRMaterial::new(Color::new(1.0, 0.22, 0.12))
+        .with_emissive(Color::new(1.0, 0.20, 0.10), 3.4);
+
+    // Streamlined ellipsoidal envelope
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.20, 0.0)), 0.0, yaw, 0.0),
+        2.15 * scale,
+        Vec3::new(0.96, 0.90, 2.55),
+        hull_mat,
+    );
+    // Decorative equatorial stripe band
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.20, 0.0)), 0.0, yaw, 0.0),
+        2.19 * scale,
+        Vec3::new(0.97, 0.18, 2.48),
+        stripe_mat,
+    );
+    // Nose mooring cap
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.20, 5.45)), 1.5708, yaw, 0.0),
+        0.52 * scale,
+        0.65 * scale,
+        chrome,
+    );
+    // 4 cruciform rear stabilizer fins
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.95, -4.15)), -0.22, yaw, 0.0),
+        0.16 * scale,
+        1.95 * scale,
+        2.10 * scale,
+        0.04 * scale,
+        accent_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.55, -4.15)), 0.22, yaw, 0.0),
+        0.16 * scale,
+        1.55 * scale,
+        1.85 * scale,
+        0.04 * scale,
+        accent_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(-1.82, 3.20, -4.15)), 0.0, yaw, 0.0),
+        1.95 * scale,
+        0.16 * scale,
+        2.05 * scale,
+        0.04 * scale,
+        accent_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(1.82, 3.20, -4.15)), 0.0, yaw, 0.0),
+        1.95 * scale,
+        0.16 * scale,
+        2.05 * scale,
+        0.04 * scale,
+        accent_mat,
+    );
+    // Suspended passenger gondola cabin
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.85, 0.55)), 0.0, yaw, 0.0),
+        1.05 * scale,
+        0.82 * scale,
+        2.75 * scale,
+        0.16 * scale,
+        stripe_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.96, 0.72)), 0.0, yaw, 0.0),
+        1.09 * scale,
+        0.34 * scale,
+        2.15 * scale,
+        0.06 * scale,
+        glass,
+    );
+    // Gondola rigging struts to envelope
+    let mut ri: i32 = 0;
+    while ri < 2 {
+        let side = if ri == 0 { -0.42 } else { 0.42 };
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side, 1.48, 1.35)), 0.0, yaw, 0.0),
+            0.045 * scale,
+            0.75 * scale,
+            dark_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side, 1.48, -0.25)), 0.0, yaw, 0.0),
+            0.045 * scale,
+            0.75 * scale,
+            dark_mat,
+        );
+        // Outrigger prop pod
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 2.15, 0.85, 0.15)), 0.0, yaw, 1.5708),
+            0.045 * scale,
+            0.85 * scale,
+            chrome,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(side * 2.85, 0.85, 0.15)), 1.5708, yaw, 0.0),
+            0.22 * scale,
+            0.72 * scale,
+            dark_mat,
+        );
+        add_prop_blades(
+            scene,
+            pos,
+            yaw,
+            scale,
+            Vec3::new(side * 2.85, 0.85, -0.26),
+            3,
+            0.82,
+            0.08,
+            0.60,
+            chrome,
+        );
+        ri += 1;
+    }
+    // Top & belly beacons
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 5.18, 0.25)), 0.0, yaw, 0.0),
+        0.12 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        beacon,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.40, 0.55)), 0.0, yaw, 0.0),
+        0.10 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        beacon,
+    );
+}
+
+/// Parametric 3D Sailboat:
+/// style: 0=Sloop, 1=Pirate Galleon, 2=Luxury Yacht
+pub fn lego_sailboat_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    style: i32,
+    sail_col: Color,
+) {
+    let sail_mat = pbr(sail_col, 0.52, 0.02, 0);
+    let white_hull = pbr(Color::new(0.95, 0.96, 0.98), 0.16, 0.12, 0);
+    let navy_mat = pbr(Color::new(0.10, 0.20, 0.42), 0.22, 0.18, 0);
+    let teak_mat = pbr(Color::new(0.54, 0.34, 0.18), 0.58, 0.02, 0);
+    let dark_wood = pbr(Color::new(0.28, 0.16, 0.08), 0.68, 0.02, 0);
+    let gold_mat = pbr(Color::new(0.90, 0.72, 0.20), 0.24, 0.86, 0);
+    let chrome = pbr(Color::new(0.88, 0.90, 0.94), 0.12, 0.94, 0);
+    let glass = PBRMaterial::glass(Color::new(0.20, 0.36, 0.52), 1.48).with_roughness(0.04);
+    let lantern_mat = PBRMaterial::new(Color::new(1.0, 0.82, 0.36))
+        .with_emissive(Color::new(1.0, 0.72, 0.24), 3.6);
+
+    if style == 0 {
+        // --- SLOOP ---
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.42, 0.0)), 0.0, yaw, 0.0),
+            1.95 * scale,
+            0.82 * scale,
+            5.20 * scale,
+            0.22 * scale,
+            white_hull,
+        );
+        // Navy waterline boot stripe
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.22, 0.0)), 0.0, yaw, 0.0),
+            1.98 * scale,
+            0.16 * scale,
+            5.25 * scale,
+            0.04 * scale,
+            navy_mat,
+        );
+        // Tapered bow
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.48, 3.25)), 1.5708, yaw, 0.0),
+            0.86 * scale,
+            1.85 * scale,
+            white_hull,
+        );
+        // Teak deck & low cabin house
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 0.05)), 0.0, yaw, 0.0),
+            1.65 * scale,
+            0.10 * scale,
+            4.55 * scale,
+            0.03 * scale,
+            teak_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 0.55)), 0.0, yaw, 0.0),
+            1.18 * scale,
+            0.46 * scale,
+            2.15 * scale,
+            0.12 * scale,
+            white_hull,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.16, 0.72)), 0.0, yaw, 0.0),
+            1.22 * scale,
+            0.18 * scale,
+            1.55 * scale,
+            0.04 * scale,
+            glass,
+        );
+        // Mast, boom & rudder
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.85, 0.25)), 0.0, yaw, 0.0),
+            0.075 * scale,
+            6.10 * scale,
+            chrome,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, -1.05)), 1.5708, yaw, 0.0),
+            0.06 * scale,
+            2.60 * scale,
+            chrome,
+        );
+        // Mainsail & forward jib
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.18, 3.92, -0.82)), 0.14, yaw + 0.12, 0.0),
+            0.07 * scale,
+            4.35 * scale,
+            1.95 * scale,
+            0.02 * scale,
+            sail_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.14, 3.42, 1.65)), -0.34, yaw - 0.12, 0.0),
+            0.06 * scale,
+            3.55 * scale,
+            1.42 * scale,
+            0.02 * scale,
+            sail_mat,
+        );
+        // Stern helm wheel
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.28, -1.85)), 1.5708, yaw, 0.0),
+            0.28 * scale,
+            0.05 * scale,
+            gold_mat,
+        );
+    } else if style == 1 {
+        // --- PIRATE GALLEON ---
+        let dark_sail_stripe = pbr(Color::new(0.10, 0.10, 0.12), 0.72, 0.02, 0);
+        // Heavy timber hull
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.75, 0.0)), 0.0, yaw, 0.0),
+            2.95 * scale,
+            1.48 * scale,
+            6.80 * scale,
+            0.26 * scale,
+            dark_wood,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 0.0)), 0.0, yaw, 0.0),
+            3.02 * scale,
+            0.18 * scale,
+            6.85 * scale,
+            0.04 * scale,
+            gold_mat,
+        );
+        // Raised forecastle & high stern quarterdeck
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 2.35)), 0.0, yaw, 0.0),
+            2.65 * scale,
+            0.85 * scale,
+            2.20 * scale,
+            0.16 * scale,
+            teak_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.02, -2.25)), 0.0, yaw, 0.0),
+            2.78 * scale,
+            1.45 * scale,
+            2.55 * scale,
+            0.18 * scale,
+            teak_mat,
+        );
+        // Stern windows & warm lantern
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.15, -3.55)), 0.0, yaw, 0.0),
+            1.95 * scale,
+            0.55 * scale,
+            0.12 * scale,
+            0.03 * scale,
+            lantern_mat,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, -3.45)), 0.0, yaw, 0.0),
+            0.22 * scale,
+            Vec3::new(1.0, 1.25, 1.0),
+            lantern_mat,
+        );
+        // Bowsprit
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, 4.15)), 1.18, yaw, 0.0),
+            0.11 * scale,
+            2.80 * scale,
+            dark_wood,
+        );
+        // Broadside cannons
+        let mut ci: i32 = 0;
+        while ci < 3 {
+            let cz = -0.85 + (ci as f64) * 1.15;
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(-1.55, 1.02, cz)), 0.0, yaw, 1.5708),
+                0.11 * scale,
+                0.55 * scale,
+                dark_sail_stripe,
+            );
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(1.55, 1.02, cz)), 0.0, yaw, 1.5708),
+                0.11 * scale,
+                0.55 * scale,
+                dark_sail_stripe,
+            );
+            ci += 1;
+        }
+        // Two wooden masts + crow's nest + billowing square sails
+        let mut mi: i32 = 0;
+        while mi < 2 {
+            let mz = if mi == 0 { 0.85 } else { -1.25 };
+            let mh = if mi == 0 { 6.60 } else { 5.40 };
+            let sw = if mi == 0 { 3.35 } else { 2.75 };
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.5 + mh * 0.5, mz)), 0.0, yaw, 0.0),
+                0.13 * scale,
+                mh * scale,
+                dark_wood,
+            );
+            // Lower square sail
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.65, mz + 0.32)), 0.08, yaw, 0.0),
+                sw * scale,
+                1.85 * scale,
+                0.12 * scale,
+                0.04 * scale,
+                sail_mat,
+            );
+            // Upper square sail
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 5.55, mz + 0.28)), 0.08, yaw, 0.0),
+                (sw * 0.78) * scale,
+                1.40 * scale,
+                0.10 * scale,
+                0.04 * scale,
+                sail_mat,
+            );
+            // Emblem stripe on main sail
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.65, mz + 0.39)), 0.08, yaw, 0.0),
+                (sw * 0.32) * scale,
+                0.62 * scale,
+                0.03 * scale,
+                dark_sail_stripe,
+            );
+            // Flag at masthead
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.5 + mh - 0.15, mz - 0.45)), 0.0, yaw, 0.0),
+                0.06 * scale,
+                0.42 * scale,
+                0.95 * scale,
+                dark_sail_stripe,
+            );
+            mi += 1;
+        }
+    } else {
+        // --- LUXURY YACHT ---
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.56, 0.0)), 0.0, yaw, 0.0),
+            2.45 * scale,
+            1.02 * scale,
+            7.20 * scale,
+            0.22 * scale,
+            white_hull,
+        );
+        // Dark tinted hull window stripe
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.62, 0.35)), 0.0, yaw, 0.0),
+            2.50 * scale,
+            0.24 * scale,
+            4.85 * scale,
+            0.04 * scale,
+            glass,
+        );
+        add_cone(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.64, 4.35)), 1.5708, yaw, 0.0),
+            1.05 * scale,
+            2.10 * scale,
+            white_hull,
+        );
+        // Teak aft deck & swim platform
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.08, -1.85)), 0.0, yaw, 0.0),
+            2.18 * scale,
+            0.12 * scale,
+            3.10 * scale,
+            0.03 * scale,
+            teak_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.25, -3.95)), 0.0, yaw, 0.0),
+            2.15 * scale,
+            0.14 * scale,
+            0.85 * scale,
+            0.04 * scale,
+            teak_mat,
+        );
+        // Multi-tier sleek superstructure
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.52, -0.35)), 0.0, yaw, 0.0),
+            1.92 * scale,
+            0.88 * scale,
+            3.95 * scale,
+            0.16 * scale,
+            white_hull,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.58, -0.15)), 0.0, yaw, 0.0),
+            1.96 * scale,
+            0.38 * scale,
+            3.40 * scale,
+            0.05 * scale,
+            glass,
+        );
+        // Flybridge deck & radar arch
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.18, -0.85)), 0.0, yaw, 0.0),
+            1.65 * scale,
+            0.42 * scale,
+            2.45 * scale,
+            0.10 * scale,
+            white_hull,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.92, -1.05)), -0.32, yaw, 0.0),
+            1.68 * scale,
+            1.15 * scale,
+            0.32 * scale,
+            0.06 * scale,
+            white_hull,
+        );
+        // Slender mast + crisp modern sail
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.15, 0.65)), 0.0, yaw, 0.0),
+            0.065 * scale,
+            4.20 * scale,
+            chrome,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.14, 4.15, -0.15)), 0.16, yaw + 0.10, 0.0),
+            0.06 * scale,
+            3.10 * scale,
+            1.35 * scale,
+            0.02 * scale,
+            sail_mat,
+        );
+        // Warm cabin deck glow lights
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.85, 1.18, -2.55)), 0.0, yaw, 0.0),
+            0.10 * scale,
+            Vec3::new(1.0, 1.0, 1.0),
+            lantern_mat,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(0.85, 1.18, -2.55)), 0.0, yaw, 0.0),
+            0.10 * scale,
+            Vec3::new(1.0, 1.0, 1.0),
+            lantern_mat,
+        );
+    }
+}
+
+/// Parametric 3D Container Cargo Ship with stacked colorful containers
+pub fn lego_cargo_ship(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    hull_col: Color,
+) {
+    let hull_mat = pbr(hull_col, 0.34, 0.22, 0);
+    let red_boot = pbr(Color::new(0.62, 0.14, 0.12), 0.42, 0.14, 0);
+    let deck_mat = pbr(Color::new(0.24, 0.26, 0.28), 0.62, 0.20, 0);
+    let white_mat = pbr(Color::new(0.95, 0.96, 0.98), 0.24, 0.12, 0);
+    let dark_mat = pbr(Color::new(0.14, 0.15, 0.18), 0.50, 0.34, 0);
+    let crane_mat = pbr(Color::new(0.92, 0.70, 0.14), 0.32, 0.28, 0);
+    let glass = PBRMaterial::glass(Color::new(0.20, 0.38, 0.54), 1.48).with_roughness(0.05);
+
+    // Lower red anti-fouling hull & upper hull
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.38, 0.0)), 0.0, yaw, 0.0),
+        3.60 * scale,
+        0.72 * scale,
+        10.60 * scale,
+        0.18 * scale,
+        red_boot,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.18, 0.0)), 0.0, yaw, 0.0),
+        3.78 * scale,
+        1.15 * scale,
+        10.80 * scale,
+        0.18 * scale,
+        hull_mat,
+    );
+    // Flared bow prow
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.10, 6.25)), 1.5708, yaw, 0.0),
+        1.65 * scale,
+        2.15 * scale,
+        hull_mat,
+    );
+    // Deck plating
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.78, 0.0)), 0.0, yaw, 0.0),
+        3.48 * scale,
+        0.12 * scale,
+        10.20 * scale,
+        deck_mat,
+    );
+    // Aft superstructure / bridge tower
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, -3.95)), 0.0, yaw, 0.0),
+        3.15 * scale,
+        2.45 * scale,
+        2.15 * scale,
+        0.12 * scale,
+        white_mat,
+    );
+    // Wide bridge wing deck
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.48, -3.72)), 0.0, yaw, 0.0),
+        3.95 * scale,
+        0.66 * scale,
+        1.45 * scale,
+        0.08 * scale,
+        white_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.56, -3.02)), 0.0, yaw, 0.0),
+        3.65 * scale,
+        0.34 * scale,
+        0.12 * scale,
+        0.03 * scale,
+        glass,
+    );
+    // Funnel / smokestack
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.88, -4.65)), 0.0, yaw, 0.0),
+        0.95 * scale,
+        1.35 * scale,
+        0.85 * scale,
+        0.10 * scale,
+        hull_mat,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 5.56, -4.65)), 0.0, yaw, 0.0),
+        0.98 * scale,
+        0.18 * scale,
+        0.88 * scale,
+        dark_mat,
+    );
+    // Radar mast
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 5.38, -3.72)), 0.0, yaw, 0.0),
+        0.07 * scale,
+        1.35 * scale,
+        dark_mat,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 5.95, -3.72)), 0.0, yaw, 0.0),
+        1.25 * scale,
+        0.08 * scale,
+        0.16 * scale,
+        white_mat,
+    );
+    // Stacked colorful shipping containers (4 rows x 3 columns)
+    let c_red = pbr(Color::new(0.78, 0.16, 0.14), 0.45, 0.18, 0);
+    let c_blue = pbr(Color::new(0.14, 0.34, 0.68), 0.45, 0.18, 0);
+    let c_gold = pbr(Color::new(0.88, 0.66, 0.14), 0.45, 0.18, 0);
+    let c_green = pbr(Color::new(0.18, 0.54, 0.28), 0.45, 0.18, 0);
+    let c_orange = pbr(Color::new(0.88, 0.38, 0.12), 0.45, 0.18, 0);
+    let c_teal = pbr(Color::new(0.14, 0.52, 0.56), 0.45, 0.18, 0);
+
+    let mut row: i32 = 0;
+    while row < 4 {
+        let rz = -1.65 + (row as f64) * 1.92;
+        let mut col: i32 = 0;
+        while col < 3 {
+            let cx = -1.08 + (col as f64) * 1.08;
+            let stacks: i32 = if (row + col) % 3 == 0 { 3 } else { 2 };
+            let mut st: i32 = 0;
+            while st < stacks {
+                let cy = 2.16 + (st as f64) * 0.68;
+                let idx = (row * 3 + col * 2 + st) % 6;
+                let cmat = if idx == 0 {
+                    c_red
+                } else if idx == 1 {
+                    c_blue
+                } else if idx == 2 {
+                    c_gold
+                } else if idx == 3 {
+                    c_green
+                } else if idx == 4 {
+                    c_orange
+                } else {
+                    c_teal
+                };
+                add_round_box(
+                    scene,
+                    xf_at(v_pos(pos, yaw, scale, Vec3::new(cx, cy, rz)), 0.0, yaw, 0.0),
+                    0.96 * scale,
+                    0.62 * scale,
+                    1.78 * scale,
+                    0.04 * scale,
+                    cmat,
+                );
+                st += 1;
+            }
+            col += 1;
+        }
+        row += 1;
+    }
+    // Midship deck crane mast
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, 5.15)), 0.0, yaw, 0.0),
+        0.16 * scale,
+        2.55 * scale,
+        crane_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.18, 4.25)), -0.35, yaw, 0.0),
+        0.16 * scale,
+        0.18 * scale,
+        2.25 * scale,
+        0.04 * scale,
+        crane_mat,
+    );
+}
+
+/// Parametric 3D Submarine with conning tower, periscopes, dive planes & propeller
+pub fn lego_submarine_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let hull_mat = pbr(paint, 0.28, 0.42, 0);
+    let dark_mat = pbr(Color::new(0.12, 0.14, 0.16), 0.46, 0.36, 0);
+    let brass = pbr(Color::new(0.86, 0.66, 0.22), 0.22, 0.90, 0);
+    let chrome = pbr(Color::new(0.88, 0.90, 0.94), 0.14, 0.94, 0);
+    let sonar_glow = PBRMaterial::new(Color::new(0.32, 0.92, 1.0))
+        .with_emissive(Color::new(0.24, 0.88, 1.0), 3.4);
+    let nav_red = PBRMaterial::new(Color::new(1.0, 0.14, 0.10))
+        .with_emissive(Color::new(1.0, 0.14, 0.10), 2.8);
+
+    // Main cylindrical pressure hull
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 0.0)), 1.5708, yaw, 0.0),
+        0.92 * scale,
+        5.80 * scale,
+        hull_mat,
+    );
+    // Rounded bow dome & tapered stern cone
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, 2.95)), 0.0, yaw, 0.0),
+        0.92 * scale,
+        Vec3::new(1.0, 0.96, 1.38),
+        hull_mat,
+    );
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, -4.05)), -1.5708, yaw, 0.0),
+        0.92 * scale,
+        2.35 * scale,
+        hull_mat,
+    );
+    // Flat dorsal deck casing ridge
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.98, 0.15)), 0.0, yaw, 0.0),
+        0.92 * scale,
+        0.24 * scale,
+        5.45 * scale,
+        0.08 * scale,
+        dark_mat,
+    );
+    // Streamlined conning tower (sail)
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.68, 0.65)), 0.0, yaw, 0.0),
+        0.72 * scale,
+        1.32 * scale,
+        1.85 * scale,
+        0.18 * scale,
+        hull_mat,
+    );
+    // Sail-mounted fairwater dive planes
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 2.68, 0.85)), 0.0, yaw, 0.0),
+        2.15 * scale,
+        0.10 * scale,
+        0.52 * scale,
+        0.03 * scale,
+        dark_mat,
+    );
+    // Periscopes & radar mast
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.68, 0.92)), 0.0, yaw, 0.0),
+        0.06 * scale,
+        0.95 * scale,
+        chrome,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 4.10, 1.04)), 0.0, yaw, 0.0),
+        0.10 * scale,
+        0.12 * scale,
+        0.26 * scale,
+        dark_mat,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.18, 3.55, 0.35)), 0.0, yaw, 0.0),
+        0.045 * scale,
+        0.72 * scale,
+        chrome,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 3.38, 0.02)), 0.0, yaw, 0.0),
+        0.08 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        nav_red,
+    );
+    // Forward bow hydroplanes & rear cruciform fins
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 2.55)), 0.0, yaw, 0.0),
+        2.65 * scale,
+        0.10 * scale,
+        0.56 * scale,
+        0.03 * scale,
+        dark_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, -4.45)), 0.0, yaw, 0.0),
+        2.55 * scale,
+        0.12 * scale,
+        0.72 * scale,
+        0.03 * scale,
+        dark_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, -4.45)), 0.0, yaw, 0.0),
+        0.12 * scale,
+        2.35 * scale,
+        0.72 * scale,
+        0.03 * scale,
+        dark_mat,
+    );
+    // Brass stern propeller
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.15, -5.28)), 1.5708, yaw, 0.0),
+        0.16 * scale,
+        0.34 * scale,
+        brass,
+    );
+    add_prop_blades(
+        scene,
+        pos,
+        yaw,
+        scale,
+        Vec3::new(0.0, 1.15, -5.36),
+        4,
+        1.12,
+        0.14,
+        0.35,
+        brass,
+    );
+    // Bow sonar / headlamp lens
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.25, 4.18)), 0.0, yaw, 0.0),
+        0.20 * scale,
+        Vec3::new(1.0, 1.0, 0.50),
+        sonar_glow,
+    );
+}
+
+/// Parametric 3D Speedboat with V-hull, racing stripe, windshield & twin outboards
+pub fn lego_speedboat(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let body_mat = pbr(paint, 0.14, 0.30, 0);
+    let white_mat = pbr(Color::new(0.96, 0.97, 0.98), 0.16, 0.12, 0);
+    let dark_mat = pbr(Color::new(0.12, 0.13, 0.15), 0.44, 0.30, 0);
+    let chrome = pbr(Color::new(0.90, 0.92, 0.95), 0.10, 0.95, 0);
+    let seat_mat = pbr(Color::new(0.86, 0.82, 0.74), 0.48, 0.02, 0);
+    let glass = PBRMaterial::glass(Color::new(0.22, 0.44, 0.58), 1.48).with_roughness(0.04);
+    let nav_red = PBRMaterial::new(Color::new(1.0, 0.14, 0.10))
+        .with_emissive(Color::new(1.0, 0.14, 0.10), 2.8);
+    let nav_green = PBRMaterial::new(Color::new(0.12, 1.0, 0.28))
+        .with_emissive(Color::new(0.15, 1.0, 0.30), 2.8);
+
+    // Lower white V-hull
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.28, -0.10)), 0.0, yaw, 0.0),
+        1.78 * scale,
+        0.48 * scale,
+        4.40 * scale,
+        0.16 * scale,
+        white_mat,
+    );
+    // Painted upper deck & pointed bow
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.58, -0.05)), 0.0, yaw, 0.0),
+        1.86 * scale,
+        0.34 * scale,
+        4.52 * scale,
+        0.12 * scale,
+        body_mat,
+    );
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.46, 2.75)), 1.5708, yaw, 0.0),
+        0.84 * scale,
+        1.55 * scale,
+        body_mat,
+    );
+    // White center racing stripe on bow
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.76, 1.48)), 0.0, yaw, 0.0),
+        0.34 * scale,
+        0.04 * scale,
+        2.15 * scale,
+        0.01 * scale,
+        white_mat,
+    );
+    // Recessed open cockpit cavity + dashboard
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.74, -0.52)), 0.0, yaw, 0.0),
+        1.38 * scale,
+        0.12 * scale,
+        2.15 * scale,
+        0.04 * scale,
+        dark_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.90, 0.38)), 0.0, yaw, 0.0),
+        1.42 * scale,
+        0.26 * scale,
+        0.48 * scale,
+        0.06 * scale,
+        dark_mat,
+    );
+    // Wrap-around raked tinted windshield
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.08, 0.48)), -0.55, yaw, 0.0),
+        1.48 * scale,
+        0.42 * scale,
+        0.09 * scale,
+        0.02 * scale,
+        glass,
+    );
+    // Twin bucket seats + rear bench
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.36, 0.94, -0.22)), -0.14, yaw, 0.0),
+        0.46 * scale,
+        0.48 * scale,
+        0.42 * scale,
+        0.08 * scale,
+        seat_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.36, 0.94, -0.22)), -0.14, yaw, 0.0),
+        0.46 * scale,
+        0.48 * scale,
+        0.42 * scale,
+        0.08 * scale,
+        seat_mat,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 0.92, -1.28)), -0.10, yaw, 0.0),
+        1.32 * scale,
+        0.44 * scale,
+        0.46 * scale,
+        0.08 * scale,
+        seat_mat,
+    );
+    // Steering wheel
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.36, 0.96, 0.14)), 1.15, yaw, 0.0),
+        0.16 * scale,
+        0.04 * scale,
+        chrome,
+    );
+    // Rear sun-pad spoiler arch
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.0, 1.24, -1.85)), -0.24, yaw, 0.0),
+        1.56 * scale,
+        0.10 * scale,
+        0.34 * scale,
+        0.03 * scale,
+        body_mat,
+    );
+    // Twin outboard motors
+    let mut mi: i32 = 0;
+    while mi < 2 {
+        let mx = if mi == 0 { -0.44 } else { 0.44 };
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(mx, 0.72, -2.52)), 0.0, yaw, 0.0),
+            0.34 * scale,
+            0.46 * scale,
+            0.46 * scale,
+            0.08 * scale,
+            dark_mat,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, scale, Vec3::new(mx, 0.34, -2.58)), 0.0, yaw, 0.0),
+            0.12 * scale,
+            0.44 * scale,
+            0.24 * scale,
+            chrome,
+        );
+        mi += 1;
+    }
+    // Bow nav lights
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(-0.76, 0.76, 1.98)), 0.0, yaw, 0.0),
+        0.07 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        nav_red,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, scale, Vec3::new(0.76, 0.76, 1.98)), 0.0, yaw, 0.0),
+        0.07 * scale,
+        Vec3::new(1.0, 1.0, 1.0),
+        nav_green,
+    );
+}

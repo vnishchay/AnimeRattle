@@ -1,0 +1,74 @@
+// AnimeRattle AI-Native Module: m06_lerp_vec3 (math)
+// Verified compiling with real bin/rattle
+
+fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+fn lerp_vec3(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    Vec3::new(
+        lerp_f64(a.x, b.x, t),
+        lerp_f64(a.y, b.y, t),
+        lerp_f64(a.z, b.z, t),
+    )
+}
+
+fn lerp_color(a: Color, b: Color, t: f64) -> Color {
+    Color::new(
+        lerp_f64(a.r, b.r, t),
+        lerp_f64(a.g, b.g, t),
+        lerp_f64(a.b, b.b, t),
+    )
+}
+
+fn remap(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    let t = (x - a) / (b - a);
+    lerp_f64(c, d, t)
+}
+
+fn remap_clamped(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    let t = clamp01((x - a) / (b - a));
+    lerp_f64(c, d, t)
+}
+
+fn smoothstep_f64(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let t = clamp01((x - edge0) / (edge1 - edge0));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp_vec3_clamped(a: Vec3, b: Vec3, t: f64) -> Vec3 {
+    let ct = clamp01(t);
+    lerp_vec3(a, b, ct)
+}
+
+fn lerp_color_clamped(a: Color, b: Color, t: f64) -> Color {
+    let ct = clamp01(t);
+    lerp_color(a, b, ct)
+}
+
+fn ping_pong(x: f64, lo: f64, hi: f64) -> f64 {
+    let range = hi - lo;
+    if range <= 0.0 {
+        return lo;
+    }
+    let period = 2.0 * range;
+    let mut v = (x - lo) % period;
+    if v < 0.0 {
+        v = v + period;
+    }
+    if v > range {
+        v = period - v;
+    }
+    lo + v
+}
+
+fn mix_by_distance(a: Vec3, b: Vec3, point: Vec3, max_dist: f64) -> Vec3 {
+    let diff = point.sub(a);
+    let dist = (diff.x * diff.x + diff.y * diff.y + diff.z * diff.z).sqrt();
+    let t = clamp01(dist / max_dist);
+    lerp_vec3(a, b, t)
+}
+
+fn inverse_lerp(a: f64, b: f64, x: f64) -> f64 {
+    (x - a) / (b - a)
+}

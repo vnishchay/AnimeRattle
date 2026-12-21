@@ -1,0 +1,88 @@
+// AnimeRattle AI-Native Module: fx06_height_fog (fx)
+// Verified compiling with real bin/rattle
+
+fn apply_height_fog(col: Color, y: f64, dist: f64, mist_col: Color) -> Color {
+    // Height-based fog density: denser near ground (y=0), thinner above
+    let height_falloff = (-y * 0.3).exp();
+
+    // Distance-based fog accumulation with exponential decay
+    let dist_fog = 1.0 - (-dist * 0.04).exp();
+
+    // Layered noise for volumetric wisps
+    let layer1 = fract(y * 0.5 + dist * 0.02) * 0.5;
+    let layer2 = fract(y * 1.3 + dist * 0.07 + 0.37) * 0.3;
+    let layer3 = fract(y * 2.7 + dist * 0.11 + 0.71) * 0.2;
+    let wisp = clamp01(layer1 + layer2 + layer3);
+
+    // Combine: base fog from height + distance, modulated by wisp layers
+    let fog_amount = clamp01(height_falloff * dist_fog * (0.6 + 0.4 * wisp));
+
+    // Slightly vary mist color with height for depth
+    let tint = mist_col.scale(0.8 + 0.2 * height_falloff);
+
+    col.mix(tint, fog_amount)
+}
+
+fn apply_height_fog_scene(scene: &mut Scene) {
+    // Set ambient to a cool misty tone for canyon atmosphere
+    scene.ambient_sky = Color::new(0.35, 0.40, 0.50);
+    scene.ambient_ground = Color::new(0.15, 0.12, 0.10);
+
+    // Sun angled to cast long shadows through canyon
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.4, -0.7, 0.3).normalize(),
+        color: Color::new(1.0, 0.90, 0.70),
+        intensity: 1.2,
+    };
+
+    // Rim light for atmospheric scattering feel
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.3, 0.2, -0.8).normalize(),
+        color: Color::new(0.5, 0.55, 0.70),
+        intensity: 0.4,
+    };
+
+    // Ground plane
+    let ground_mat = pbr(Color::new(0.30, 0.25, 0.20), 0.9, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0), 40.0, 1.0, 40.0, ground_mat);
+
+    // Canyon walls
+    let wall_mat = pbr(Color::new(0.45, 0.35, 0.25), 0.85, 0.0, 1);
+    add_box(scene, xf_at(Vec3::new(-8.0, 3.0, 0.0), 0.0, 0.1, 0.0), 2.0, 8.0, 30.0, wall_mat);
+    add_box(scene, xf_at(Vec3::new(8.0, 3.0, 0.0), 0.0, -0.1, 0.0), 2.0, 8.0, 30.0, wall_mat);
+
+    // Scattered rocks on canyon floor
+    let rock_mat = pbr(Color::new(0.40, 0.33, 0.28), 0.80, 0.05, 2);
+    let mut i = 0;
+    while i < 12 {
+        let fi = i as f64;
+        let rx = (rand_unit(i, 0, 0) - 0.5) * 14.0;
+        let rz = (rand_unit(i, 1, 0) - 0.5) * 20.0;
+        let rs = 0.3 + rand_unit(i, 2, 0) * 0.7;
+        add_ellipsoid(scene, xf_at(Vec3::new(rx, rs * 0.4, rz), 0.0, fi * 0.5, 0.0), rs, rs * 0.6, rs * 0.8, rock_mat);
+        i += 1;
+    }
+
+    // Mist point lights near ground for glow
+    let mist_light_col = Color::new(0.6, 0.65, 0.80);
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.5, 0.0),
+        color: mist_light_col,
+        intensity: 0.8,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-3.0, 0.3, 5.0),
+        color: mist_light_col.scale(0.6),
+        intensity: 0.5,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(4.0, 0.4, -4.0),
+        color: mist_light_col.scale(0.5),
+        intensity: 0.4,
+    });
+
+    // Camera low in the canyon looking through the mist
+    let cam = Camera::perspective(60.0, 1.7778)
+        .with_position(Vec3::new(0.0, 1.5, -12.0))
+        .with_target(Vec3::new(0.0, 2.0, 5.0));
+}

@@ -1,0 +1,161 @@
+// AnimeRattle AI-Native Module: pro15_petri_dish_colony (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_petri_dish(scene: &mut Scene, pos: Vec3, t: f64) {
+    let glass_mat = PBRMaterial::new(Color::new(0.92, 0.95, 0.97))
+        .with_roughness(0.05)
+        .with_metalness(0.0);
+
+    let agar_mat = PBRMaterial::new(Color::new(0.85, 0.78, 0.55))
+        .with_roughness(0.6)
+        .with_metalness(0.0);
+
+    let rim_mat = PBRMaterial::new(Color::new(0.88, 0.90, 0.92))
+        .with_roughness(0.1)
+        .with_metalness(0.3);
+
+    // Dish base (shallow cylinder approximated by box)
+    let base_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 1.6, 0.06, 1.6, glass_mat);
+
+    // Agar layer inside
+    let agar_xf = xf_child(base_xf, Vec3::new(0.0, 0.04, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, agar_xf, 1.4, 0.05, 1.4, agar_mat);
+
+    // Dish walls (4 sides)
+    let wall_h = 0.18;
+    let wall_t = 0.04;
+    let wall_y = wall_h * 0.5;
+
+    let wall_front_xf = xf_child(base_xf, Vec3::new(0.0, wall_y, 0.8 - wall_t * 0.5), 0.0, 0.0, 0.0);
+    add_box(scene, wall_front_xf, 1.6, wall_h, wall_t, glass_mat);
+
+    let wall_back_xf = xf_child(base_xf, Vec3::new(0.0, wall_y, -0.8 + wall_t * 0.5), 0.0, 0.0, 0.0);
+    add_box(scene, wall_back_xf, 1.6, wall_h, wall_t, glass_mat);
+
+    let wall_left_xf = xf_child(base_xf, Vec3::new(-0.8 + wall_t * 0.5, wall_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, wall_left_xf, wall_t, wall_h, 1.6, glass_mat);
+
+    let wall_right_xf = xf_child(base_xf, Vec3::new(0.8 - wall_t * 0.5, wall_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, wall_right_xf, wall_t, wall_h, 1.6, glass_mat);
+
+    // Rim (slightly wider lip at top)
+    let rim_y = wall_h + 0.01;
+    let rim_xf = xf_child(base_xf, Vec3::new(0.0, rim_y, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, rim_xf, 1.7, 0.02, 1.7, rim_mat);
+
+    // Microbial colonies - colorful glowing dots
+    let colony_count = 28;
+    let mut i = 0usize;
+    while i < colony_count {
+        let fi = i as f64;
+        let angle = rand_unit(i, 0, 0) * 2.0 * PI;
+        let dist = rand_unit(i, 1, 0) * 0.55;
+        let cx = angle.cos() * dist;
+        let cz = angle.sin() * dist;
+
+        // Vary colony size
+        let base_r = 0.02 + rand_unit(i, 2, 0) * 0.04;
+        let pulse = 1.0 + 0.15 * ((t * 2.0 + fi * 0.7).sin());
+        let r = base_r * pulse;
+
+        // Colorful hues: greens, blues, teals, magentas, oranges
+        let hue_seed = rand_unit(i, 3, 0);
+        let cr: f64;
+        let cg: f64;
+        let cb: f64;
+        if hue_seed < 0.2 {
+            cr = 0.1 + rand_unit(i, 4, 0) * 0.2;
+            cg = 0.7 + rand_unit(i, 5, 0) * 0.3;
+            cb = 0.2 + rand_unit(i, 6, 0) * 0.2;
+        } else if hue_seed < 0.4 {
+            cr = 0.1 + rand_unit(i, 4, 0) * 0.15;
+            cg = 0.3 + rand_unit(i, 5, 0) * 0.3;
+            cb = 0.7 + rand_unit(i, 6, 0) * 0.3;
+        } else if hue_seed < 0.6 {
+            cr = 0.8 + rand_unit(i, 4, 0) * 0.2;
+            cg = 0.2 + rand_unit(i, 5, 0) * 0.3;
+            cb = 0.5 + rand_unit(i, 6, 0) * 0.3;
+        } else if hue_seed < 0.8 {
+            cr = 0.9 + rand_unit(i, 4, 0) * 0.1;
+            cg = 0.5 + rand_unit(i, 5, 0) * 0.3;
+            cb = 0.1 + rand_unit(i, 6, 0) * 0.15;
+        } else {
+            cr = 0.2 + rand_unit(i, 4, 0) * 0.2;
+            cg = 0.8 + rand_unit(i, 5, 0) * 0.2;
+            cb = 0.7 + rand_unit(i, 6, 0) * 0.3;
+        }
+
+        let glow_strength = 0.6 + rand_unit(i, 7, 0) * 0.8;
+        let colony_mat = PBRMaterial::new(Color::new(cr, cg, cb))
+            .with_roughness(0.4)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(cr, cg, cb), glow_strength);
+
+        let colony_y = 0.07 + r * 0.5;
+        let colony_xf = xf_child(base_xf, Vec3::new(cx, colony_y, cz), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, colony_xf, r, r * 0.5, r, colony_mat);
+
+        // Some colonies have smaller satellite dots
+        if rand_unit(i, 8, 0) > 0.55 {
+            let sat_count = 2 + (rand_unit(i, 9, 0) * 3.0) as usize;
+            let mut j = 0usize;
+            while j < sat_count {
+                let fj = j as f64;
+                let sa = rand_unit(i, 10 + j, 0) * 2.0 * PI;
+                let sd = base_r * (1.2 + rand_unit(i, 20 + j, 0) * 1.5);
+                let sx = cx + sa.cos() * sd;
+                let sz = cz + sa.sin() * sd;
+                let sr = r * (0.3 + rand_unit(i, 30 + j, 0) * 0.4);
+                let sat_mat = PBRMaterial::new(Color::new(cr * 0.8, cg * 0.8, cb * 0.8))
+                    .with_roughness(0.5)
+                    .with_metalness(0.0)
+                    .with_emissive(Color::new(cr * 0.7, cg * 0.7, cb * 0.7), glow_strength * 0.5);
+                let sat_xf = xf_child(base_xf, Vec3::new(sx, 0.07 + sr * 0.4, sz), 0.0, 0.0, 0.0);
+                add_ellipsoid(scene, sat_xf, sr, sr * 0.4, sr, sat_mat);
+                j += 1;
+            }
+        }
+
+        i += 1;
+    }
+
+    // A few larger "mother colonies" with rings
+    let mut k = 0usize;
+    while k < 4 {
+        let fk = k as f64;
+        let a = rand_unit(k, 50, 0) * 2.0 * PI;
+        let d = 0.15 + rand_unit(k, 51, 0) * 0.35;
+        let mx = a.cos() * d;
+        let mz = a.sin() * d;
+        let mr = 0.06 + rand_unit(k, 52, 0) * 0.05;
+        let pulse = 1.0 + 0.1 * ((t * 1.5 + fk * 1.3).sin());
+
+        let mr2 = mr * pulse;
+        let ring_mat = PBRMaterial::new(Color::new(0.15, 0.6, 0.4))
+            .with_roughness(0.3)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(0.1, 0.5, 0.3), 1.0);
+
+        let main_xf = xf_child(base_xf, Vec3::new(mx, 0.07 + mr2 * 0.4, mz), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, main_xf, mr2, mr2 * 0.35, mr2, ring_mat);
+
+        // Ring around mother colony
+        let ring_segs = 8;
+        let mut s = 0usize;
+        while s < ring_segs {
+            let ra = (s as f64 / ring_segs as f64) * 2.0 * PI;
+            let rx = mx + ra.cos() * mr2 * 1.8;
+            let rz = mz + ra.sin() * mr2 * 1.8;
+            let rr = mr2 * 0.25;
+            let ring_dot_mat = PBRMaterial::new(Color::new(0.2, 0.7, 0.5))
+                .with_roughness(0.4)
+                .with_metalness(0.0)
+                .with_emissive(Color::new(0.15, 0.6, 0.4), 0.7);
+            let dot_xf = xf_child(base_xf, Vec3::new(rx, 0.07 + rr * 0.3, rz), 0.0, 0.0, 0.0);
+            add_ellipsoid(scene, dot_xf, rr, rr * 0.3, rr, ring_dot_mat);
+            s += 1;
+        }
+        k += 1;
+    }
+}

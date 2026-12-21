@@ -1,0 +1,25 @@
+// AnimeRattle AI-Native Module: pro22_cam_reveal_pullback (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn cam_macro_pullback(target: Vec3, close_dist: f64, far_dist: f64, fov: f64, t: f64) -> Camera {
+    let tc = clamp01(t);
+    // Smooth ease-in-out for cinematic feel
+    let s = tc * tc * (3.0 - 0.2 * tc);
+    // Interpolate distance from close to far
+    let dist = close_dist + (far_dist - close_dist) * s;
+    // Orbit angle: start close with slight offset, pull back with gentle arc
+    let angle = 0.3 + s * 0.4;
+    let elevation = 0.15 + s * 0.25;
+    // Compute eye position on a gentle arc around target
+    let cx = dist * angle.sin() * (1.0 - elevation * 0.5);
+    let cy = dist * elevation + close_dist * 0.1 * (1.0 - s);
+    let cz = dist * angle.cos();
+    let eye = target.add(Vec3::new(cx, cy, cz));
+    // Slightly widen FOV as we pull back for dramatic effect
+    let effective_fov = fov + s * 8.0;
+    // Target drifts slightly downward as we reveal more
+    let look_target = target.add(Vec3::new(0.0, -s * close_dist * 0.05, 0.0));
+    Camera::perspective(effective_fov, 16.0 / 9.0)
+        .with_position(eye)
+        .with_target(look_target)
+}

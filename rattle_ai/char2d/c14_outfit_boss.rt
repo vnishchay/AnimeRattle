@@ -1,0 +1,57 @@
+// AnimeRattle AI-Native Module: c14_outfit_boss (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_outfit_boss(scene: &mut Scene, torso_xf: Xform) {
+    let gold = pbr(Color::new(1.0, 0.84, 0.0), 0.25, 0.85, 0);
+    let black = pbr(Color::new(0.04, 0.04, 0.05), 0.55, 0.0, 0);
+    let chain_gold = pbr(Color::new(0.95, 0.78, 0.1), 0.2, 0.9, 0);
+
+    // Gold waistcoat – main front panel
+    let vest_xf = xf_child(torso_xf, Vec3::new(0.0, 0.0, 0.18), 0.0, 0.0, 0.0);
+    add_box(scene, vest_xf, 0.52, 0.55, 0.06, gold);
+
+    // Waistcoat lower V-shape (narrower box)
+    let vest_low_xf = xf_child(torso_xf, Vec3::new(0.0, -0.32, 0.18), 0.0, 0.0, 0.0);
+    add_box(scene, vest_low_xf, 0.38, 0.18, 0.06, gold);
+
+    // Left coat lapel
+    let lapel_l_xf = xf_child(torso_xf, Vec3::new(-0.22, 0.18, 0.22), 0.0, 0.0, 0.12);
+    add_box(scene, lapel_l_xf, 0.14, 0.40, 0.04, black);
+
+    // Right coat lapel
+    let lapel_r_xf = xf_child(torso_xf, Vec3::new(0.22, 0.18, 0.22), 0.0, 0.0, -0.12);
+    add_box(scene, lapel_r_xf, 0.14, 0.40, 0.04, black);
+
+    // Black bowtie – center knot
+    let knot_xf = xf_child(torso_xf, Vec3::new(0.0, 0.38, 0.24), 0.0, 0.0, 0.0);
+    add_box(scene, knot_xf, 0.08, 0.08, 0.06, black);
+
+    // Bowtie left wing
+    let wing_l_xf = xf_child(torso_xf, Vec3::new(-0.12, 0.38, 0.24), 0.0, 0.0, 0.0);
+    add_box(scene, wing_l_xf, 0.14, 0.10, 0.05, black);
+
+    // Bowtie right wing
+    let wing_r_xf = xf_child(torso_xf, Vec3::new(0.12, 0.38, 0.24), 0.0, 0.0, 0.0);
+    add_box(scene, wing_r_xf, 0.14, 0.10, 0.05, black);
+
+    // Pocket watch chain – draped across waistcoat (series of small spheres)
+    let mut i = 0.0f64;
+    while i < 7.0 {
+        let t = i / 6.0;
+        let cx = -0.18 + t * 0.36;
+        let sag = -0.06 * (1.0 - (2.0 * t - 1.0) * (2.0 * t - 1.0));
+        let cy = -0.10 + sag;
+        let link_xf = xf_child(torso_xf, Vec3::new(cx, cy, 0.22), 0.0, 0.0, 0.0);
+        add_sphere(scene, link_xf, 0.022, Vec3::new(1.0, 1.0, 1.0), chain_gold);
+        i += 1.0;
+    }
+
+    // Pocket watch – small disc at chain end
+    let watch_xf = xf_child(torso_xf, Vec3::new(0.18, -0.14, 0.24), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, watch_xf, 0.06, 0.06, 0.02, chain_gold);
+
+    // Watch face (slightly emissive white)
+    let face_mat = pbr(Color::new(0.95, 0.95, 0.9), 0.3, 0.0, 0);
+    let face_xf = xf_child(torso_xf, Vec3::new(0.18, -0.14, 0.26), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, face_xf, 0.045, 0.045, 0.01, face_mat);
+}

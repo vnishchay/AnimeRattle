@@ -1,0 +1,9 @@
+// AnimeRattle AI-Native Module: s03_cam_dolly_lat (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_lateral_dolly(y: f64, z: f64, x0: f64, x1: f64, target_z: f64, fov: f64, t: f64) -> Camera {
+    let x = x0 + (x1 - x0) * t;
+    Camera::perspective(fov, 1.0)
+        .with_position(Vec3::new(x, y, z))
+        .with_target(Vec3::new((x0 + x1) * 0.5, y, target_z))
+}

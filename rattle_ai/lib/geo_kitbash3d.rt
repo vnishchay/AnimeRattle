@@ -1,0 +1,348 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn add_hero_pedestal_v3(scene: &mut Scene, pos: Vec3, radius: f64, height: f64, accent: Color) {
+    let base_mat = PBRMaterial::new(Color::new(0.08, 0.08, 0.10))
+        .with_roughness(0.25)
+        .with_metalness(0.9);
+    let tier_h = height * 0.12;
+    let gap = height * 0.02;
+
+    // Tier 1 – widest base
+    let t1_y = pos.y + tier_h * 0.5;
+    let xf1 = xf_at(pos.add(Vec3::new(0.0, t1_y - pos.y, 0.0)), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf1, radius * 1.20, tier_h, base_mat);
+
+    // Tier 2 – mid plinth (round box)
+    let t2_y = pos.y + tier_h + gap + tier_h * 0.5;
+    let xf2 = xf_at(pos.add(Vec3::new(0.0, t2_y - pos.y, 0.0)), 0.0, 0.0, 0.0);
+    add_round_box(scene, xf2, radius * 1.6, tier_h, radius * 1.6, tier_h * 0.15, base_mat);
+
+    // Tier 3 – top showcase platform
+    let t3_y = pos.y + 2.0 * (tier_h + gap) + tier_h * 0.5;
+    let xf3 = xf_at(pos.add(Vec3::new(0.0, t3_y - pos.y, 0.0)), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf3, radius * 0.95, tier_h, base_mat);
+
+    // Glowing accent collar between tier 2 and tier 3
+    let collar_h = height * 0.04;
+    let collar_y = pos.y + 2.0 * (tier_h + gap) - collar_h * 0.5;
+    let collar_mat = PBRMaterial::new(accent).with_roughness(0.3).with_metalness(0.6)
+        .with_emissive(accent, 2.5);
+    let xf_collar = xf_at(pos.add(Vec3::new(0.0, collar_y - pos.y, 0.0)), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_collar, radius * 1.05, collar_h, collar_mat);
+
+    // Subtle point light above the pedestal top
+    let light_y = pos.y + 3.0 * (tier_h + gap) + height * 0.15;
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, light_y - pos.y, 0.0)),
+        color: accent,
+        intensity: 1.8,
+    });
+}
+
+pub fn add_lantern_post_v3(scene: &mut Scene, pos: Vec3, height: f64, glow: Color) {
+    let stone = pbr(Color::new(0.55, 0.52, 0.48), 0.85, 0.0, 0);
+    let iron = pbr(Color::new(0.12, 0.11, 0.10), 0.45, 0.7, 0);
+
+    // Stone plinth at ground level
+    let plinth_h = 0.3;
+    let plinth_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_round_box(scene, plinth_xf, 0.5, plinth_h, 0.5, 0.06, stone);
+
+    // Iron pole rising from plinth top
+    let pole_h = height - plinth_h - 0.6;
+    let pole_center_y = pos.y + plinth_h + pole_h * 0.5;
+    let pole_xf = xf_at(Vec3::new(pos.x, pole_center_y, pos.z), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pole_xf, 0.04, pole_h, iron);
+
+    // Lantern frame — four thin iron bars around the glow core
+    let lantern_base_y = pos.y + plinth_h + pole_h;
+    let frame_h = 0.35;
+    let frame_w = 0.18;
+    let bar_r = 0.015;
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let angle = i * 0.5 * PI;
+        let bx = pos.x + angle.cos() * frame_w;
+        let bz = pos.z + angle.sin() * frame_w;
+        let bar_xf = xf_at(Vec3::new(bx, lantern_base_y + frame_h * 0.5, bz), 0.0, 0.0, 0.0);
+        add_cylinder(scene, bar_xf, bar_r, frame_h, iron);
+        i += 1.0;
+    }
+
+    // Glow volume core inside the lantern
+    let core_mat = PBRMaterial::glow_volume(glow, 2.5, 1.8);
+    let core_xf = xf_at(Vec3::new(pos.x, lantern_base_y + frame_h * 0.5, pos.z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, 0.1, 0.14, 0.1, core_mat);
+
+    // Cone cap on top
+    let cap_xf = xf_at(Vec3::new(pos.x, lantern_base_y + frame_h + 0.12, pos.z), 0.0, 0.0, 0.0);
+    add_cone(scene, cap_xf, 0.22, 0.24, iron);
+
+    // Warm point light at the lantern core
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, lantern_base_y + frame_h * 0.5, pos.z),
+        color: glow,
+        intensity: 18.0,
+    });
+}
+
+pub fn add_locomotive_wheel_v3(scene: &mut Scene, pos: Vec3, yaw: f64, radius: f64, spin: f64) {
+    let steel = pbr(Color::new(0.55, 0.55, 0.58), 0.35, 0.9, 0);
+    let dark_steel = pbr(Color::new(0.35, 0.35, 0.38), 0.45, 0.85, 0);
+    let hub_mat = pbr(Color::new(0.45, 0.42, 0.40), 0.40, 0.80, 0);
+
+    // Flange: slightly larger cylinder on one side
+    let flange_r = radius * 1.08;
+    let flange_w = radius * 0.06;
+    let xf_flange = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, 0.0, -flange_w), PI / 2.0, 0.0, 0.0);
+    add_cylinder(scene, xf_flange, flange_r, flange_w, dark_steel);
+
+    // Main tire (rim)
+    let tire_w = radius * 0.18;
+    let xf_tire = xf_at(pos, PI / 2.0, yaw, 0.0);
+    add_cylinder(scene, xf_tire, radius, tire_w, steel);
+
+    // Inner disk (web)
+    let web_w = radius * 0.06;
+    let xf_web = xf_at(pos, PI / 2.0, yaw, 0.0);
+    add_cylinder(scene, xf_web, radius * 0.75, web_w, dark_steel);
+
+    // Center hub
+    let hub_r = radius * 0.18;
+    let hub_h = radius * 0.30;
+    let xf_hub = xf_at(pos, PI / 2.0, yaw, 0.0);
+    add_cylinder(scene, xf_hub, hub_r, hub_h, hub_mat);
+
+    // Axle stub
+    let axle_r = radius * 0.08;
+    let axle_h = radius * 0.45;
+    let xf_axle = xf_at(pos, PI / 2.0, yaw, 0.0);
+    add_cylinder(scene, xf_axle, axle_r, axle_h, dark_steel);
+
+    // 8 radial spokes using capsules
+    let spoke_len = radius * 0.52;
+    let spoke_r = radius * 0.04;
+    let spoke_offset = radius * 0.42;
+    let mut i = 0.0f64;
+    while i < 8.0 {
+        let angle = i * (PI * 2.0 / 8.0) + spin;
+        let lx = angle.cos() * spoke_offset;
+        let ly = angle.sin() * spoke_offset;
+        let spoke_yaw = angle;
+        let xf_spoke = xf_child(
+            xf_at(pos, 0.0, yaw, 0.0),
+            Vec3::new(lx, ly, 0.0),
+            0.0,
+            0.0,
+            spoke_yaw,
+        );
+        add_capsule(scene, xf_spoke, spoke_r, spoke_len, steel);
+        i += 1.0;
+    }
+}
+
+pub fn add_pine_tree_v3(scene: &mut Scene, pos: Vec3, height: f64, seed: f64) {
+    let trunk_h = height * 0.35;
+    let trunk_r = height * 0.04;
+    let bark = pbr(Color::new(0.35, 0.22, 0.12), 0.85, 0.0, 2);
+    let trunk_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_cylinder(scene, trunk_xf, trunk_r, trunk_h, bark);
+
+    let needle_base = Color::new(0.12, 0.30, 0.10);
+    let needle_dark = Color::new(0.08, 0.22, 0.07);
+    let foliage_mat = pbr(needle_base, 0.70, 0.0, 4);
+
+    let tier_count = 4;
+    let canopy_start = trunk_h * 0.55;
+    let canopy_height = height - canopy_start;
+    let base_radius = height * 0.30;
+
+    let mut i = 0;
+    while i < tier_count {
+        let t = i as f64 / (tier_count as f64 - 1.0);
+        let tier_y = canopy_start + canopy_height * t * 0.85;
+        let tier_radius = base_radius * (1.0 - t * 0.65);
+        let tier_height = canopy_height * (0.45 - t * 0.08);
+
+        let phase = seed + i as f64 * 1.7;
+        let sway_x = fract(phase * 0.31) * 2.0 - 1.0;
+        let sway_z = fract(phase * 0.53) * 2.0 - 1.0;
+        let sway_amount = height * 0.015 * (1.0 + t);
+        let ox = sway_x * sway_amount;
+        let oz = sway_z * sway_amount;
+
+        let rot_offset = fract(phase * 0.17) * 0.06 - 0.03;
+
+        let tier_pos = pos.add(Vec3::new(ox, tier_y, oz));
+        let tier_xf = xf_at(tier_pos, rot_offset, phase * 0.5, rot_offset * 0.7);
+
+        let col_t = sstep(0.0, 1.0, t);
+        let tier_color = needle_base.mix(needle_dark, col_t * 0.4);
+        let tier_mat = PBRMaterial::new(tier_color)
+            .with_roughness(0.65 + t * 0.15)
+            .with_metalness(0.0);
+
+        add_cone(scene, tier_xf, tier_radius, tier_height, tier_mat);
+
+        i += 1;
+    }
+
+    let tip_pos = pos.add(Vec3::new(0.0, height * 0.92, 0.0));
+    let tip_xf = xf_at(tip_pos, 0.0, seed * 0.9, 0.0);
+    let tip_mat = PBRMaterial::new(needle_dark).with_roughness(0.60).with_metalness(0.0);
+    add_cone(scene, tip_xf, base_radius * 0.18, height * 0.15, tip_mat);
+}
+
+pub fn add_stone_column_v3(scene: &mut Scene, pos: Vec3, radius: f64, height: f64) {
+    let marble = PBRMaterial::new(Color::new(0.85, 0.82, 0.78))
+        .with_roughness(0.45)
+        .with_metalness(0.0)
+        .with_bump(0.3);
+
+    let plinth_h = height * 0.06;
+    let plinth_w = radius * 2.8;
+    let plinth_mat = PBRMaterial::new(Color::new(0.78, 0.75, 0.70))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_bump(0.2);
+
+    let plinth_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_round_box(scene, plinth_xf, plinth_w, plinth_h, plinth_w, 0.04, plinth_mat);
+
+    let shaft_base_y = pos.y + plinth_h;
+    let capital_h = height * 0.07;
+    let collar_h = height * 0.025;
+    let shaft_h = height - plinth_h - capital_h - collar_h * 2.0;
+
+    let shaft_xf = xf_at(Vec3::new(pos.x, shaft_base_y + shaft_h * 0.5, pos.z), 0.0, 0.0, 0.0);
+    add_cylinder(scene, shaft_xf, radius, shaft_h, marble);
+
+    let collar_mat = PBRMaterial::new(Color::new(0.80, 0.77, 0.72))
+        .with_roughness(0.40)
+        .with_metalness(0.0)
+        .with_bump(0.15);
+
+    let collar1_xf = xf_at(Vec3::new(pos.x, shaft_base_y + collar_h * 0.5, pos.z), 0.0, 0.0, 0.0);
+    add_cylinder(scene, collar1_xf, radius * 1.12, collar_h, collar_mat);
+
+    let collar2_xf = xf_at(Vec3::new(pos.x, shaft_base_y + shaft_h + collar_h * 0.5, pos.z), 0.0, 0.0, 0.0);
+    add_cylinder(scene, collar2_xf, radius * 1.12, collar_h, collar_mat);
+
+    let capital_base_y = shaft_base_y + shaft_h + collar_h;
+    let capital_w = radius * 2.6;
+    let capital_mat = PBRMaterial::new(Color::new(0.82, 0.79, 0.74))
+        .with_roughness(0.50)
+        .with_metalness(0.0)
+        .with_bump(0.2);
+
+    let capital_xf = xf_at(Vec3::new(pos.x, capital_base_y + capital_h * 0.5, pos.z), 0.0, 0.0, 0.0);
+    add_round_box(scene, capital_xf, capital_w, capital_h, capital_w, 0.05, capital_mat);
+}
+
+pub fn add_torii_gate_v3(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.22, 0.20, 0.19), 0.85, 0.0, 1u32);
+    let vermilion = pbr(Color::new(0.78, 0.12, 0.08), 0.35, 0.0, 0u32);
+    let plaque_mat = pbr(Color::new(0.15, 0.12, 0.08), 0.4, 0.1, 2u32);
+
+    let pillar_h = 5.0 * scale;
+    let pillar_r = 0.22 * scale;
+    let span = 3.2 * scale;
+    let base_h = 0.4 * scale;
+    let base_w = 0.7 * scale;
+
+    // Left base
+    let lx = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(-span, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lx, base_w, base_h, base_w, 0.04 * scale, stone);
+
+    // Right base
+    let rx = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(span, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rx, base_w, base_h, base_w, 0.04 * scale, stone);
+
+    // Left pillar
+    let lp = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(-span, base_h + pillar_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lp, pillar_r, pillar_h, vermilion);
+
+    // Right pillar
+    let rp = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(span, base_h + pillar_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rp, pillar_r, pillar_h, vermilion);
+
+    // Nuki (lower crossbeam)
+    let nuki_y = base_h + pillar_h * 0.72;
+    let nuki = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, nuki_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, nuki, span * 2.0 + pillar_r * 2.0, 0.28 * scale, 0.32 * scale, 0.03 * scale, vermilion);
+
+    // Kasagi (top beam)
+    let kasagi_y = base_h + pillar_h + 0.18 * scale;
+    let kasagi = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, kasagi_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, kasagi, span * 2.0 + pillar_r * 4.0, 0.36 * scale, 0.44 * scale, 0.05 * scale, vermilion);
+
+    // Shimaki (secondary beam just below kasagi)
+    let shimaki_y = kasagi_y - 0.38 * scale;
+    let shimaki = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, shimaki_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, shimaki, span * 2.0 + pillar_r * 3.0, 0.22 * scale, 0.36 * scale, 0.03 * scale, vermilion);
+
+    // Central plaque (gaku) between nuki and kasagi
+    let plaque_y = (nuki_y + shimaki_y) * 0.5;
+    let plaque = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, plaque_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, plaque, 0.6 * scale, 0.9 * scale, 0.1 * scale, 0.02 * scale, plaque_mat);
+
+    // Small emissive accent on plaque
+    let glow_mat = PBRMaterial::new(Color::new(0.9, 0.75, 0.3)).with_emissive(Color::new(1.0, 0.85, 0.4), 0.6);
+    let glow_plaque = xf_child(xf_at(pos, 0.0, yaw, 0.0), Vec3::new(0.0, plaque_y, 0.06 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, glow_plaque, 0.45 * scale, 0.7 * scale, 0.02 * scale, 0.01 * scale, glow_mat);
+}
+
+pub fn add_wooden_dock_v3(scene: &mut Scene, pos: Vec3, width: f64, length: f64, planks: i32) {
+    let plank_depth = length / (planks as f64) * 0.92;
+    let plank_thick = 0.12;
+    let piling_r = 0.14;
+    let piling_h = 1.8;
+
+    let wood_albedo = Color::new(0.45, 0.30, 0.18);
+    let wood_mat = pbr(wood_albedo, 0.78, 0.0, 2)
+        .with_bump(0.35);
+
+    let piling_mat = pbr(Color::new(0.32, 0.22, 0.14), 0.88, 0.0, 2)
+        .with_bump(0.5);
+
+    let mut i = 0;
+    while i < planks {
+        let t = i as f64 / (planks as f64 - 1.0).max(1.0);
+        let z_off = (t - 0.5) * length;
+        let plank_xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, z_off),
+            0.0, 0.0, 0.0,
+        );
+        add_round_box(scene, plank_xf, width, plank_thick, plank_depth, 0.02, wood_mat);
+        i += 1;
+    }
+
+    let cols = 2;
+    let rows = ((planks as f64 / 3.0).ceil()) as i32;
+    let half_w = width * 0.4;
+    let mut r = 0;
+    while r < rows {
+        let rt = if rows > 1 { r as f64 / (rows as f64 - 1.0) } else { 0.5 };
+        let pz = (rt - 0.5) * length * 0.9;
+        let mut c = 0;
+        while c < cols {
+            let side = if c == 0 { -1.0 } else { 1.0 };
+            let px = side * half_w;
+            let pil_xf = xf_at(
+                pos.add(Vec3::new(px, -piling_h * 0.5 + plank_thick * 0.5, pz)),
+                0.0, 0.0, 0.0,
+            );
+            add_cylinder(scene, pil_xf, piling_r, piling_h, piling_mat);
+            c += 1;
+        }
+        r += 1;
+    }
+}

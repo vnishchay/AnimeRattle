@@ -1,0 +1,27 @@
+// AnimeRattle AI-Native Module: c18_prop_cane (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_prop_cane(scene: &mut Scene, hand_xf: Xform) {
+    let ebony = pbr(Color::new(0.05, 0.03, 0.02), 0.3, 0.0, 0);
+    let gold = pbr(Color::new(0.9, 0.75, 0.2), 0.2, 0.9, 0);
+
+    // Shaft: tall thin box
+    let shaft_xf = xf_child(hand_xf, Vec3::new(0.0, -0.45, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, shaft_xf, 0.018, 0.9, 0.018, ebony);
+
+    // Golden handle (curved top)
+    let handle_xf = xf_child(hand_xf, Vec3::new(0.0, 0.02, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, handle_xf, 0.06, 0.035, 0.035, gold);
+
+    // Handle curve extending forward
+    let hook_xf = xf_child(hand_xf, Vec3::new(0.04, 0.04, 0.0), 0.0, 0.0, 0.5);
+    add_ellipsoid(scene, hook_xf, 0.04, 0.025, 0.025, gold);
+
+    // Gold ferrule at bottom tip
+    let tip_xf = xf_child(hand_xf, Vec3::new(0.0, -0.9, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, tip_xf, 0.022, 0.03, 0.022, gold);
+
+    // Gold collar ring below handle
+    let collar_xf = xf_child(hand_xf, Vec3::new(0.0, -0.02, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, collar_xf, 0.025, 0.015, 0.025, gold);
+}

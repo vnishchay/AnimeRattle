@@ -1,0 +1,148 @@
+// AnimeRattle AI-Native Module: s15_shot_foodtech_gut (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_foodtech_gut(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // --- Lighting: warm lab feel with cool rim ---
+    scene.ambient_sky = Color::new(0.12, 0.13, 0.18);
+    scene.ambient_ground = Color::new(0.04, 0.03, 0.05);
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 2.2,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, 0.3, -0.7).normalize(),
+        color: Color::new(0.3, 0.5, 0.9),
+        intensity: 1.0,
+    };
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 2.5, 1.0),
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 3.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.5, 0.5, 2.0),
+        color: Color::new(0.2, 0.8, 0.4),
+        intensity: 1.5,
+    });
+
+    // --- Ceramic curd bowl ---
+    let bowl_mat = pbr(Color::new(0.92, 0.88, 0.82), 0.35, 0.0, 0);
+    let bowl_xf = xf_at(Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    // Bowl base (thick disc)
+    add_ellipsoid(&mut scene, bowl_xf, 1.4, 0.35, 1.4, bowl_mat);
+    // Bowl rim ring (slightly larger, thin)
+    let rim_xf = xf_at(Vec3::new(0.0, 0.25, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(&mut scene, rim_xf, 1.5, 0.12, 1.5, bowl_mat);
+    // Inner bowl cavity (dark interior)
+    let inner_mat = pbr(Color::new(0.75, 0.70, 0.62), 0.5, 0.0, 0);
+    let inner_xf = xf_at(Vec3::new(0.0, 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(&mut scene, inner_xf, 1.2, 0.25, 1.2, inner_mat);
+
+    // --- Curd chunks inside the bowl ---
+    let curd_mat = pbr(Color::new(0.98, 0.96, 0.90), 0.6, 0.0, 1);
+    let mut i = 0usize;
+    while i < 18 {
+        let fi = i as f64;
+        let angle = fi * 2.39996 + t * 0.1;
+        let r = 0.15 + fi * 0.055;
+        let cx = angle.cos() * r;
+        let cz = angle.sin() * r;
+        let cy = 0.28 + 0.08 * (fi * 0.3).sin() + 0.02 * t.sin();
+        let sz = 0.08 + 0.04 * (fi * 1.7).sin();
+        let curd_xf = xf_at(Vec3::new(cx, cy, cz), fi * 0.5, fi * 0.3, 0.0);
+        add_ellipsoid(&mut scene, curd_xf, sz, sz * 0.7, sz * 0.9, curd_mat);
+        i += 1;
+    }
+
+    // --- Glowing probiotic microbes (rod-shaped bacilli) ---
+    let glow_mat = PBRMaterial::new(Color::new(0.1, 0.9, 0.5))
+        .with_roughness(0.3)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 1.0, 0.45), 2.5)
+        .with_pattern(2);
+    let glow_mat2 = PBRMaterial::new(Color::new(0.2, 0.7, 1.0))
+        .with_roughness(0.25)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.1, 0.6, 1.0), 2.0)
+        .with_pattern(2);
+
+    let mut j = 0usize;
+    while j < 24 {
+        let fj = j as f64;
+        let seed_a = rand_unit(j, 0, 0) * 6.28318;
+        let seed_r = 0.3 + rand_unit(j, 1, 0) * 0.85;
+        let seed_y = 0.35 + rand_unit(j, 2, 0) * 0.3;
+        let wobble = t * 1.5 + fj * 0.7;
+        let mx = seed_r * (seed_a + t * 0.2) + 0.05 * wobble.sin();
+        let mz = seed_r * (seed_a + t * 0.2) * 0.9 + 0.05 * wobble.cos();
+        let my = seed_y + 0.04 * (wobble * 1.3).sin();
+        let rx = fj * 1.1 + t * 0.4;
+        let ry = fj * 0.7 + t * 0.3;
+        let micro_xf = xf_at(Vec3::new(mx, my, mz), rx, ry, 0.0);
+        let mat = if j % 3 == 0 { &glow_mat2 } else { &glow_mat };
+        // Rod-shaped: elongated ellipsoid
+        add_ellipsoid(&mut scene, micro_xf, 0.025, 0.06, 0.025, *mat);
+        j += 1;
+    }
+
+    // --- Floating microbe cluster outside bowl (gut microbiome ambiance) ---
+    let mut k = 0usize;
+    while k < 10 {
+        let fk = k as f64;
+        let orbit = t * 0.3 + fk * 0.628;
+        let ox = 2.0 * orbit.cos() + 0.3 * (t + fk).sin();
+        let oz = 2.0 * orbit.sin() + 0.3 * (t + fk).cos();
+        let oy = 1.0 + 0.5 * (t * 0.5 + fk * 0.9).sin();
+        let micro_xf = xf_at(Vec3::new(ox, oy, oz), fk, t * 0.5, 0.0);
+        add_ellipsoid(&mut scene, micro_xf, 0.03, 0.07, 0.03, glow_mat);
+        k += 1;
+    }
+
+    // --- Lab surface / countertop ---
+    let surface_mat = pbr(Color::new(0.15, 0.15, 0.17), 0.2, 0.1, 0);
+    let surf_xf = xf_at(Vec3::new(0.0, -0.35, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, surf_xf, 6.0, 0.1, 6.0, surface_mat);
+
+    // --- Small petri dish beside the bowl ---
+    let petri_mat = pbr(Color::new(0.85, 0.9, 0.95), 0.15, 0.05, 0);
+    let petri_xf = xf_at(Vec3::new(2.2, -0.2, 0.8), 0.0, 0.3, 0.0);
+    add_ellipsoid(&mut scene, petri_xf, 0.6, 0.08, 0.6, petri_mat);
+    // Agar inside petri dish
+    let agar_mat = pbr(Color::new(0.85, 0.75, 0.5), 0.7, 0.0, 3);
+    let agar_xf = xf_at(Vec3::new(2.2, -0.12, 0.8), 0.0, 0.3, 0.0);
+    add_ellipsoid(&mut scene, agar_xf, 0.5, 0.04, 0.5, agar_mat);
+    // Tiny colonies on agar
+    let colony_mat = PBRMaterial::new(Color::new(0.9, 0.85, 0.3))
+        .with_roughness(0.5)
+        .with_emissive(Color::new(0.8, 0.7, 0.1), 0.8)
+        .with_pattern(0);
+    let mut c = 0usize;
+    while c < 7 {
+        let fc = c as f64;
+        let ca = fc * 0.897 + 0.3;
+        let cr = 0.1 + fc * 0.05;
+        let cx = 2.2 + cr * ca.cos();
+        let cz = 0.8 + cr * ca.sin();
+        let col_xf = xf_at(Vec3::new(cx, -0.06, cz), 0.0, 0.0, 0.0);
+        add_ellipsoid(&mut scene, col_xf, 0.04, 0.02, 0.04, colony_mat);
+        c += 1;
+    }
+
+    // --- Camera: slightly elevated, looking down at the bowl ---
+    let cam_angle = t * 0.08;
+    let cam_dist = 4.5;
+    let eye = Vec3::new(
+        cam_dist * cam_angle.cos(),
+        2.8 + 0.3 * t.sin(),
+        cam_dist * cam_angle.sin(),
+    );
+    let target = Vec3::new(0.0, 0.2, 0.0);
+    let camera = Camera::perspective(42.0, 1.7778)
+        .with_position(eye)
+        .with_target(target);
+
+    (scene, camera)
+}

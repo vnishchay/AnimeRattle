@@ -1,0 +1,61 @@
+// AnimeRattle AI-Native Module: bio19_wind_turbine (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_wind_turbine(scene: &mut Scene, pos: Vec3, t: f64) {
+    let tower_h = 12.0;
+    let tower_mat = pbr(Color::new(0.92, 0.92, 0.95), 0.35, 0.1, 0);
+
+    // Tapered tower using stacked ellipsoids
+    let segs = 6;
+    let mut i = 0;
+    while i < segs {
+        let frac = i as f64 / segs as f64;
+        let y = pos.y + frac * tower_h;
+        let r = 0.45 - frac * 0.25;
+        let xf = xf_at(Vec3::new(pos.x, y, pos.z), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, xf, r, tower_h / (segs as f64) * 0.55, r, tower_mat);
+        i += 1;
+    }
+
+    // Nacelle (hub housing)
+    let nacelle_y = pos.y + tower_h;
+    let nacelle_xf = xf_at(Vec3::new(pos.x, nacelle_y, pos.z), 0.0, 0.0, 0.0);
+    let nacelle_mat = pbr(Color::new(0.88, 0.88, 0.92), 0.3, 0.15, 0);
+    add_ellipsoid(scene, nacelle_xf, 0.35, 0.3, 0.7, nacelle_mat);
+
+    // Hub
+    let hub_pos = Vec3::new(pos.x, nacelle_y, pos.z + 0.7);
+    let hub_xf = xf_at(hub_pos, 0.0, 0.0, 0.0);
+    let hub_mat = pbr(Color::new(0.85, 0.85, 0.9), 0.25, 0.2, 0);
+    add_sphere(scene, hub_xf, 0.22, Vec3::new(1.0, 1.0, 1.0), hub_mat);
+
+    // Rotor spin angle
+    let spin = t * 2.5;
+    let blade_mat = pbr(Color::new(0.95, 0.95, 0.97), 0.4, 0.05, 0);
+    let blade_len = 5.5;
+
+    let mut b = 0;
+    while b < 3 {
+        let angle = spin + (b as f64) * 2.0943951; // 120 degrees apart
+        let cy = angle.cos();
+        let sy = angle.sin();
+
+        // Blade center offset from hub
+        let bx = hub_pos.x + sy * blade_len * 0.45;
+        let by = hub_pos.y + cy * blade_len * 0.45;
+        let bz = hub_pos.z + 0.15;
+
+        // Rotate blade around Z axis (rotor plane is XY)
+        let blade_xf = xf_at(Vec3::new(bx, by, bz), 0.0, 0.0, angle);
+
+        // Tapered blade: ellipsoid stretched along one axis
+        add_ellipsoid(scene, blade_xf, 0.18, blade_len * 0.5, 0.04, blade_mat);
+
+        b += 1;
+    }
+
+    // Base platform
+    let base_xf = xf_at(Vec3::new(pos.x, pos.y + 0.1, pos.z), 0.0, 0.0, 0.0);
+    let base_mat = pbr(Color::new(0.6, 0.6, 0.62), 0.6, 0.1, 0);
+    add_box(scene, base_xf, 1.4, 0.2, 1.4, base_mat);
+}

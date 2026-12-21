@@ -1,0 +1,80 @@
+// AnimeRattle AI-Native Module: dir02_title_safe_frame (director)
+// Verified compiling with real bin/rattle
+
+/// 9:16 mobile safe-zone framing helper.
+/// Avoids Reels/Shorts UI overlays (top bar, bottom caption, side actions).
+/// u, v are normalized [0,1] coordinates where (0,0) is top-left.
+
+/// Returns true if the point (u, v) falls within the safe zone,
+/// i.e. not obscured by typical 9:16 mobile UI overlays.
+fn is_in_safe_zone(u: f64, v: f64) -> bool {
+    // Top overlay: status bar + title area (~12% from top)
+    let top_margin: f64 = 0.12;
+    // Bottom overlay: caption, hashtags, action buttons (~22% from bottom)
+    let bottom_margin: f64 = 0.22;
+    // Right-side action rail (like, comment, share buttons) (~12% from right)
+    let right_margin: f64 = 0.12;
+    // Left margin for profile/info overlays (~5%)
+    let left_margin: f64 = 0.05;
+
+    let in_top_safe: bool = v >= top_margin;
+    let in_bottom_safe: bool = v <= (1.0 - bottom_margin);
+    let in_right_safe: bool = u <= (1.0 - right_margin);
+    let in_left_safe: bool = u >= left_margin;
+
+    in_top_safe && in_bottom_safe && in_right_safe && in_left_safe
+}
+
+/// Returns the center of the safe zone in normalized coords.
+fn safe_zone_center() -> (f64, f64) {
+    let cu: f64 = 0.5 * (0.05 + (1.0 - 0.12));
+    let cv: f64 = 0.5 * (0.12 + (1.0 - 0.22));
+    (cu, cv)
+}
+
+/// Returns the safe-zone dimensions as (width, height) in normalized units.
+fn safe_zone_size() -> (f64, f64) {
+    let w: f64 = 1.0 - 0.05 - 0.12;
+    let h: f64 = 1.0 - 0.12 - 0.22;
+    (w, h)
+}
+
+/// Clamps a point into the safe zone, returning adjusted (u, v).
+fn clamp_to_safe_zone(u: f64, v: f64) -> (f64, f64) {
+    let u_min: f64 = 0.05;
+    let u_max: f64 = 1.0 - 0.12;
+    let v_min: f64 = 0.12;
+    let v_max: f64 = 1.0 - 0.22;
+
+    let cu: f64 = fmax(u_min, fmin(u, u_max));
+    let cv: f64 = fmax(v_min, fmin(v, v_max));
+    (cu, cv)
+}
+
+/// Maps a point from full 9:16 frame into the safe-zone sub-rect.
+/// Output coords are in [0,1] relative to the safe zone itself.
+fn map_to_safe_zone(u: f64, v: f64) -> (f64, f64) {
+    let (w, h) = safe_zone_size();
+    let mu: f64 = (u - 0.05) / w;
+    let mv: f64 = (v - 0.12) / h;
+    (mu, mv)
+}
+
+/// Maps a point from safe-zone-relative [0,1] back to full frame [0,1].
+fn map_from_safe_zone(su: f64, sv: f64) -> (f64, f64) {
+    let (w, h) = safe_zone_size();
+    let u: f64 = 0.05 + su * w;
+    let v: f64 = 0.12 + sv * h;
+    (u, v)
+}
+
+/// Returns a safe-zone-aware camera target offset for a 9:16 render.
+/// Shifts the look-at point so the subject centers in the visible safe area.
+fn safe_zone_camera_offset() -> Vec3 {
+    // In a 9:16 viewport the safe zone center is slightly left and below frame center.
+    // We return a small offset to nudge the camera target.
+    let (cu, cv) = safe_zone_center();
+    let dx: f64 = (cu - 0.5) * 2.0;
+    let dy: f64 = (cv - 0.5) * 2.0;
+    Vec3::new(dx, dy, 0.0)
+}

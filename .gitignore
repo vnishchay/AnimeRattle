@@ -1,0 +1,25 @@
+# Compiled Rattle binary (>100MB, exceeds GitHub limit) & build cache
+bin/rattle
+.rattle_cache/
+
+# Scratch, worker logs & temporary reference media
+work/
+factory/
+*.log
+/tmp/
+
+# Large rendered videos & raw audio/frame dumps (keep curated showcase JPG sheets)
+renders/*
+!renders/v40_movie_final_sheet.jpg
+!renders/v41_fluid_physics_sheet.jpg
+!renders/v41_world_entities_sheet.jpg
+
+# Python & C build artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.o
+*.so
+*.a
+.pytest_cache/
+.DS_Store

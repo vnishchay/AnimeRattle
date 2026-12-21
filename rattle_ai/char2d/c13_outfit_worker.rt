@@ -1,0 +1,49 @@
+// AnimeRattle AI-Native Module: c13_outfit_worker (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_outfit_worker(scene: &mut Scene, torso_xf: Xform) {
+    let vest_mat = pbr(Color::new(0.18, 0.72, 0.68), 0.65, 0.05, 0);
+    let brass_mat = pbr(Color::new(0.85, 0.72, 0.25), 0.30, 0.85, 0);
+    let bandana_mat = pbr(Color::new(0.82, 0.18, 0.15), 0.70, 0.02, 0);
+    let belt_mat = pbr(Color::new(0.18, 0.16, 0.14), 0.55, 0.10, 0);
+    let buckle_mat = pbr(Color::new(0.80, 0.68, 0.22), 0.25, 0.90, 0);
+
+    // Turquoise vest body
+    let vest_xf = xf_child(torso_xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, vest_xf, 0.52, 0.60, 0.30, vest_mat);
+
+    // Vest front panel (slightly protruding)
+    let front_xf = xf_child(torso_xf, Vec3::new(0.0, 0.0, 0.16), 0.0, 0.0, 0.0);
+    add_box(scene, front_xf, 0.48, 0.56, 0.04, vest_mat);
+
+    // Brass buttons down center front
+    let mut i = 0;
+    while i < 4 {
+        let by = 0.22 - (i as f64) * 0.16;
+        let btn_xf = xf_child(torso_xf, Vec3::new(0.0, by, 0.20), 0.0, 0.0, 0.0);
+        add_sphere(scene, btn_xf, 0.035, Vec3::new(1.0, 1.0, 0.5), brass_mat);
+        i += 1;
+    }
+
+    // Red bandana around neck area
+    let bandana_xf = xf_child(torso_xf, Vec3::new(0.0, 0.34, 0.04), 0.15, 0.0, 0.0);
+    add_box(scene, bandana_xf, 0.40, 0.12, 0.28, bandana_mat);
+
+    // Bandana knot/tail hanging
+    let knot_xf = xf_child(torso_xf, Vec3::new(0.0, 0.28, 0.18), 0.3, 0.0, 0.0);
+    add_box(scene, knot_xf, 0.10, 0.14, 0.06, bandana_mat);
+
+    // Dark belt at waist
+    let belt_xf = xf_child(torso_xf, Vec3::new(0.0, -0.28, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, belt_xf, 0.54, 0.08, 0.32, belt_mat);
+
+    // Belt buckle
+    let buckle_xf = xf_child(torso_xf, Vec3::new(0.0, -0.28, 0.17), 0.0, 0.0, 0.0);
+    add_box(scene, buckle_xf, 0.10, 0.07, 0.03, buckle_mat);
+
+    // Shoulder straps
+    let l_strap = xf_child(torso_xf, Vec3::new(-0.18, 0.28, 0.0), 0.0, 0.0, 0.1);
+    add_box(scene, l_strap, 0.08, 0.10, 0.30, vest_mat);
+    let r_strap = xf_child(torso_xf, Vec3::new(0.18, 0.28, 0.0), 0.0, 0.0, -0.1);
+    add_box(scene, r_strap, 0.08, 0.10, 0.30, vest_mat);
+}

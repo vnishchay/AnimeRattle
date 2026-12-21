@@ -1,0 +1,1002 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Indexed buffer geometry, procedural primitives and `Mesh`.
+//!
+//! `BufferGeometry` stores triangle data in flat typed arrays:
+//!   * `positions` and `normals` are `3 * vertex_count` floats;
+//!   * `uvs` is `2 * vertex_count` floats;
+//!   * `indices` is `3 * triangle_count` indices, or empty for non-indexed
+//!     triangle soup.
+//! All primitive constructors return a complete `BufferGeometry` with
+//! positions, outward normals, UVs and counter-clockwise indices.
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use rattle_math::{Box3, Euler, Mat4, Quat, Vec2, Vec3};
+use rattle_materials::{
+    Material, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+};
+
+const TAU: f64 = 6.283185307179586;
+
+fn text_from(value: &str) -> String {
+    let mut text = String::new();
+    text.push_str(value);
+    text
+}
+
+/// Clamp a segment count to at least `least`.
+fn at_least(value: usize, least: usize) -> usize {
+    if value < least { least } else { value }
+}
+
+// ---------------------------------------------------------------------------
+// BufferGeometry
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct BufferGeometry {
+    pub name: String,
+    pub positions: Vec<f64>,
+    pub normals: Vec<f64>,
+    pub uvs: Vec<f64>,
+    pub indices: Vec<u32>,
+    pub tangents: Vec<f64>,
+    pub colors: Vec<f64>,
+}
+
+impl BufferGeometry {
+    pub fn new() -> Self {
+        BufferGeometry {
+            name: String::new(),
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            indices: Vec::new(),
+            tangents: Vec::new(),
+            colors: Vec::new(),
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        let mut geometry = BufferGeometry::new();
+        geometry.name = text_from(name);
+        geometry
+    }
+
+    pub fn with_capacity(vertices: usize, triangles: usize) -> Self {
+        BufferGeometry {
+            name: String::new(),
+            positions: Vec::with_capacity(vertices * 3),
+            normals: Vec::with_capacity(vertices * 3),
+            uvs: Vec::with_capacity(vertices * 2),
+            indices: Vec::with_capacity(triangles * 3),
+            tangents: Vec::new(),
+            colors: Vec::new(),
+        }
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.positions.len() / 3
+    }
+
+    pub fn is_indexed(&self) -> bool {
+        !self.indices.is_empty()
+    }
+
+    pub fn triangle_count(&self) -> usize {
+        if self.indices.is_empty() {
+            self.vertex_count() / 3
+        } else {
+            self.indices.len() / 3
+        }
+    }
+
+    /// Appends one vertex (position, normal, uv) and returns its index.
+    pub fn push_vertex(&mut self, position: Vec3, normal: Vec3, uv: Vec2) -> u32 {
+        let index = self.vertex_count() as u32;
+        self.positions.push(position.x);
+        self.positions.push(position.y);
+        self.positions.push(position.z);
+        self.normals.push(normal.x);
+        self.normals.push(normal.y);
+        self.normals.push(normal.z);
+        self.uvs.push(uv.x);
+        self.uvs.push(uv.y);
+        index
+    }
+
+    pub fn push_vertex_flat(&mut self, x: f64, y: f64, z: f64) -> u32 {
+        let index = self.vertex_count() as u32;
+        self.positions.push(x);
+        self.positions.push(y);
+        self.positions.push(z);
+        index
+    }
+
+    pub fn add_triangle(&mut self, a: u32, b: u32, c: u32) {
+        self.indices.push(a);
+        self.indices.push(b);
+        self.indices.push(c);
+    }
+
+    /// Adds a quad given in cyclic order.
+    pub fn add_quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
+        self.add_triangle(a, b, c);
+        self.add_triangle(a, c, d);
+    }
+
+    pub fn position_at(&self, index: usize) -> Vec3 {
+        let base = index * 3;
+        Vec3 {
+            x: self.positions[base],
+            y: self.positions[base + 1],
+            z: self.positions[base + 2],
+        }
+    }
+
+    pub fn normal_at(&self, index: usize) -> Vec3 {
+        let base = index * 3;
+        if base + 2 < self.normals.len() {
+            Vec3 {
+                x: self.normals[base],
+                y: self.normals[base + 1],
+                z: self.normals[base + 2],
+            }
+        } else {
+            Vec3::UNIT_Y
+        }
+    }
+
+    pub fn uv_at(&self, index: usize) -> Vec2 {
+        let base = index * 2;
+        if base + 1 < self.uvs.len() {
+            Vec2 { x: self.uvs[base], y: self.uvs[base + 1] }
+        } else {
+            Vec2::ZERO
+        }
+    }
+
+    pub fn set_position(&mut self, index: usize, position: Vec3) {
+        let base = index * 3;
+        self.positions[base] = position.x;
+        self.positions[base + 1] = position.y;
+        self.positions[base + 2] = position.z;
+    }
+
+    pub fn set_normal(&mut self, index: usize, normal: Vec3) {
+        let base = index * 3;
+        while self.normals.len() < base + 3 {
+            self.normals.push(0.0);
+        }
+        self.normals[base] = normal.x;
+        self.normals[base + 1] = normal.y;
+        self.normals[base + 2] = normal.z;
+    }
+
+    pub fn set_uv(&mut self, index: usize, uv: Vec2) {
+        let base = index * 2;
+        while self.uvs.len() < base + 2 {
+            self.uvs.push(0.0);
+        }
+        self.uvs[base] = uv.x;
+        self.uvs[base + 1] = uv.y;
+    }
+
+    /// Returns the three vertex indices of triangle `triangle_index`.
+    pub fn triangle_indices(&self, triangle_index: usize) -> (u32, u32, u32) {
+        let base = triangle_index * 3;
+        if self.indices.is_empty() {
+            (
+                (base) as u32,
+                (base + 1) as u32,
+                (base + 2) as u32,
+            )
+        } else {
+            (
+                self.indices[base],
+                self.indices[base + 1],
+                self.indices[base + 2],
+            )
+        }
+    }
+
+    pub fn triangle_positions(&self, triangle_index: usize) -> (Vec3, Vec3, Vec3) {
+        let (a, b, c) = self.triangle_indices(triangle_index);
+        (
+            self.position_at(a as usize),
+            self.position_at(b as usize),
+            self.position_at(c as usize),
+        )
+    }
+
+    /// Recomputes smooth area-weighted vertex normals from the triangles.
+    pub fn compute_normals(&mut self) {
+        let count = self.vertex_count();
+        let mut sums = Vec::with_capacity(count * 3);
+        for _ in 0..count * 3 {
+            sums.push(0.0);
+        }
+        let triangles = self.triangle_count();
+        for t in 0..triangles {
+            let (ia, ib, ic) = self.triangle_indices(t);
+            let a = ia as usize;
+            let b = ib as usize;
+            let c = ic as usize;
+            let p0 = self.position_at(a);
+            let p1 = self.position_at(b);
+            let p2 = self.position_at(c);
+            let face = p1.sub(p0).cross(p2.sub(p0));
+            sums[a * 3] = sums[a * 3] + face.x;
+            sums[a * 3 + 1] = sums[a * 3 + 1] + face.y;
+            sums[a * 3 + 2] = sums[a * 3 + 2] + face.z;
+            sums[b * 3] = sums[b * 3] + face.x;
+            sums[b * 3 + 1] = sums[b * 3 + 1] + face.y;
+            sums[b * 3 + 2] = sums[b * 3 + 2] + face.z;
+            sums[c * 3] = sums[c * 3] + face.x;
+            sums[c * 3 + 1] = sums[c * 3 + 1] + face.y;
+            sums[c * 3 + 2] = sums[c * 3 + 2] + face.z;
+        }
+        self.normals.clear();
+        for i in 0..count {
+            let n = Vec3::new(sums[i * 3], sums[i * 3 + 1], sums[i * 3 + 2]).normalize_or(Vec3::UNIT_Y);
+            self.normals.push(n.x);
+            self.normals.push(n.y);
+            self.normals.push(n.z);
+        }
+    }
+
+    pub fn compute_bounding_box(&self) -> Box3 {
+        let mut bounds = Box3::empty();
+        let count = self.vertex_count();
+        for i in 0..count {
+            bounds.expand_by_point(self.position_at(i));
+        }
+        bounds
+    }
+
+    /// Bounding sphere from the bounding box centre and farthest vertex.
+    pub fn compute_bounding_sphere(&self) -> (Vec3, f64) {
+        let bounds = self.compute_bounding_box();
+        if bounds.is_empty() {
+            return (Vec3::ZERO, 0.0);
+        }
+        let center = bounds.center();
+        let mut radius_squared = 0.0;
+        let count = self.vertex_count();
+        for i in 0..count {
+            let d = self.position_at(i).sub(center);
+            let dist = d.dot(d);
+            if dist > radius_squared {
+                radius_squared = dist;
+            }
+        }
+        (center, radius_squared.sqrt())
+    }
+
+    /// Appends `other` into this geometry, offsetting its indices.
+    pub fn merge(&mut self, other: &BufferGeometry) {
+        let vertex_offset = self.vertex_count() as u32;
+        let other_vertices = other.vertex_count();
+        for i in 0..other.positions.len() {
+            self.positions.push(other.positions[i]);
+        }
+        for i in 0..other_vertices * 3 {
+            if i < other.normals.len() {
+                self.normals.push(other.normals[i]);
+            } else {
+                self.normals.push(0.0);
+            }
+        }
+        for i in 0..other_vertices * 2 {
+            if i < other.uvs.len() {
+                self.uvs.push(other.uvs[i]);
+            } else {
+                self.uvs.push(0.0);
+            }
+        }
+        if other.indices.is_empty() {
+            for i in 0..other_vertices {
+                self.indices.push(vertex_offset + i as u32);
+            }
+        } else {
+            for i in 0..other.indices.len() {
+                self.indices.push(other.indices[i] + vertex_offset);
+            }
+        }
+    }
+
+    /// Transforms positions and normals by `matrix`.
+    pub fn apply_matrix(&mut self, matrix: Mat4) {
+        let count = self.vertex_count();
+        for i in 0..count {
+            let p = matrix.transform_point(self.position_at(i));
+            self.set_position(i, p);
+            let n = matrix.transform_direction(self.normal_at(i)).normalize_or(Vec3::UNIT_Y);
+            self.set_normal(i, n);
+        }
+    }
+
+    pub fn validate(&self) -> bool {
+        if self.positions.len() % 3 != 0 {
+            return false;
+        }
+        if self.normals.len() != 0 && self.normals.len() != self.positions.len() {
+            return false;
+        }
+        if self.uvs.len() != 0 && self.uvs.len() != self.vertex_count() * 2 {
+            return false;
+        }
+        if self.indices.len() % 3 != 0 {
+            return false;
+        }
+        let count = self.vertex_count() as u32;
+        for i in 0..self.indices.len() {
+            if self.indices[i] >= count {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// Appends a tessellated rectangular patch.
+fn push_grid(
+    geometry: &mut BufferGeometry,
+    origin: Vec3,
+    u_vec: Vec3,
+    v_vec: Vec3,
+    normal: Vec3,
+    u_segments: usize,
+    v_segments: usize,
+) {
+    let us = at_least(u_segments, 1);
+    let vs = at_least(v_segments, 1);
+    let n = normal.normalize();
+    let base = geometry.vertex_count() as u32;
+    let cols = us + 1;
+    for row in 0..=vs {
+        let v = (row as f64) / (vs as f64);
+        for col in 0..=us {
+            let u = (col as f64) / (us as f64);
+            let position = origin.add(u_vec.scale(u)).add(v_vec.scale(v));
+            geometry.push_vertex(position, n, Vec2::new(u, v));
+        }
+    }
+    for row in 0..vs {
+        for col in 0..us {
+            let a = base + (row * cols + col) as u32;
+            let b = a + 1;
+            let c = a + (cols as u32);
+            let d = c + 1;
+            geometry.add_triangle(a, b, d);
+            geometry.add_triangle(a, d, c);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SphereGeometry
+// ---------------------------------------------------------------------------
+
+pub struct SphereGeometry;
+
+impl SphereGeometry {
+    pub fn new(radius: f64, width_segments: usize, height_segments: usize) -> BufferGeometry {
+        let width = at_least(width_segments, 3);
+        let height = at_least(height_segments, 2);
+        let mut geometry = BufferGeometry::named("SphereGeometry");
+        let cols = width + 1;
+        for iy in 0..=height {
+            let v = (iy as f64) / (height as f64);
+            let theta = v * PI;
+            let sin_theta = theta.sin();
+            let cos_theta = theta.cos();
+            for ix in 0..=width {
+                let u = (ix as f64) / (width as f64);
+                let phi = u * TAU;
+                let x = -radius * sin_theta * phi.cos();
+                let y = radius * cos_theta;
+                let z = radius * sin_theta * phi.sin();
+                let normal = Vec3::new(x, y, z).normalize_or(Vec3::UNIT_Y);
+                geometry.push_vertex(Vec3::new(x, y, z), normal, Vec2::new(u, 1.0 - v));
+            }
+        }
+        for iy in 0..height {
+            for ix in 0..width {
+                let a = (iy * cols + ix) as u32;
+                let b = a + 1;
+                let c = a + (cols as u32);
+                let d = c + 1;
+                if iy > 0 {
+                    geometry.add_triangle(a, d, b);
+                }
+                if iy + 1 < height {
+                    geometry.add_triangle(a, c, d);
+                }
+            }
+        }
+        geometry
+    }
+
+    pub fn unit(width_segments: usize, height_segments: usize) -> BufferGeometry {
+        SphereGeometry::new(1.0, width_segments, height_segments)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// BoxGeometry
+// ---------------------------------------------------------------------------
+
+pub struct BoxGeometry;
+
+impl BoxGeometry {
+    pub fn new(width: f64, height: f64, depth: f64) -> BufferGeometry {
+        BoxGeometry::with_segments(width, height, depth, 1, 1, 1)
+    }
+
+    pub fn with_segments(
+        width: f64,
+        height: f64,
+        depth: f64,
+        width_segments: usize,
+        height_segments: usize,
+        depth_segments: usize,
+    ) -> BufferGeometry {
+        let mut geometry = BufferGeometry::named("BoxGeometry");
+        let hw = width * 0.5;
+        let hh = height * 0.5;
+        let hd = depth * 0.5;
+        // +X
+        push_grid(
+            &mut geometry,
+            Vec3::new(hw, -hh, hd),
+            Vec3::new(0.0, 0.0, -depth),
+            Vec3::new(0.0, height, 0.0),
+            Vec3::UNIT_X,
+            depth_segments,
+            height_segments,
+        );
+        // -X
+        push_grid(
+            &mut geometry,
+            Vec3::new(-hw, -hh, -hd),
+            Vec3::new(0.0, 0.0, depth),
+            Vec3::new(0.0, height, 0.0),
+            Vec3::new(-1.0, 0.0, 0.0),
+            depth_segments,
+            height_segments,
+        );
+        // +Y
+        push_grid(
+            &mut geometry,
+            Vec3::new(-hw, hh, hd),
+            Vec3::new(width, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, -depth),
+            Vec3::UNIT_Y,
+            width_segments,
+            depth_segments,
+        );
+        // -Y
+        push_grid(
+            &mut geometry,
+            Vec3::new(-hw, -hh, -hd),
+            Vec3::new(width, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, depth),
+            Vec3::new(0.0, -1.0, 0.0),
+            width_segments,
+            depth_segments,
+        );
+        // +Z
+        push_grid(
+            &mut geometry,
+            Vec3::new(-hw, -hh, hd),
+            Vec3::new(width, 0.0, 0.0),
+            Vec3::new(0.0, height, 0.0),
+            Vec3::UNIT_Z,
+            width_segments,
+            height_segments,
+        );
+        // -Z
+        push_grid(
+            &mut geometry,
+            Vec3::new(hw, -hh, -hd),
+            Vec3::new(-width, 0.0, 0.0),
+            Vec3::new(0.0, height, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            width_segments,
+            height_segments,
+        );
+        geometry
+    }
+
+    pub fn unit() -> BufferGeometry {
+        BoxGeometry::new(1.0, 1.0, 1.0)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PlaneGeometry
+// ---------------------------------------------------------------------------
+
+pub struct PlaneGeometry;
+
+impl PlaneGeometry {
+    pub fn new(width: f64, height: f64) -> BufferGeometry {
+        PlaneGeometry::with_segments(width, height, 1, 1)
+    }
+
+    pub fn with_segments(
+        width: f64,
+        height: f64,
+        width_segments: usize,
+        height_segments: usize,
+    ) -> BufferGeometry {
+        let mut geometry = BufferGeometry::named("PlaneGeometry");
+        push_grid(
+            &mut geometry,
+            Vec3::new(-width * 0.5, -height * 0.5, 0.0),
+            Vec3::new(width, 0.0, 0.0),
+            Vec3::new(0.0, height, 0.0),
+            Vec3::UNIT_Z,
+            width_segments,
+            height_segments,
+        );
+        geometry
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CylinderGeometry
+// ---------------------------------------------------------------------------
+
+pub struct CylinderGeometry;
+
+impl CylinderGeometry {
+    pub fn new(
+        radius_top: f64,
+        radius_bottom: f64,
+        height: f64,
+        radial_segments: usize,
+        height_segments: usize,
+        open_ended: bool,
+    ) -> BufferGeometry {
+        let radial = at_least(radial_segments, 3);
+        let hs = at_least(height_segments, 1);
+        let mut geometry = BufferGeometry::named("CylinderGeometry");
+        let cols = radial + 1;
+        let rt = radius_top.max(0.0);
+        let rb = radius_bottom.max(0.0);
+        let slope = if height.abs() > 1e-9 { (rb - rt) / height } else { 0.0 };
+        for iy in 0..=hs {
+            let v = (iy as f64) / (hs as f64);
+            let y = -height * 0.5 + v * height;
+            let radius = rb + (rt - rb) * v;
+            for ix in 0..=radial {
+                let u = (ix as f64) / (radial as f64);
+                let angle = u * TAU;
+                let sin_a = angle.sin();
+                let cos_a = angle.cos();
+                let position = Vec3::new(radius * sin_a, y, radius * cos_a);
+                let normal = Vec3::new(sin_a, slope, cos_a).normalize_or(Vec3::new(sin_a, 0.0, cos_a));
+                geometry.push_vertex(position, normal, Vec2::new(u, 1.0 - v));
+            }
+        }
+        for iy in 0..hs {
+            for ix in 0..radial {
+                let a = (iy * cols + ix) as u32;
+                let b = a + 1;
+                let c = a + (cols as u32);
+                let d = c + 1;
+                geometry.add_triangle(a, b, d);
+                geometry.add_triangle(a, d, c);
+            }
+        }
+        if !open_ended && rt > 1e-6 {
+            let center = geometry.push_vertex(
+                Vec3::new(0.0, height * 0.5, 0.0),
+                Vec3::UNIT_Y,
+                Vec2::new(0.5, 0.5),
+            );
+            let ring_start = geometry.vertex_count() as u32;
+            for ix in 0..=radial {
+                let u = (ix as f64) / (radial as f64);
+                let angle = u * TAU;
+                let sin_a = angle.sin();
+                let cos_a = angle.cos();
+                geometry.push_vertex(
+                    Vec3::new(rt * sin_a, height * 0.5, rt * cos_a),
+                    Vec3::UNIT_Y,
+                    Vec2::new(0.5 + 0.5 * sin_a, 0.5 + 0.5 * cos_a),
+                );
+            }
+            for ix in 0..radial {
+                geometry.add_triangle(center, ring_start + (ix as u32), ring_start + (ix as u32) + 1);
+            }
+        }
+        if !open_ended && rb > 1e-6 {
+            let center = geometry.push_vertex(
+                Vec3::new(0.0, -height * 0.5, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec2::new(0.5, 0.5),
+            );
+            let ring_start = geometry.vertex_count() as u32;
+            for ix in 0..=radial {
+                let u = (ix as f64) / (radial as f64);
+                let angle = u * TAU;
+                let sin_a = angle.sin();
+                let cos_a = angle.cos();
+                geometry.push_vertex(
+                    Vec3::new(rb * sin_a, -height * 0.5, rb * cos_a),
+                    Vec3::new(0.0, -1.0, 0.0),
+                    Vec2::new(0.5 + 0.5 * sin_a, 0.5 - 0.5 * cos_a),
+                );
+            }
+            for ix in 0..radial {
+                geometry.add_triangle(center, ring_start + (ix as u32) + 1, ring_start + (ix as u32));
+            }
+        }
+        geometry
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ConeGeometry
+// ---------------------------------------------------------------------------
+
+pub struct ConeGeometry;
+
+impl ConeGeometry {
+    pub fn new(
+        radius: f64,
+        height: f64,
+        radial_segments: usize,
+        height_segments: usize,
+        open_ended: bool,
+    ) -> BufferGeometry {
+        let mut geometry = CylinderGeometry::new(
+            0.0,
+            radius,
+            height,
+            radial_segments,
+            height_segments,
+            open_ended,
+        );
+        geometry.name = text_from("ConeGeometry");
+        geometry
+    }
+
+    pub fn simple(radius: f64, height: f64, radial_segments: usize) -> BufferGeometry {
+        ConeGeometry::new(radius, height, radial_segments, 1, false)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// TorusGeometry
+// ---------------------------------------------------------------------------
+
+pub struct TorusGeometry;
+
+impl TorusGeometry {
+    pub fn new(
+        radius: f64,
+        tube: f64,
+        radial_segments: usize,
+        tubular_segments: usize,
+    ) -> BufferGeometry {
+        let radial = at_least(radial_segments, 3);
+        let tubular = at_least(tubular_segments, 3);
+        let mut geometry = BufferGeometry::named("TorusGeometry");
+        let cols = tubular + 1;
+        for j in 0..=radial {
+            let v = (j as f64) / (radial as f64);
+            let tube_angle = v * TAU;
+            let cos_v = tube_angle.cos();
+            let sin_v = tube_angle.sin();
+            for i in 0..=tubular {
+                let u = (i as f64) / (tubular as f64);
+                let ring_angle = u * TAU;
+                let cos_u = ring_angle.cos();
+                let sin_u = ring_angle.sin();
+                let ring_radius = radius + tube * cos_v;
+                let position = Vec3::new(
+                    ring_radius * cos_u,
+                    ring_radius * sin_u,
+                    tube * sin_v,
+                );
+                let normal = Vec3::new(cos_v * cos_u, cos_v * sin_u, sin_v).normalize();
+                geometry.push_vertex(position, normal, Vec2::new(u, v));
+            }
+        }
+        for j in 0..radial {
+            for i in 0..tubular {
+                let a = (j * cols + i) as u32;
+                let b = a + 1;
+                let c = a + (cols as u32);
+                let d = c + 1;
+                geometry.add_triangle(a, b, d);
+                geometry.add_triangle(a, d, c);
+            }
+        }
+        geometry
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CapsuleGeometry
+// ---------------------------------------------------------------------------
+
+pub struct CapsuleGeometry;
+
+/// Appends a hemispherical cap centered on `(0, center_y, 0)`.
+fn push_capsule_cap(
+    geometry: &mut BufferGeometry,
+    radius: f64,
+    radial_segments: usize,
+    cap_segments: usize,
+    center_y: f64,
+    top: bool,
+) {
+    let radial = at_least(radial_segments, 3);
+    let caps = at_least(cap_segments, 1);
+    let cols = radial + 1;
+    let base = geometry.vertex_count() as u32;
+    for j in 0..=caps {
+        let v = (j as f64) / (caps as f64);
+        let theta = if top {
+            v * (PI * 0.5)
+        } else {
+            PI * 0.5 + v * (PI * 0.5)
+        };
+        let sin_theta = theta.sin();
+        let cos_theta = theta.cos();
+        for i in 0..=radial {
+            let u = (i as f64) / (radial as f64);
+            let phi = u * TAU;
+            let x = -radius * sin_theta * phi.cos();
+            let y = center_y + radius * cos_theta;
+            let z = radius * sin_theta * phi.sin();
+            let normal = Vec3::new(x, y - center_y, z).normalize_or(if top {
+                Vec3::UNIT_Y
+            } else {
+                Vec3::new(0.0, -1.0, 0.0)
+            });
+            geometry.push_vertex(Vec3::new(x, y, z), normal, Vec2::new(u, 1.0 - 0.5 * v));
+        }
+    }
+    for j in 0..caps {
+        for i in 0..radial {
+            let a = base + (j * cols + i) as u32;
+            let b = a + 1;
+            let c = a + (cols as u32);
+            let d = c + 1;
+            geometry.add_triangle(a, d, b);
+            geometry.add_triangle(a, c, d);
+        }
+    }
+}
+
+impl CapsuleGeometry {
+    pub fn new(
+        radius: f64,
+        length: f64,
+        cap_segments: usize,
+        radial_segments: usize,
+    ) -> BufferGeometry {
+        let mut geometry = CylinderGeometry::new(
+            radius,
+            radius,
+            length,
+            radial_segments,
+            1,
+            true,
+        );
+        geometry.name = text_from("CapsuleGeometry");
+        push_capsule_cap(&mut geometry, radius, radial_segments, cap_segments, length * 0.5, true);
+        push_capsule_cap(&mut geometry, radius, radial_segments, cap_segments, -length * 0.5, false);
+        geometry
+    }
+}
+
+// ---------------------------------------------------------------------------
+// IcosahedronGeometry
+// ---------------------------------------------------------------------------
+
+pub struct IcosahedronGeometry;
+
+fn normalized_scaled(v: Vec3, radius: f64) -> Vec3 {
+    v.normalize_or(Vec3::UNIT_Y).scale(radius)
+}
+
+impl IcosahedronGeometry {
+    pub fn new(radius: f64, detail: u32) -> BufferGeometry {
+        let t = (1.0 + 5.0f64.sqrt()) * 0.5;
+        let base_vertices = [
+            Vec3::new(-1.0, t, 0.0),
+            Vec3::new(1.0, t, 0.0),
+            Vec3::new(-1.0, -t, 0.0),
+            Vec3::new(1.0, -t, 0.0),
+            Vec3::new(0.0, -1.0, t),
+            Vec3::new(0.0, 1.0, t),
+            Vec3::new(0.0, -1.0, -t),
+            Vec3::new(0.0, 1.0, -t),
+            Vec3::new(t, 0.0, -1.0),
+            Vec3::new(t, 0.0, 1.0),
+            Vec3::new(-t, 0.0, -1.0),
+            Vec3::new(-t, 0.0, 1.0),
+        ];
+        let base_faces: [(usize, usize, usize); 20] = [
+            (0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11),
+            (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+            (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9),
+            (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1),
+        ];
+        let mut triangles: Vec<[Vec3; 3]> = Vec::with_capacity(20);
+        for face in &base_faces {
+            triangles.push([
+                normalized_scaled(base_vertices[face.0], radius),
+                normalized_scaled(base_vertices[face.1], radius),
+                normalized_scaled(base_vertices[face.2], radius),
+            ]);
+        }
+        let mut level = 0u32;
+        while level < detail {
+            let mut refined: Vec<[Vec3; 3]> = Vec::with_capacity(triangles.len() * 4);
+            for tri in &triangles {
+                let a = tri[0];
+                let b = tri[1];
+                let c = tri[2];
+                let ab = normalized_scaled(a.add(b), radius);
+                let bc = normalized_scaled(b.add(c), radius);
+                let ca = normalized_scaled(c.add(a), radius);
+                refined.push([a, ab, ca]);
+                refined.push([b, bc, ab]);
+                refined.push([c, ca, bc]);
+                refined.push([ab, bc, ca]);
+            }
+            triangles = refined;
+            level = level + 1;
+        }
+        let mut geometry = BufferGeometry::named("IcosahedronGeometry");
+        for tri in &triangles {
+            for corner in tri {
+                let normal = corner.normalize_or(Vec3::UNIT_Y);
+                let u = 0.5 + normal.x.atan2(normal.z) / TAU;
+                let v = 0.5 - normal.y.max(-1.0).min(1.0).asin() / PI;
+                geometry.push_vertex(*corner, normal, Vec2::new(u, v));
+            }
+        }
+        geometry
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mesh
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct Mesh {
+    pub name: String,
+    pub geometry: BufferGeometry,
+    pub material: Material,
+    pub position: Vec3,
+    pub rotation: Quat,
+    pub scale: Vec3,
+    pub visible: bool,
+    pub cast_shadow: bool,
+    pub receive_shadow: bool,
+    pub render_order: i32,
+}
+
+impl Mesh {
+    pub fn new(geometry: BufferGeometry, material: Material) -> Self {
+        Mesh {
+            name: String::new(),
+            geometry,
+            material,
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
+            visible: true,
+            cast_shadow: true,
+            receive_shadow: true,
+            render_order: 0,
+        }
+    }
+
+    pub fn named(name: &str, geometry: BufferGeometry, material: Material) -> Self {
+        let mut mesh = Mesh::new(geometry, material);
+        mesh.name = text_from(name);
+        mesh
+    }
+
+    pub fn basic(geometry: BufferGeometry, material: MeshBasicMaterial) -> Self {
+        Mesh::new(geometry, Material::Basic(material))
+    }
+
+    pub fn standard(geometry: BufferGeometry, material: MeshStandardMaterial) -> Self {
+        Mesh::new(geometry, Material::Standard(material))
+    }
+
+    pub fn physical(geometry: BufferGeometry, material: MeshPhysicalMaterial) -> Self {
+        Mesh::new(geometry, Material::Physical(material))
+    }
+
+    pub fn at(mut self, x: f64, y: f64, z: f64) -> Self {
+        self.position = Vec3::new(x, y, z);
+        self
+    }
+
+    pub fn with_position(mut self, position: Vec3) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn with_rotation(mut self, rotation: Quat) -> Self {
+        self.rotation = rotation;
+        self
+    }
+
+    pub fn with_euler(mut self, rotation: Euler) -> Self {
+        self.rotation = rotation.to_quat();
+        self
+    }
+
+    pub fn with_scale(mut self, scale: Vec3) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn with_scale_uniform(mut self, scale: f64) -> Self {
+        self.scale = Vec3::splat(scale);
+        self
+    }
+
+    pub fn with_material(mut self, material: Material) -> Self {
+        self.material = material;
+        self
+    }
+
+    pub fn with_name(mut self, name: &str) -> Self {
+        self.name = text_from(name);
+        self
+    }
+
+    pub fn local_matrix(&self) -> Mat4 {
+        Mat4::compose_trs(self.position, self.rotation, self.scale)
+    }
+
+    pub fn world_matrix(&self) -> Mat4 {
+        self.local_matrix()
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.geometry.vertex_count()
+    }
+
+    pub fn triangle_count(&self) -> usize {
+        self.geometry.triangle_count()
+    }
+
+    /// Conservative world-space AABB from the transformed local bounds.
+    pub fn bounding_box(&self) -> Box3 {
+        let local = self.geometry.compute_bounding_box();
+        if local.is_empty() {
+            return local;
+        }
+        let matrix = self.local_matrix();
+        let mut world = Box3::empty();
+        let xs = [local.min.x, local.max.x];
+        let ys = [local.min.y, local.max.y];
+        let zs = [local.min.z, local.max.z];
+        for ix in 0..2 {
+            for iy in 0..2 {
+                for iz in 0..2 {
+                    world.expand_by_point(matrix.transform_point(Vec3::new(xs[ix], ys[iy], zs[iz])));
+                }
+            }
+        }
+        world
+    }
+}

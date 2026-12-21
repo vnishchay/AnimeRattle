@@ -1,0 +1,27 @@
+// AnimeRattle AI-Native Module: c11_hat_tophat (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_hat_tophat(scene: &mut Scene, head_xf: Xform) {
+    let black_felt = pbr(Color::new(0.02, 0.02, 0.02), 0.85, 0.0, 0);
+    let gold_satin = pbr(Color::new(0.95, 0.75, 0.15), 0.25, 0.85, 0);
+
+    // Wide brim
+    let brim_xf = xf_child(head_xf, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, brim_xf, 1.4, 0.06, 1.4, black_felt);
+
+    // Tall cylindrical crown (approximated with ellipsoid)
+    let crown_xf = xf_child(head_xf, Vec3::new(0.0, 0.9, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, 0.75, 0.9, 0.75, black_felt);
+
+    // Slightly domed top
+    let top_xf = xf_child(head_xf, Vec3::new(0.0, 1.8, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, top_xf, 0.75, 0.12, 0.75, black_felt);
+
+    // Glossy gold ribbon band around base of crown
+    let ribbon_xf = xf_child(head_xf, Vec3::new(0.0, 0.25, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ribbon_xf, 0.78, 0.15, 0.78, gold_satin);
+
+    // Small ribbon bow on the side
+    let bow_xf = xf_child(head_xf, Vec3::new(0.78, 0.25, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, bow_xf, 0.15, 0.25, 0.4, gold_satin);
+}

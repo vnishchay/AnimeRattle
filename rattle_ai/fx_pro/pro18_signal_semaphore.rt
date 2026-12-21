@@ -1,0 +1,89 @@
+// AnimeRattle AI-Native Module: pro18_signal_semaphore (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_semaphore(scene: &mut Scene, pos: Vec3, t: f64) {
+    let iron = pbr(Color::new(0.12, 0.12, 0.13), 0.55, 0.85, 0);
+    let dark_iron = pbr(Color::new(0.08, 0.08, 0.09), 0.6, 0.9, 0);
+    let red_paint = pbr(Color::new(0.85, 0.08, 0.05), 0.45, 0.05, 0);
+    let white_stripe = pbr(Color::new(0.9, 0.9, 0.88), 0.4, 0.05, 0);
+
+    // Foundation base
+    let base_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 0.6, 0.15, 0.6, dark_iron);
+
+    // Main tall post
+    let post_h = 5.5;
+    let post_xf = xf_child(base_xf, Vec3::new(0.0, post_h * 0.5 + 0.07, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, post_xf, 0.18, post_h, 0.18, iron);
+
+    // Ladder rungs on the post
+    let mut ri = 0.0;
+    while ri < 4.5 {
+        let rung_xf = xf_child(post_xf, Vec3::new(0.12, ri - post_h * 0.5 + 0.3, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, rung_xf, 0.06, 0.04, 0.16, dark_iron);
+        ri += 0.5;
+    }
+
+    // Pivot housing near top
+    let pivot_y = post_h * 0.42;
+    let pivot_xf = xf_child(post_xf, Vec3::new(0.0, pivot_y, 0.12), 0.0, 0.0, 0.0);
+    add_box(scene, pivot_xf, 0.22, 0.22, 0.1, dark_iron);
+
+    // Pivoting red arm — angle based on t (0 = horizontal/danger, 1 = lowered/safe)
+    let arm_angle = t * 0.75; // radians, tilts downward
+    let arm_xf = xf_child(pivot_xf, Vec3::new(0.0, 0.0, 0.08), 0.0, 0.0, arm_angle);
+    // Red arm bar
+    add_box(scene, xf_child(arm_xf, Vec3::new(0.7, 0.0, 0.0), 0.0, 0.0, 0.0), 1.4, 0.18, 0.06, red_paint);
+    // White stripe on arm
+    add_box(scene, xf_child(arm_xf, Vec3::new(0.7, 0.0, 0.035), 0.0, 0.0, 0.0), 0.3, 0.19, 0.01, white_stripe);
+    // Counterweight on opposite side
+    add_box(scene, xf_child(arm_xf, Vec3::new(-0.25, 0.0, 0.0), 0.0, 0.0, 0.0), 0.35, 0.22, 0.08, dark_iron);
+
+    // Spectacle plate (lamp housing) at top of post
+    let lamp_y = post_h * 0.48;
+    let lamp_housing_xf = xf_child(post_xf, Vec3::new(0.0, lamp_y, 0.15), 0.0, 0.0, 0.0);
+    add_box(scene, lamp_housing_xf, 0.35, 0.55, 0.12, dark_iron);
+
+    // Hood/visor over lamps
+    add_box(scene, xf_child(lamp_housing_xf, Vec3::new(0.0, 0.3, 0.06), 0.15, 0.0, 0.0), 0.38, 0.04, 0.18, dark_iron);
+
+    // Red lamp (upper) — dim when arm is raised (danger), brighter when lowered
+    let red_glow = (1.0 - t) * 2.5 + 0.3;
+    let red_mat = PBRMaterial::new(Color::new(0.9, 0.05, 0.02))
+        .with_roughness(0.2)
+        .with_emissive(Color::new(1.0, 0.1, 0.05), red_glow);
+    let red_lamp_xf = xf_child(lamp_housing_xf, Vec3::new(0.0, 0.12, 0.08), 0.0, 0.0, 0.0);
+    add_sphere(scene, red_lamp_xf, 0.09, Vec3::new(1.0, 1.0, 0.6), red_mat);
+
+    // Green lamp (lower) — bright when arm is lowered (safe)
+    let green_glow = t * 3.0 + 0.2;
+    let green_mat = PBRMaterial::new(Color::new(0.05, 0.85, 0.15))
+        .with_roughness(0.2)
+        .with_emissive(Color::new(0.1, 1.0, 0.2), green_glow);
+    let green_lamp_xf = xf_child(lamp_housing_xf, Vec3::new(0.0, -0.12, 0.08), 0.0, 0.0, 0.0);
+    add_sphere(scene, green_lamp_xf, 0.09, Vec3::new(1.0, 1.0, 0.6), green_mat);
+
+    // Small point light from green lamp for local illumination
+    let gl_pos = pos.add(Vec3::new(0.0, lamp_y - 0.12, 0.23));
+    scene.add_point_light(PointLight {
+        position: gl_pos,
+        color: Color::new(0.1, 0.9, 0.2),
+        intensity: t * 1.5,
+    });
+
+    // Small point light from red lamp
+    let rl_pos = pos.add(Vec3::new(0.0, lamp_y + 0.12, 0.23));
+    scene.add_point_light(PointLight {
+        position: rl_pos,
+        color: Color::new(0.9, 0.1, 0.05),
+        intensity: (1.0 - t) * 1.2,
+    });
+
+    // Cross-brace at mid height
+    let brace_xf = xf_child(post_xf, Vec3::new(0.0, -post_h * 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, brace_xf, 0.5, 0.06, 0.06, iron);
+
+    // Finial on top
+    let finial_xf = xf_child(post_xf, Vec3::new(0.0, post_h * 0.5 + 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, finial_xf, 0.08, Vec3::new(1.0, 1.3, 1.0), iron);
+}

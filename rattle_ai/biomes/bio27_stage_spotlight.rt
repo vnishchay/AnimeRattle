@@ -1,0 +1,126 @@
+// AnimeRattle AI-Native Module: bio27_stage_spotlight (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_stage_set(scene: &mut Scene, t: f64) {
+    // Dark stage floor
+    let floor_mat = pbr(Color::new(0.04, 0.04, 0.05), 0.3, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0), 14.0, 0.1, 10.0, floor_mat);
+
+    // Back wall
+    let wall_mat = pbr(Color::new(0.03, 0.03, 0.04), 0.7, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, 3.0, -5.0), 0.0, 0.0, 0.0), 14.0, 6.0, 0.15, wall_mat);
+
+    // Side walls
+    add_box(scene, xf_at(Vec3::new(-7.0, 3.0, 0.0), 0.0, 0.0, 0.0), 0.15, 6.0, 10.0, wall_mat);
+    add_box(scene, xf_at(Vec3::new(7.0, 3.0, 0.0), 0.0, 0.0, 0.0), 0.15, 6.0, 10.0, wall_mat);
+
+    // Overhead truss structure
+    let truss_mat = pbr(Color::new(0.12, 0.12, 0.13), 0.4, 0.8, 0);
+    // Main horizontal truss bars
+    add_box(scene, xf_at(Vec3::new(0.0, 5.8, -1.0), 0.0, 0.0, 0.0), 12.0, 0.12, 0.12, truss_mat);
+    add_box(scene, xf_at(Vec3::new(0.0, 5.8, 1.5), 0.0, 0.0, 0.0), 12.0, 0.12, 0.12, truss_mat);
+    // Cross braces
+    let mut i = 0.0f64;
+    while i < 6.0 {
+        let x = -5.0 + i * 2.0;
+        add_box(scene, xf_at(Vec3::new(x, 5.8, 0.25), 0.0, 0.0, 0.0), 0.08, 0.08, 2.5, truss_mat);
+        i = i + 1.0;
+    }
+    // Vertical truss supports
+    add_box(scene, xf_at(Vec3::new(-6.0, 2.9, -1.0), 0.0, 0.0, 0.0), 0.1, 5.8, 0.1, truss_mat);
+    add_box(scene, xf_at(Vec3::new(6.0, 2.9, -1.0), 0.0, 0.0, 0.0), 0.1, 5.8, 0.1, truss_mat);
+    add_box(scene, xf_at(Vec3::new(-6.0, 2.9, 1.5), 0.0, 0.0, 0.0), 0.1, 5.8, 0.1, truss_mat);
+    add_box(scene, xf_at(Vec3::new(6.0, 2.9, 1.5), 0.0, 0.0, 0.0), 0.1, 5.8, 0.1, truss_mat);
+
+    // Spotlight housings on truss (using ellipsoids as cylinders)
+    let housing_mat = pbr(Color::new(0.08, 0.08, 0.09), 0.3, 0.9, 0);
+    let spot_positions = [
+        Vec3::new(-3.5, 5.6, -1.0),
+        Vec3::new(0.0, 5.6, -1.0),
+        Vec3::new(3.5, 5.6, -1.0),
+        Vec3::new(-2.0, 5.6, 1.5),
+        Vec3::new(2.0, 5.6, 1.5),
+    ];
+    let mut si = 0usize;
+    while si < spot_positions.len() {
+        let sp = spot_positions[si];
+        add_ellipsoid(scene, xf_at(sp, 0.0, 0.0, 0.0), 0.15, 0.2, 0.15, housing_mat);
+        si = si + 1;
+    }
+
+    // Volumetric-feel spotlight cones (semi-transparent emissive ellipsoids)
+    let cone_mat = PBRMaterial::new(Color::new(0.0, 0.0, 0.0))
+        .with_roughness(1.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.95, 0.85), 0.06)
+        .with_pattern(0);
+
+    // Animated spotlight colors
+    let hue_shift = t * 0.3;
+    let r1 = 0.5 + 0.5 * (hue_shift).sin();
+    let g1 = 0.5 + 0.5 * (hue_shift + 2.094).sin();
+    let b1 = 0.5 + 0.5 * (hue_shift + 4.189).sin();
+
+    let cone_color = PBRMaterial::new(Color::new(0.0, 0.0, 0.0))
+        .with_roughness(1.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(r1, g1, b1), 0.05)
+        .with_pattern(0);
+
+    // Volumetric cones as elongated ellipsoids
+    let mut ci = 0usize;
+    while ci < spot_positions.len() {
+        let sp = spot_positions[ci];
+        let sway = (t * 0.7 + ci as f64 * 1.3).sin() * 0.4;
+        let cx = sp.x + sway;
+        let cy = sp.y - 2.8;
+        let cz = sp.z + sway * 0.3;
+        let mat_use = if ci % 2 == 0 { cone_mat } else { cone_color };
+        add_ellipsoid(scene, xf_at(Vec3::new(cx, cy, cz), 0.0, 0.0, 0.0), 0.8, 2.8, 0.8, mat_use);
+        ci = ci + 1;
+    }
+
+    // Stage props: a few crates
+    let crate_mat = pbr(Color::new(0.15, 0.1, 0.06), 0.8, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(-4.5, 0.4, -3.5), 0.0, 0.3, 0.0), 0.8, 0.8, 0.8, crate_mat);
+    add_box(scene, xf_at(Vec3::new(-4.5, 1.1, -3.5), 0.0, 0.5, 0.0), 0.6, 0.6, 0.6, crate_mat);
+    add_box(scene, xf_at(Vec3::new(5.0, 0.5, -3.0), 0.0, -0.2, 0.0), 1.0, 1.0, 1.0, crate_mat);
+
+    // Lighting: dim ambient for theatrical feel
+    scene.ambient_sky = Color::new(0.01, 0.01, 0.02);
+    scene.ambient_ground = Color::new(0.005, 0.005, 0.008);
+
+    // Spotlight point lights
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-3.5, 5.4, -1.0),
+        color: Color::new(r1, g1, b1),
+        intensity: 8.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 5.4, -1.0),
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 10.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(3.5, 5.4, -1.0),
+        color: Color::new(0.6, 0.7, 1.0),
+        intensity: 7.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-2.0, 5.4, 1.5),
+        color: Color::new(1.0, 0.5, 0.3),
+        intensity: 5.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(2.0, 5.4, 1.5),
+        color: Color::new(0.3, 1.0, 0.5),
+        intensity: 5.0,
+    });
+
+    // Subtle rim light from behind
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(0.0, -0.3, 1.0).normalize(),
+        color: Color::new(0.15, 0.12, 0.2),
+        intensity: 1.5,
+    };
+}

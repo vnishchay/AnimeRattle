@@ -1,0 +1,79 @@
+// AnimeRattle AI-Native Module: ft14_green_packet_halo (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_green_packet_halo(scene: &mut Scene, pos: Vec3, t: f64) {
+    let bob = (t * 1.5).sin() * 0.05;
+    let base = pos.add(Vec3::new(0.0, bob, 0.0));
+
+    // Green packet body (matte)
+    let packet_mat = pbr(
+        Color::new(0.15, 0.65, 0.2),
+        0.85,
+        0.0,
+        0
+    );
+    add_box(scene, xf_at(base, 0.0, t * 0.3, 0.0), 0.6, 0.8, 0.12, packet_mat);
+
+    // Golden halo ring above the packet
+    let halo_y = pos.y + 0.7 + bob;
+    let halo_center = Vec3::new(pos.x, halo_y, pos.z);
+    let ring_radius = 0.45;
+    let segments = 24;
+    let glow_pulse = 0.5 + 0.5 * (t * 3.0).sin();
+
+    let halo_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.2))
+        .with_roughness(0.3)
+        .with_metalness(0.8)
+        .with_emissive(Color::new(1.0, 0.9, 0.3), 2.0 + glow_pulse * 1.5)
+        .with_pattern(0);
+
+    let mut i = 0.0f64;
+    while i < segments as f64 {
+        let angle = (i / segments as f64) * 2.0 * PI;
+        let next_angle = ((i + 1.0) / segments as f64) * 2.0 * PI;
+        let mid_angle = (angle + next_angle) * 0.5;
+
+        let cx = halo_center.x + angle.cos() * ring_radius;
+        let cz = halo_center.z + angle.sin() * ring_radius;
+        let seg_center = Vec3::new(cx, halo_center.y, cz);
+
+        let seg_len = 2.0 * PI * ring_radius / segments as f64;
+        let rot_y = -mid_angle;
+
+        add_box(
+            scene,
+            xf_at(seg_center, 0.0, rot_y, 0.0),
+            seg_len * 1.1,
+            0.04,
+            0.04,
+            halo_mat
+        );
+        i += 1.0;
+    }
+
+    // Small golden sparkle particles orbiting the halo
+    let sparkle_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.6))
+        .with_roughness(0.2)
+        .with_metalness(0.9)
+        .with_emissive(Color::new(1.0, 0.9, 0.4), 3.0)
+        .with_pattern(0);
+
+    let mut s = 0.0f64;
+    while s < 6.0 {
+        let s_angle = (s / 6.0) * 2.0 * PI + t * 2.0;
+        let s_r = ring_radius + 0.08 * (t * 4.0 + s).sin();
+        let s_y_off = 0.06 * (t * 3.0 + s * 1.1).sin();
+        let sx = halo_center.x + s_angle.cos() * s_r;
+        let sz = halo_center.z + s_angle.sin() * s_r;
+        let sparkle_pos = Vec3::new(sx, halo_center.y + s_y_off, sz);
+        add_sphere(scene, xf_at(sparkle_pos, 0.0, 0.0, 0.0), 0.03, Vec3::new(1.0, 1.0, 1.0), sparkle_mat);
+        s += 1.0;
+    }
+
+    // Point light at halo center for glow effect
+    scene.add_point_light(PointLight {
+        position: halo_center,
+        color: Color::new(1.0, 0.85, 0.3),
+        intensity: 1.5 + glow_pulse * 1.0,
+    });
+}

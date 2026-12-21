@@ -1,0 +1,286 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn add_aurora_volumetric(scene: &mut Scene, y_base: f64, z_pos: f64, time: f64) {
+    let count = 18;
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+        let phase = fi * 0.35 + time * 0.4;
+        let x_off = (fi - count as f64 * 0.5) * 3.5;
+        let wave_y = f64::sin(phase) * 2.0 + f64::cos(phase * 0.7) * 1.2;
+        let wave_z = f64::cos(phase * 0.5 + 1.0) * 1.5;
+        let curtain_h = 6.0 + f64::sin(phase * 0.3) * 3.0;
+        let curtain_w = 1.8 + f64::cos(phase * 0.6) * 0.8;
+
+        let t_col = fract(fi / count as f64);
+        let col = if t_col < 0.33 {
+            Color::new(0.1, 0.9, 0.4).mix(Color::new(0.1, 0.6, 0.9), t_col / 0.33)
+        } else if t_col < 0.66 {
+            let tt = (t_col - 0.33) / 0.33;
+            Color::new(0.1, 0.6, 0.9).mix(Color::new(0.5, 0.2, 0.9), tt)
+        } else {
+            let tt = (t_col - 0.66) / 0.34;
+            Color::new(0.5, 0.2, 0.9).mix(Color::new(0.1, 0.9, 0.4), tt)
+        };
+
+        let strength = 0.6 + f64::sin(phase * 1.1) * 0.3;
+        let mat = PBRMaterial::glow_volume(col, strength, 2.2);
+
+        let xf = xf_at(
+            Vec3::new(x_off, y_base + wave_y + curtain_h * 0.5, z_pos + wave_z),
+            0.0,
+            0.0,
+            f64::sin(phase * 0.2) * 0.15,
+        );
+
+        add_ellipsoid(scene, xf, curtain_w, curtain_h, 0.3, mat);
+        i += 1;
+    }
+}
+
+pub fn add_campfire_volumetric(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let log_mat = pbr(Color::new(0.08, 0.05, 0.03), 0.95, 0.0, 0);
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let angle = i * PI / 2.0 + 0.3;
+        let xf = xf_child(
+            xf_at(pos, 0.0, angle, 0.25),
+            Vec3::new(0.0, 0.06 * scale, 0.0),
+            0.0, 0.0, 0.0,
+        );
+        add_capsule(scene, xf, 0.04 * scale, 0.5 * scale, log_mat);
+        i += 1.0;
+    }
+    let mut j = 0.0f64;
+    while j < 5.0 {
+        let phase = j * 1.256 + time * 5.0;
+        let flicker = 0.7 + 0.3 * fract(phase * 0.318);
+        let h = (0.18 + 0.1 * fract(phase * 0.21)) * scale * flicker;
+        let ox = fract(phase * 0.159) * 0.06 - 0.03;
+        let oz = fract(phase * 0.271) * 0.06 - 0.03;
+        let xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(ox * scale, 0.08 * scale + h * 0.5, oz * scale),
+            0.0, 0.0, 0.0,
+        );
+        let flame_mat = PBRMaterial::glow_volume(
+            Color::new(1.0, 0.55, 0.1).mix(Color::new(1.0, 0.15, 0.02), 0.3),
+            2.5 + 1.5 * flicker,
+            1.8,
+        );
+        add_cone(scene, xf, 0.04 * scale * flicker, h, flame_mat);
+        j += 1.0;
+    }
+    let mut k = 0.0f64;
+    while k < 6.0 {
+        let phase = k * 1.047 + time * 0.8;
+        let rise = fract(phase * 0.159);
+        let py = (0.3 + rise * 0.7) * scale;
+        let spread = rise * 0.15 * scale;
+        let px = fract(phase * 0.317) * spread - spread * 0.5;
+        let pz = fract(phase * 0.473) * spread - spread * 0.5;
+        let opacity = 0.15 * (1.0 - rise) * (1.0 - rise);
+        let smoke_mat = PBRMaterial::volumetric(
+            Color::new(0.35, 0.33, 0.3),
+            0.6,
+            2.0,
+        );
+        let xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(px, py, pz),
+            0.0, 0.0, 0.0,
+        );
+        let puff_r = (0.06 + rise * 0.08) * scale;
+        add_ellipsoid(scene, xf, puff_r, puff_r * 0.7, puff_r, smoke_mat);
+        k += 1.0;
+    }
+    let light_flicker = 0.8 + 0.2 * fract(time * 3.7);
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.15 * scale, 0.0)),
+        color: Color::new(1.0, 0.6, 0.2),
+        intensity: 4.0 * scale * light_flicker,
+    });
+}
+
+pub fn add_energy_ring(scene: &mut Scene, center: Vec3, radius: f64, color: Color, time: f64) {
+    let segments = 16;
+    let base_mat = PBRMaterial::glow_volume(color, 2.5, 1.8);
+    let mut i = 0;
+    while i < segments {
+        let angle = (i as f64) / (segments as f64) * 2.0 * PI;
+        let next_angle = ((i + 1) as f64) / (segments as f64) * 2.0 * PI;
+        let mid_angle = (angle + next_angle) * 0.5;
+
+        let pulse = 0.5 + 0.5 * (time * 6.0 + (i as f64) * 0.4);
+        let wave = 0.6 + 0.4 * pulse.sin();
+        let seg_radius = radius * (0.95 + 0.05 * wave);
+        let seg_height = 0.15 + 0.1 * wave;
+
+        let p1 = Vec3::new(
+            center.x + seg_radius * angle.cos(),
+            center.y,
+            center.z + seg_radius * angle.sin(),
+        );
+        let p2 = Vec3::new(
+            center.x + seg_radius * next_angle.cos(),
+            center.y,
+            center.z + seg_radius * next_angle.sin(),
+        );
+        let mid = p1.add(p2).scale(0.5);
+
+        let dir = p2.sub(p1);
+        let ry = (-dir.z).atan2(dir.x);
+
+        let intensity = 0.7 + 0.3 * wave;
+        let bright_color = color.scale(intensity);
+        let mat = base_mat.with_emissive(bright_color, 1.0 + 2.0 * wave);
+
+        let xf = xf_at(mid, 0.0, ry, 0.0);
+        let seg_len = dir.scale(0.5).normalize().scale(radius * PI / (segments as f64) * 1.1);
+        let _ = seg_len;
+
+        add_capsule(scene, xf, seg_height, radius * PI / (segments as f64) * 0.9, mat);
+
+        if i % 4 == 0 {
+            let glow_pos = Vec3::new(mid.x, center.y + 0.05 * wave, mid.z);
+            scene.add_point_light(PointLight {
+                position: glow_pos,
+                color: bright_color,
+                intensity: 0.4 * wave,
+            });
+        }
+
+        i += 1;
+    }
+}
+
+pub fn add_godray_cone(scene: &mut Scene, origin: Vec3, rx: f64, rz: f64, radius: f64, length: f64, color: Color, strength: f64) {
+    let outer_mat = PBRMaterial::glow_volume(color, strength * 0.4, 2.5);
+    let inner_mat = PBRMaterial::glow_volume(color.scale(1.3), strength * 1.2, 4.0);
+
+    let outer_xf = xf_child(
+        xf_at(origin, rx, 0.0, rz),
+        Vec3::new(0.0, -length * 0.5, 0.0),
+        0.0, 0.0, 0.0,
+    );
+    add_cone(scene, outer_xf, radius, length, outer_mat);
+
+    let inner_radius = radius * 0.35;
+    let inner_length = length * 0.85;
+    let inner_xf = xf_child(
+        xf_at(origin, rx, 0.0, rz),
+        Vec3::new(0.0, -inner_length * 0.5, 0.0),
+        0.0, 0.0, 0.0,
+    );
+    add_cone(scene, inner_xf, inner_radius, inner_length, inner_mat);
+
+    let mid_radius = radius * 0.65;
+    let mid_length = length * 0.6;
+    let mid_mat = PBRMaterial::glow_volume(color.mix(Color::new(1.0, 1.0, 1.0), 0.3), strength * 0.7, 3.0);
+    let mid_xf = xf_child(
+        xf_at(origin, rx, 0.0, rz),
+        Vec3::new(0.0, -mid_length * 0.5, 0.0),
+        0.0, 0.0, 0.0,
+    );
+    add_cone(scene, mid_xf, mid_radius, mid_length, mid_mat);
+
+    let tip_glow = PBRMaterial::glow_volume(color.scale(1.8), strength * 2.0, 6.0);
+    let tip_xf = xf_at(origin, rx, 0.0, rz);
+    add_ellipsoid(scene, tip_xf, radius * 0.15, radius * 0.08, radius * 0.15, tip_glow);
+}
+
+pub fn add_mist_pool(scene: &mut Scene, center: Vec3, radius: f64, color: Color, time: f64) {
+    let mut i = 0.0f64;
+    while i < 8.0 {
+        let angle = i * (2.0 * PI / 8.0);
+        let drift_x = (time * 0.15 + i * 1.7).sin() * radius * 0.3;
+        let drift_z = (time * 0.12 + i * 2.3).cos() * radius * 0.3;
+        let ox = angle.cos() * radius * 0.35 + drift_x;
+        let oz = angle.sin() * radius * 0.35 + drift_z;
+        let pos = center.add(Vec3::new(ox, 0.0, oz));
+        let xf = xf_at(pos, 0.0, 0.0, 0.0);
+        let rx = radius * (0.4 + 0.15 * (time * 0.3 + i).sin());
+        let ry = radius * 0.06 * (1.0 + 0.3 * (time * 0.5 + i * 0.9).sin());
+        let rz = radius * (0.4 + 0.15 * (time * 0.25 + i * 1.1).cos());
+        let density = 0.6 + 0.2 * (time * 0.4 + i * 0.7).sin();
+        let mat = PBRMaterial::volumetric(color, density, 2.0);
+        add_ellipsoid(scene, xf, rx, ry, rz, mat);
+        i += 1.0;
+    }
+}
+
+pub fn add_portal_volumetric(scene: &mut Scene, center: Vec3, radius: f64, time: f64) {
+    let ring_count = 5usize;
+    let capsule_count = 12usize;
+    let mut i = 0usize;
+    while i < ring_count {
+        let t = i as f64 / (ring_count - 1) as f64;
+        let ring_r = radius * (0.35 + 0.65 * t);
+        let phase = time * (1.5 + t * 2.0) + t * PI;
+        let pulse = 0.5 + 0.5 * phase.sin();
+        let cyan = Color::new(0.1, 0.8, 1.0);
+        let violet = Color::new(0.7, 0.2, 1.0);
+        let ring_col = cyan.mix(violet, t);
+        let intensity = 0.4 + 0.6 * pulse;
+        let mat = PBRMaterial::new(ring_col.scale(intensity))
+            .with_roughness(0.2)
+            .with_metalness(0.6)
+            .with_emissive(ring_col.scale(pulse * 1.5), 2.0);
+        let mut seg = 0usize;
+        while seg < capsule_count {
+            let a = seg as f64 * 2.0 * PI / capsule_count as f64 + time * 0.5;
+            let lx = ring_r * a.cos();
+            let ly = ring_r * a.sin();
+            let xf = xf_child(xf_at(center, 0.0, 0.0, 0.0), Vec3::new(lx, ly, 0.0), 0.0, 0.0, a + PI / 2.0);
+            let cap_r = 0.02 * radius * (1.0 + 0.3 * pulse);
+            let cap_h = ring_r * 0.3;
+            add_capsule(scene, xf, cap_r, cap_h, mat.clone());
+            seg += 1;
+        }
+        i += 1;
+    }
+    let core_col = Color::new(0.3, 0.6, 1.0).mix(Color::new(0.8, 0.3, 1.0), 0.5 + 0.5 * time.sin());
+    let core_mat = PBRMaterial::glow_volume(core_col, 3.0 + 1.5 * time.sin(), 2.0);
+    let core_xf = xf_at(center, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, radius * 0.3, radius * 0.3, radius * 0.05, core_mat);
+    let light_col = Color::new(0.2, 0.7, 1.0).mix(Color::new(0.8, 0.3, 1.0), 0.5 + 0.5 * time.cos());
+    scene.add_point_light(PointLight {
+        position: center,
+        color: light_col,
+        intensity: radius * 4.0,
+    });
+}
+
+pub fn add_smoke_plume(scene: &mut Scene, origin: Vec3, wind: Vec3, scale: f64, count: i32, time: f64) {
+    let mut i = 0.0f64;
+    let total = count as f64;
+    while i < total {
+        let t = i / fmax(1.0, total - 1.0);
+        let phase = fract(t * 3.7 + time * 0.4);
+        let rise = phase * 4.0 * scale;
+        let drift_x = wind.x * rise * 0.3 + (fract(i * 0.618 + time * 0.2) - 0.5) * scale * 0.5;
+        let drift_z = wind.z * rise * 0.3 + (fract(i * 0.382 + time * 0.15) - 0.5) * scale * 0.5;
+        let wobble_x = sstep(0.0, 1.0, phase) * (fract(i * 1.3 + time * 0.7) - 0.5) * 0.6 * scale;
+        let wobble_z = sstep(0.0, 1.0, phase) * (fract(i * 2.1 + time * 0.5) - 0.5) * 0.6 * scale;
+        let pos = origin.add(Vec3::new(drift_x + wobble_x, rise, drift_z + wobble_z));
+        let expand = 1.0 + phase * 2.5;
+        let rx = (0.3 + phase * 0.7) * expand * scale;
+        let ry = (0.2 + phase * 0.5) * expand * scale;
+        let rz = (0.3 + phase * 0.7) * expand * scale;
+        let fade = 1.0 - sstep(0.6, 1.0, phase);
+        let density = 0.8 * fade * clamp01(1.0 - t * 0.3);
+        let grey = 0.35 + 0.15 * fract(i * 0.73);
+        let smoke_color = Color::new(grey, grey * 0.95, grey * 0.9);
+        let mat = PBRMaterial::volumetric(smoke_color, density, 2.0 + phase * 3.0);
+        let xf = xf_at(pos, 0.0, fract(i * 0.5 + time * 0.1) * PI * 2.0, 0.0);
+        add_ellipsoid(scene, xf, rx, ry, rz, mat);
+        i += 1.0;
+    }
+}

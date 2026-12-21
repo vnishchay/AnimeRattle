@@ -1,0 +1,73 @@
+// AnimeRattle AI-Native Module: w16_rice_bowl_steaming (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_rice_bowl(scene: &mut Scene, pos: Vec3, t: f64) {
+    let steel = pbr(Color::new(0.72, 0.73, 0.75), 0.28, 0.92, 1);
+    let rice_mat = pbr(Color::new(0.95, 0.93, 0.88), 0.65, 0.0, 2);
+    let steam_mat = PBRMaterial::new(Color::new(0.9, 0.92, 0.95))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.6, 0.65, 0.7), 0.15)
+        .with_pattern(3);
+
+    // Bowl base - wide shallow ellipsoid
+    let bowl_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bowl_xf, 0.55, 0.22, 0.55, steel);
+
+    // Bowl rim - thin torus approximated with a box ring
+    let rim_xf = xf_at(pos.add(Vec3::new(0.0, 0.18, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 0.56, 0.04, 0.56, steel);
+
+    // Inner bowl cavity (dark interior)
+    let inner_mat = pbr(Color::new(0.35, 0.36, 0.38), 0.4, 0.8, 0);
+    let inner_xf = xf_at(pos.add(Vec3::new(0.0, 0.06, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, inner_xf, 0.48, 0.16, 0.48, inner_mat);
+
+    // Layered rice mound - multiple ellipsoid layers
+    let rice_base = pos.add(Vec3::new(0.0, 0.14, 0.0));
+    add_ellipsoid(scene, xf_at(rice_base, 0.0, 0.0, 0.0), 0.44, 0.12, 0.44, rice_mat);
+    add_ellipsoid(scene, xf_at(rice_base.add(Vec3::new(0.0, 0.08, 0.0)), 0.0, 0.0, 0.0), 0.36, 0.10, 0.36, rice_mat);
+    add_ellipsoid(scene, xf_at(rice_base.add(Vec3::new(0.0, 0.14, 0.0)), 0.0, 0.0, 0.0), 0.24, 0.08, 0.24, rice_mat);
+
+    // Individual rice grains scattered on surface
+    let mut i: usize = 0;
+    while i < 40 {
+        let fi = i as f64;
+        let angle = fi * 2.618 + t * 0.05;
+        let r = 0.12 + rand_unit(i, 0, 0) * 0.28;
+        let gx = r * angle.cos();
+        let gz = r * angle.sin();
+        let gy = 0.22 + rand_unit(i, 1, 0) * 0.06;
+        let grain_pos = pos.add(Vec3::new(gx, gy, gz));
+        let rot = rand_unit(i, 2, 0) * 6.28;
+        let grain_xf = xf_at(grain_pos, rot * 0.3, rot, rot * 0.2);
+        add_ellipsoid(scene, grain_xf, 0.025, 0.012, 0.012, rice_mat);
+        i += 1;
+    }
+
+    // Rising steam puffs - translucent ellipsoids with upward drift
+    let mut s: usize = 0;
+    while s < 12 {
+        let fs = s as f64;
+        let phase = t * 0.8 + fs * 1.7;
+        let rise = fract(phase * 0.15) * 0.9;
+        let sway_x = (phase * 1.3).sin() * 0.08 * rise;
+        let sway_z = (phase * 0.9).cos() * 0.06 * rise;
+        let spread = 0.05 + rise * 0.15;
+        let sx = (fs * 2.3).cos() * spread + sway_x;
+        let sz = (fs * 3.1).sin() * spread + sway_z;
+        let sy = 0.32 + rise;
+        let puff_pos = pos.add(Vec3::new(sx, sy, sz));
+        let puff_scale = 0.04 + rise * 0.08;
+        let puff_xf = xf_at(puff_pos, 0.0, phase * 0.2, 0.0);
+        add_ellipsoid(scene, puff_xf, puff_scale, puff_scale * 1.4, puff_scale, steam_mat);
+        s += 1;
+    }
+
+    // Warm accent light above the bowl
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.8, 0.0)),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 1.8,
+    });
+}

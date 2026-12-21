@@ -1,0 +1,101 @@
+// AnimeRattle AI-Native Module: bio08_sci_fi_corridor (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_scifi_corridor(scene: &mut Scene, z0: f64, z1: f64) {
+    let length = z1 - z0;
+    let width = 4.0;
+    let height = 3.5;
+    let rib_spacing = 2.5;
+    let rib_count = (length / rib_spacing) as usize;
+
+    let hull_mat = pbr(Color::new(0.15, 0.16, 0.18), 0.6, 0.8, 0);
+    let rib_mat = pbr(Color::new(0.25, 0.27, 0.30), 0.4, 0.9, 0);
+    let panel_mat = pbr(Color::new(0.10, 0.11, 0.13), 0.7, 0.5, 0);
+    let glow_mat = PBRMaterial::new(Color::new(0.0, 0.9, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.0, 0.8, 1.0), 3.0);
+    let glow_mat2 = PBRMaterial::new(Color::new(0.0, 0.6, 0.8))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.0, 0.5, 0.7), 2.0);
+
+    // Floor
+    add_box(scene, xf_at(Vec3::new(0.0, 0.0, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            width, 0.15, length, hull_mat);
+    // Ceiling
+    add_box(scene, xf_at(Vec3::new(0.0, height, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            width, 0.15, length, hull_mat);
+    // Left wall
+    add_box(scene, xf_at(Vec3::new(-width * 0.5, height * 0.5, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.12, height, length, panel_mat);
+    // Right wall
+    add_box(scene, xf_at(Vec3::new(width * 0.5, height * 0.5, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.12, height, length, panel_mat);
+
+    // Structural ribs
+    let mut i = 0usize;
+    while i <= rib_count {
+        let rz = z0 + (i as f64) * rib_spacing;
+        if rz > z1 { break; }
+
+        // Vertical rib left
+        add_box(scene, xf_at(Vec3::new(-width * 0.48, height * 0.5, rz), 0.0, 0.0, 0.0),
+                0.18, height, 0.18, rib_mat);
+        // Vertical rib right
+        add_box(scene, xf_at(Vec3::new(width * 0.48, height * 0.5, rz), 0.0, 0.0, 0.0),
+                0.18, height, 0.18, rib_mat);
+        // Top cross beam
+        add_box(scene, xf_at(Vec3::new(0.0, height - 0.05, rz), 0.0, 0.0, 0.0),
+                width * 0.96, 0.14, 0.18, rib_mat);
+        // Bottom cross beam
+        add_box(scene, xf_at(Vec3::new(0.0, 0.12, rz), 0.0, 0.0, 0.0),
+                width * 0.96, 0.10, 0.18, rib_mat);
+
+        // Ceiling accent strips between ribs
+        if i < rib_count {
+            let mid_z = rz + rib_spacing * 0.5;
+            // Left ceiling strip
+            add_box(scene, xf_at(Vec3::new(-width * 0.35, height - 0.08, mid_z), 0.0, 0.0, 0.0),
+                    0.06, 0.04, rib_spacing * 0.85, glow_mat2);
+            // Right ceiling strip
+            add_box(scene, xf_at(Vec3::new(width * 0.35, height - 0.08, mid_z), 0.0, 0.0, 0.0),
+                    0.06, 0.04, rib_spacing * 0.85, glow_mat2);
+        }
+        i += 1;
+    }
+
+    // Floor LED strips (left and right of center)
+    let strip_offset = 0.8;
+    add_box(scene, xf_at(Vec3::new(-strip_offset, 0.08, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.08, 0.03, length, glow_mat);
+    add_box(scene, xf_at(Vec3::new(strip_offset, 0.08, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.08, 0.03, length, glow_mat);
+
+    // Center floor guide line (dimmer)
+    add_box(scene, xf_at(Vec3::new(0.0, 0.08, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.04, 0.02, length, glow_mat2);
+
+    // Wall accent strips at mid-height
+    add_box(scene, xf_at(Vec3::new(-width * 0.47, height * 0.55, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.03, 0.05, length, glow_mat2);
+    add_box(scene, xf_at(Vec3::new(width * 0.47, height * 0.55, (z0 + z1) * 0.5), 0.0, 0.0, 0.0),
+            0.03, 0.05, length, glow_mat2);
+
+    // Point lights along corridor for cyan glow
+    let light_spacing = 5.0;
+    let mut lz = z0 + 2.0;
+    while lz < z1 {
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.0, 0.3, lz),
+            color: Color::new(0.0, 0.85, 1.0),
+            intensity: 1.5,
+        });
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.0, height - 0.3, lz),
+            color: Color::new(0.0, 0.5, 0.7),
+            intensity: 0.8,
+        });
+        lz += light_spacing;
+    }
+}

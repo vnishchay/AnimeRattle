@@ -1,0 +1,132 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Temples, Monuments, Cathedrals, Windmills & Landmarks
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn m_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn m_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(m_rot(local.scale(scale), yaw))
+}
+
+/// Indian Nagara/Dravida Shikhara Temple (stepped carved sandstone spire + golden kalasha)
+pub fn lego_shikhara_temple(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, stone_col: Color) {
+    let stone = pbr(stone_col, 0.52, 0.0, 4);
+    let gold = pbr(Color::new(0.95, 0.78, 0.24), 0.14, 0.94, 0);
+    let glow = PBRMaterial::new(Color::new(1.0, 0.78, 0.34)).with_emissive(Color::new(1.0, 0.70, 0.24), 2.8);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.45, 0.0)), 0.0, yaw, 0.0), 7.6 * scale, 0.90 * scale, 9.2 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.25, 0.8)), 0.0, yaw, 0.0), 4.8 * scale, 2.7 * scale, 5.4 * scale, 0.08 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.95, 3.52)), 0.0, yaw, 0.0), 1.55 * scale, 2.1 * scale, 0.12 * scale, 0.12 * scale, glow);
+    // Stepped Shikhara tower
+    let mut k = 0;
+    while k < 5 {
+        let kf = k as f64;
+        let s = 1.0 - kf * 0.16;
+        let ty = 3.85 + kf * 1.05;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty, -0.6)), 0.0, yaw, 0.0), (4.2 * s) * scale, 0.95 * scale, (4.2 * s) * scale, 0.12 * scale, stone);
+        k += 1;
+    }
+    // Amalaka disc & golden Kalasha finial
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 9.05, -0.6)), 0.0, yaw, 0.0), 0.95 * scale, 0.36 * scale, stone);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 9.55, -0.6)), 0.0, yaw, 0.0), 0.32 * scale, Vec3::new(1.0, 1.35, 1.0), gold);
+}
+
+/// Buddhist Great Stupa with Torana Gate
+pub fn lego_buddhist_stupa(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.84, 0.74, 0.56), 0.56, 0.0, 4);
+    let gold = pbr(Color::new(0.95, 0.78, 0.24), 0.16, 0.92, 0);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.55, 0.0)), 0.0, yaw, 0.0), 4.6 * scale, 1.1 * scale, stone);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.2, 0.0)), 0.0, yaw, 0.0), 3.6 * scale, Vec3::new(1.0, 0.92, 1.0), stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.65, 0.0)), 0.0, yaw, 0.0), 1.3 * scale, 0.65 * scale, 1.3 * scale, 0.06 * scale, gold);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 5.55, 0.0)), 0.0, yaw, 0.0), 0.12 * scale, 1.6 * scale, gold);
+    // Front Torana gateway
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-1.3, 2.2, 5.0)), 0.0, yaw, 0.0), 0.24 * scale, 4.4 * scale, stone);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(1.3, 2.2, 5.0)), 0.0, yaw, 0.0), 0.24 * scale, 4.4 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.8, 5.0)), 0.0, yaw, 0.0), 3.8 * scale, 0.36 * scale, 0.42 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.5, 5.0)), 0.0, yaw, 0.0), 4.1 * scale, 0.36 * scale, 0.42 * scale, 0.06 * scale, stone);
+}
+
+/// Gothic Twin-Spire Cathedral
+pub fn lego_gothic_cathedral(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.68, 0.66, 0.62), 0.64, 0.0, 5);
+    let rose = PBRMaterial::new(Color::new(0.92, 0.38, 0.68)).with_emissive(Color::new(0.85, 0.36, 0.72), 2.5);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.8, -1.5)), 0.0, yaw, 0.0), 7.4 * scale, 7.6 * scale, 9.5 * scale, 0.08 * scale, stone);
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 2.8, 5.2, 3.0)), 0.0, yaw, 0.0), 2.2 * scale, 10.4 * scale, 2.2 * scale, 0.06 * scale, stone);
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 2.8, 12.2, 3.0)), 0.0, yaw, 0.0), 1.35 * scale, 3.8 * scale, stone);
+        s = s + 2.0;
+    }
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 5.2, 3.35)), 0.0, yaw, 0.0), 1.15 * scale, Vec3::new(1.0, 1.0, 0.2), rose);
+}
+
+/// Historic City Clock Tower (Big Ben / Ghanta Ghar style)
+pub fn lego_clock_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.76, 0.68, 0.54), 0.56, 0.0, 5);
+    let roof = pbr(Color::new(0.18, 0.24, 0.30), 0.36, 0.35, 0);
+    let face = PBRMaterial::new(Color::new(1.0, 0.96, 0.84)).with_emissive(Color::new(1.0, 0.92, 0.68), 3.0);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.6, 0.0)), 0.0, yaw, 0.0), 2.8 * scale, 9.2 * scale, 2.8 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 10.4, 0.0)), 0.0, yaw, 0.0), 3.1 * scale, 2.6 * scale, 3.1 * scale, 0.06 * scale, stone);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 10.4, 1.58)), 1.5708, yaw, 0.0), 0.95 * scale, 0.12 * scale, face);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 13.4, 0.0)), 0.0, yaw, 0.0), 2.15 * scale, 3.6 * scale, roof);
+}
+
+/// Grand Triumphal Arch (India Gate / Arc de Triomphe style)
+pub fn lego_triumphal_arch(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, stone_col: Color) {
+    let stone = pbr(stone_col, 0.48, 0.0, 4);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-2.4, 3.2, 0.0)), 0.0, yaw, 0.0), 2.2 * scale, 6.4 * scale, 2.6 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.4, 3.2, 0.0)), 0.0, yaw, 0.0), 2.2 * scale, 6.4 * scale, 2.6 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 7.2, 0.0)), 0.0, yaw, 0.0), 7.2 * scale, 2.2 * scale, 2.8 * scale, 0.08 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 8.6, 0.0)), 0.0, yaw, 0.0), 7.6 * scale, 0.55 * scale, 3.1 * scale, 0.06 * scale, stone);
+}
+
+/// Spinning Countryside Windmill (animated sails!)
+pub fn lego_windmill_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let body = pbr(Color::new(0.86, 0.82, 0.76), 0.62, 0.0, 15);
+    let cap = pbr(Color::new(0.46, 0.24, 0.14), 0.58, 0.0, 2);
+    let sail = pbr(Color::new(0.94, 0.90, 0.80), 0.72, 0.0, 0);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.4, 0.0)), 0.0, yaw, 0.0), 1.65 * scale, 6.8 * scale, body);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 7.6, 0.0)), 0.0, yaw, 0.0), 1.85 * scale, 1.9 * scale, cap);
+    let spin = time * 1.4;
+    let mut k = 0;
+    while k < 4 {
+        let a = spin + (k as f64) * 1.5708;
+        let ox = a.cos() * 1.85;
+        let oy = 6.2 + a.sin() * 1.85;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(ox, oy, 1.82)), 0.0, yaw, a), 3.2 * scale, 0.52 * scale, 0.08 * scale, 0.02 * scale, sail);
+        k += 1;
+    }
+}
+
+/// Riverside Stepped Stone Ghat (Varanasi / Palace Water Steps)
+pub fn lego_stepped_ghat(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, stone_col: Color) {
+    let stone = pbr(stone_col, 0.58, 0.0, 4);
+    let mut i = 0;
+    while i < 6 {
+        let fi = i as f64;
+        add_round_box(
+            scene,
+            xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.25 + fi * 0.35, -fi * 0.65)), 0.0, yaw, 0.0),
+            9.0 * scale, 0.40 * scale, 1.2 * scale, 0.03 * scale, stone,
+        );
+        i += 1;
+    }
+}
+
+/// Ancient Stone Obelisk Monument on Stepped Plinth
+pub fn lego_obelisk_monument(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.84, 0.78, 0.66), 0.46, 0.0, 4);
+    let gold = pbr(Color::new(0.95, 0.78, 0.24), 0.14, 0.94, 0);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.45, 0.0)), 0.0, yaw, 0.0), 3.4 * scale, 0.90 * scale, 3.4 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.6, 0.0)), 0.0, yaw, 0.0), 1.35 * scale, 7.6 * scale, 1.35 * scale, 0.05 * scale, stone);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 9.2, 0.0)), 0.0, yaw, 0.0), 0.95 * scale, 1.65 * scale, gold);
+}

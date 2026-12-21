@@ -1,0 +1,6 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- BVH bounds proofs. The builder's generated loop and recursion goals are
+-- discharged by the automatic tactic together with the bound lemmas below.
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

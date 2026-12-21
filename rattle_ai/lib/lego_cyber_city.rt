@@ -1,0 +1,2000 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Parametric Cyber City, Neon Transit & Future Machines
+// ============================================================================
+// Hover cars, mech walkers, holo kiosks, sky monorails, cyber skybridges,
+// neon tower signs, helper robots, and drone landing pads.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn v_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn v_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(v_rot(local.scale(scale), yaw))
+}
+
+fn add_cc_wheel(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    r: f64,
+    w: f64,
+) {
+    let tire = pbr(Color::new(0.07, 0.08, 0.10), 0.76, 0.05, 0);
+    let rim = pbr(Color::new(0.84, 0.87, 0.92), 0.16, 0.94, 0);
+    let p = v_pos(origin, yaw, scale, local);
+    let axle_yaw = yaw + 1.5708;
+    add_cylinder(scene, xf_at(p, 1.5708, axle_yaw, 0.0), r * scale, w * scale, tire);
+    add_cylinder(scene, xf_at(p, 1.5708, axle_yaw, 0.0), r * 0.56 * scale, (w + 0.04) * scale, rim);
+}
+
+pub fn lego_hover_car(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+    time: f64,
+) {
+    let s = scale;
+    let bob = (time * 2.2).sin() * 0.07;
+    let pulse = 0.5 + 0.5 * (time * 5.0).sin();
+
+    let body = pbr(paint, 0.16, 0.58, 0);
+    let trim = pbr(Color::new(0.08, 0.09, 0.12), 0.34, 0.82, 0);
+    let steel = pbr(Color::new(0.66, 0.70, 0.76), 0.18, 0.94, 0);
+    let glass = PBRMaterial::glass(Color::new(0.20, 0.62, 0.82), 1.46).with_roughness(0.04);
+    let head = PBRMaterial::new(Color::new(0.86, 0.95, 1.0))
+        .with_emissive(Color::new(0.62, 0.88, 1.0), 4.2);
+    let tail = PBRMaterial::new(Color::new(1.0, 0.12, 0.10))
+        .with_emissive(Color::new(1.0, 0.10, 0.08), 3.2);
+    let glow = PBRMaterial::new(Color::new(0.12, 0.72, 1.0))
+        .with_emissive(Color::new(0.12, 0.78, 1.0), 2.2 + 1.4 * pulse);
+    let flame = PBRMaterial::new(Color::new(0.28, 0.58, 1.0))
+        .with_emissive(Color::new(0.24, 0.54, 1.0), 3.0 + 1.8 * pulse);
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.62 + bob, 0.0)), 0.0, yaw, 0.0),
+        1.76 * s, 0.26 * s, 3.56 * s, 0.10 * s, trim,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.88 + bob, 0.0)), 0.0, yaw, 0.0),
+        1.62 * s, 0.54 * s, 3.24 * s, 0.20 * s, body,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.78 + bob, 1.40)), 0.0, yaw, 0.0),
+        1.34 * s, 0.34 * s, 1.14 * s, 0.16 * s, body,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.06 + bob, -1.18)), 0.0, yaw, 0.0),
+        1.44 * s, 0.26 * s, 0.96 * s, 0.12 * s, body,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.28 + bob, -0.06)), 0.0, yaw, 0.0),
+        1.20 * s, 0.48 * s, 1.44 * s, 0.22 * s, glass,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.56 + bob, -0.10)), 0.0, yaw, 0.0),
+        1.02 * s, 0.11 * s, 1.08 * s, 0.05 * s, body,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.11 + bob, -0.04)), 0.0, yaw, 0.0),
+        1.30 * s, 0.08 * s, 1.52 * s, 0.03 * s, trim,
+    );
+
+    let mut side: f64 = -1.0;
+    while side <= 1.0 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.86, 0.68 + bob, 0.0)), 0.0, yaw, 0.0),
+            0.12 * s, 0.20 * s, 2.72 * s, trim,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.94, 0.55 + bob, 0.0)), 0.0, yaw, 0.0),
+            0.06 * s, 0.09 * s, 2.52 * s, glow,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.84, 0.94 + bob, 0.62)), 0.0, yaw, 0.0),
+            0.10 * s, 0.24 * s, 0.86 * s, 0.04 * s, trim,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.95, 0.90 + bob, -1.12)), 0.0, yaw, 0.0),
+            0.46 * s, 0.08 * s, 0.88 * s, 0.03 * s, body,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.50, 1.18 + bob, -1.50)), 0.0, yaw, 0.0),
+            0.08 * s, 0.24 * s, 0.14 * s, 0.02 * s, trim,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.48, 0.84 + bob, 1.94)), 0.0, yaw, 0.0),
+            0.26 * s, 0.10 * s, 0.06 * s, 0.02 * s, head,
+        );
+        side = side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.27 + bob, -1.52)), 0.0, yaw, 0.0),
+        1.52 * s, 0.08 * s, 0.28 * s, 0.03 * s, trim,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.00 + bob, -1.66)), 0.0, yaw, 0.0),
+        1.18 * s, 0.09 * s, 0.05 * s, tail,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.69 + bob, 1.90)), 0.0, yaw, 0.0),
+        0.88 * s, 0.06 * s, 0.05 * s, glow,
+    );
+
+    let mut thruster_side: f64 = -1.0;
+    while thruster_side <= 1.0 {
+        let tx = thruster_side * 0.46;
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tx, 0.86 + bob, -1.70)),
+                1.5708, yaw, 0.0,
+            ),
+            0.22 * s, 0.42 * s, trim,
+        );
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tx, 0.86 + bob, -1.91)),
+                1.5708, yaw, 0.0,
+            ),
+            0.15 * s, 0.16 * s, glow,
+        );
+        let flame_len = 0.42 + 0.12 * (time * 9.0 + thruster_side).sin();
+        add_cone(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tx, 0.86 + bob, -2.10 - flame_len * 0.22)),
+                -1.5708, yaw, 0.0,
+            ),
+            0.14 * s, flame_len * s, flame,
+        );
+        thruster_side = thruster_side + 2.0;
+    }
+
+    let mut px: f64 = -1.0;
+    while px <= 1.0 {
+        let mut pz: f64 = -1.0;
+        while pz <= 1.0 {
+            let pod = Vec3::new(px * 0.82, 0.44 + bob, pz * 1.12);
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, s, pod), 0.0, yaw, 0.0),
+                0.36 * s, 0.18 * s, trim,
+            );
+            add_cylinder(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(px * 0.82, 0.38 + bob, pz * 1.12)),
+                    0.0, yaw, 0.0,
+                ),
+                0.27 * s, 0.10 * s, glow,
+            );
+            add_sphere(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(px * 0.82, 0.34 + bob, pz * 1.12)),
+                    0.0, yaw, 0.0,
+                ),
+                0.24 * s, Vec3::new(1.0, 0.34, 1.0), glow,
+            );
+            add_cylinder(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(px * 0.82, 0.56 + bob, pz * 1.12)),
+                    0.0, yaw, 0.0,
+                ),
+                0.19 * s, 0.06 * s, steel,
+            );
+            pz = pz + 2.0;
+        }
+        px = px + 2.0;
+    }
+
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.66 + bob, -0.72)), 0.0, yaw, 0.0),
+        0.10 * s, Vec3::new(1.0, 0.72, 1.0), steel,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-0.34, 1.80 + bob, -0.68)), 0.0, yaw, 0.0),
+        0.025 * s, 0.36 * s, steel,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-0.34, 2.00 + bob, -0.68)), 0.0, yaw, 0.0),
+        0.055 * s, Vec3::new(1.0, 1.0, 1.0), glow,
+    );
+}
+
+pub fn lego_mech_walker(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let s = scale;
+    let armor = pbr(paint, 0.26, 0.62, 0);
+    let dark = pbr(Color::new(0.09, 0.10, 0.13), 0.42, 0.82, 0);
+    let steel = pbr(Color::new(0.58, 0.62, 0.68), 0.24, 0.92, 0);
+    let reactor = PBRMaterial::new(Color::new(0.12, 0.86, 1.0))
+        .with_emissive(Color::new(0.08, 0.82, 1.0), 4.0);
+    let warning = PBRMaterial::new(Color::new(1.0, 0.38, 0.08))
+        .with_emissive(Color::new(1.0, 0.32, 0.05), 2.8);
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.62, 0.0)), 0.0, yaw, 0.0),
+        1.48 * s, 0.46 * s, 0.86 * s, 0.12 * s, dark,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.57, 0.44)), 0.0, yaw, 0.0),
+        0.70 * s, 0.44 * s, 0.18 * s, 0.07 * s, armor,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.92, 0.0)), 0.0, yaw, 0.0),
+        0.45 * s, 0.20 * s, steel,
+    );
+
+    let mut side: f64 = -1.0;
+    while side <= 1.0 {
+        let lx = side * 0.58;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.10, 0.10)), 0.0, yaw, 0.0),
+            0.80 * s, 0.18 * s, 1.16 * s, 0.06 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.27, 0.08)), 0.0, yaw, 0.0),
+            0.70 * s, 0.22 * s, 1.00 * s, 0.08 * s, armor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.21, 0.62)), 0.0, yaw, 0.0),
+            0.64 * s, 0.22 * s, 0.38 * s, 0.07 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.24, -0.48)), 0.0, yaw, 0.0),
+            0.56 * s, 0.22 * s, 0.28 * s, 0.06 * s, steel,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.48, 0.0)), 0.0, yaw, 0.0),
+            0.26 * s, Vec3::new(1.0, 0.86, 1.0), dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.03, 0.02)), 0.0, yaw, 0.0),
+            0.48 * s, 1.04 * s, 0.60 * s, 0.12 * s, armor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.06, 0.35)), 0.0, yaw, 0.0),
+            0.36 * s, 0.78 * s, 0.12 * s, 0.04 * s, dark,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.08, -0.32)), 0.0, yaw, 0.0),
+            0.065 * s, 0.80 * s, steel,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.62, 0.04)), 1.5708, yaw + 1.5708, 0.0),
+            0.28 * s, 0.64 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.66, 0.34)), 0.0, yaw, 0.0),
+            0.34 * s, 0.34 * s, 0.18 * s, 0.07 * s, armor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 2.12, -0.02)), 0.0, yaw, 0.0),
+            0.56 * s, 0.88 * s, 0.62 * s, 0.12 * s, armor,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx + side * 0.31, 2.12, 0.0)), 0.0, yaw, 0.0),
+            0.06 * s, 0.54 * s, 0.42 * s, dark,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 2.58, 0.0)), 0.0, yaw, 0.0),
+            0.30 * s, Vec3::new(1.0, 1.0, 1.0), dark,
+        );
+
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.22, 3.74, 0.0)), 0.0, yaw, 0.0),
+            0.34 * s, Vec3::new(1.0, 1.0, 1.0), dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.36, 3.84, 0.0)), 0.0, yaw, 0.0),
+            0.76 * s, 0.52 * s, 0.94 * s, 0.14 * s, armor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34, 3.28, 0.02)), 0.0, yaw, 0.0),
+            0.44 * s, 0.70 * s, 0.50 * s, 0.10 * s, armor,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.36, 2.86, 0.04)), 0.0, yaw, 0.0),
+            0.23 * s, Vec3::new(1.0, 1.0, 1.0), dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34, 2.38, 0.06)), 0.0, yaw, 0.0),
+            0.52 * s, 0.86 * s, 0.58 * s, 0.12 * s, armor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34, 2.40, 0.36)), 0.0, yaw, 0.0),
+            0.38 * s, 0.56 * s, 0.08 * s, 0.03 * s, dark,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34, 1.90, 0.06)), 0.0, yaw, 0.0),
+            0.17 * s, 0.14 * s, steel,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34, 1.72, 0.06)), 0.0, yaw, 0.0),
+            0.48 * s, 0.38 * s, 0.54 * s, 0.10 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34 - 0.13, 1.65, 0.38)), 0.0, yaw, 0.0),
+            0.14 * s, 0.28 * s, 0.20 * s, 0.04 * s, steel,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.34 + 0.13, 1.65, 0.38)), 0.0, yaw, 0.0),
+            0.14 * s, 0.28 * s, 0.20 * s, 0.04 * s, steel,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.80, 2.62, 0.0)), 0.0, yaw, 0.0),
+            0.22 * s, 0.56 * s, 0.72 * s, 0.07 * s, armor,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 0.50, 4.42, 0.0)), 1.5708, yaw + 1.5708, 0.0),
+            0.14 * s, 0.14 * s, dark,
+        );
+        side = side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.10, 0.0)), 0.0, yaw, 0.0),
+        1.30 * s, 0.46 * s, 0.82 * s, 0.10 * s, dark,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.55, 0.0)), 0.0, yaw, 0.0),
+        1.90 * s, 1.08 * s, 1.06 * s, 0.20 * s, armor,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.04, 0.0)), 0.0, yaw, 0.0),
+        1.25 * s, 0.28 * s, 0.90 * s, 0.08 * s, dark,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.55, 0.54)), 0.0, yaw, 0.0),
+        1.18 * s, 0.62 * s, 0.13 * s, 0.06 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.55, 0.62)), 1.5708, yaw, 0.0),
+        0.24 * s, 0.12 * s, steel,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.55, 0.70)), 0.0, yaw, 0.0),
+        0.17 * s, Vec3::new(1.0, 1.0, 0.45), reactor,
+    );
+
+    let mut vent_side: f64 = -1.0;
+    while vent_side <= 1.0 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(vent_side * 0.42, 3.47, 0.62)), 0.0, yaw, 0.0),
+            0.30 * s, 0.08 * s, 0.05 * s, steel,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(vent_side * 0.42, 3.63, 0.62)), 0.0, yaw, 0.0),
+            0.30 * s, 0.08 * s, 0.05 * s, steel,
+        );
+        vent_side = vent_side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 3.55, -0.68)), 0.0, yaw, 0.0),
+        1.35 * s, 0.92 * s, 0.60 * s, 0.12 * s, dark,
+    );
+    let mut stack_side: f64 = -1.0;
+    while stack_side <= 1.0 {
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(stack_side * 0.40, 4.20, -0.78)), 0.0, yaw, 0.0),
+            0.11 * s, 0.62 * s, steel,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(stack_side * 0.40, 4.53, -0.78)), 0.0, yaw, 0.0),
+            0.14 * s, 0.09 * s, dark,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(stack_side * 0.40, 4.60, -0.78)), 0.0, yaw, 0.0),
+            0.06 * s, Vec3::new(1.0, 1.0, 1.0), warning,
+        );
+        stack_side = stack_side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(1.42, 4.22, -0.10)), 0.0, yaw, 0.0),
+        0.52 * s, 0.44 * s, 0.78 * s, 0.10 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(1.42, 4.22, 0.56)), 1.5708, yaw, 0.0),
+        0.09 * s, 1.02 * s, steel,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(1.42, 4.22, 1.06)), 1.5708, yaw, 0.0),
+        0.13 * s, 0.16 * s, dark,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-1.36, 4.17, 0.12)), 0.0, yaw, 0.0),
+        0.15 * s, Vec3::new(1.0, 1.0, 1.0), reactor,
+    );
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.42, 0.0)), 0.0, yaw, 0.0),
+        0.92 * s, 0.62 * s, 0.88 * s, 0.16 * s, armor,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.42, 0.45)), 0.0, yaw, 0.0),
+        0.74 * s, 0.24 * s, 0.10 * s, 0.04 * s, dark,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.43, 0.51)), 0.0, yaw, 0.0),
+        0.58 * s, 0.10 * s, 0.05 * s, reactor,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.76, -0.02)), 0.0, yaw, 0.0),
+        0.42 * s, 0.10 * s, 0.50 * s, 0.04 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-0.28, 4.96, -0.12)), 0.0, yaw, 0.0),
+        0.03 * s, 0.55 * s, steel,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-0.28, 5.26, -0.12)), 0.0, yaw, 0.0),
+        0.075 * s, Vec3::new(1.0, 1.0, 1.0), warning,
+    );
+
+    let mut lamp: i32 = -1;
+    while lamp <= 1 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new((lamp as f64) * 0.24, 2.99, 0.44)), 0.0, yaw, 0.0),
+            0.17 * s, 0.06 * s, 0.05 * s, warning,
+        );
+        lamp += 1;
+    }
+}
+
+pub fn lego_holo_kiosk(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    neon_col: Color,
+    time: f64,
+) {
+    let s = scale;
+    let pulse = 0.5 + 0.5 * (time * 2.8).sin();
+    let bob = (time * 1.9).sin() * 0.08;
+    let spin = time * 0.85;
+
+    let dark = pbr(Color::new(0.08, 0.09, 0.12), 0.36, 0.82, 0);
+    let steel = pbr(Color::new(0.58, 0.62, 0.68), 0.22, 0.94, 0);
+    let glass = PBRMaterial::glass(Color::new(0.24, 0.58, 0.74), 1.45).with_roughness(0.04);
+    let neon = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 2.0 + 1.8 * pulse)
+        .with_roughness(0.14)
+        .with_metalness(0.35);
+    let neon_soft = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 0.9 + 0.6 * pulse)
+        .with_roughness(0.18)
+        .with_metalness(0.25);
+    let holo = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 1.7 + 0.9 * pulse)
+        .with_roughness(0.10);
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.09, 0.0)), 0.0, yaw, 0.0),
+        1.06 * s, 0.18 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.22, 0.0)), 0.0, yaw, 0.0),
+        0.86 * s, 0.10 * s, steel,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.78, 0.0)), 0.0, yaw, 0.0),
+        0.36 * s, 1.02 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.44, 0.0)), 0.0, yaw, 0.0),
+        0.42 * s, 0.07 * s, neon,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.06, 0.0)), 0.0, yaw, 0.0),
+        0.40 * s, 0.06 * s, neon,
+    );
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.66, 0.62)), 0.0, yaw, 0.0),
+        0.07 * s, 0.62 * s, steel,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.02, 0.78)), 0.35, yaw, 0.0),
+        0.88 * s, 0.10 * s, 0.58 * s, 0.04 * s, dark,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.085, 0.80)), 0.35, yaw, 0.0),
+        0.66 * s, 0.035 * s, 0.36 * s, neon_soft,
+    );
+    let mut button_side: f64 = -1.0;
+    while button_side <= 1.0 {
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(button_side * 0.26, 1.10, 0.99)),
+                0.0, yaw, 0.0,
+            ),
+            0.040 * s, Vec3::new(1.0, 0.7, 1.0), neon,
+        );
+        button_side = button_side + 2.0;
+    }
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.26, 0.0)), 0.0, yaw, 0.0),
+        0.64 * s, 0.10 * s, steel,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.34, 0.0)), 0.0, yaw, 0.0),
+        0.56 * s, 0.12 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.42, 0.0)), 0.0, yaw, 0.0),
+        0.46 * s, 0.05 * s, neon,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.48, 0.0)), 0.0, yaw, 0.0),
+        0.24 * s, 0.10 * s, neon,
+    );
+    add_cone(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.98 + bob * 0.2, 0.0)), 3.14159, yaw, 0.0),
+        0.32 * s, 1.00 * s, neon_soft,
+    );
+
+    let holo_y = 2.58 + bob;
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, holo_y, 0.0)), 0.0, yaw, 0.0),
+        0.34 * s, Vec3::new(1.0, 1.0, 1.0), holo,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, holo_y, 0.0)), 0.0, yaw, 0.0),
+        0.18 * s, Vec3::new(1.0, 1.0, 1.0), neon,
+    );
+
+    let mut i: i32 = 0;
+    while i < 10 {
+        let ang = spin + (i as f64) * 0.628319;
+        let lx = ang.cos() * 0.72;
+        let lz = ang.sin() * 0.72;
+        let ly = holo_y + 0.10 * (ang * 2.0 + time * 2.4).sin();
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, ly, lz)), 0.0, yaw, 0.0),
+            0.070 * s, Vec3::new(1.0, 0.85, 1.0), holo,
+        );
+        i += 1;
+    }
+
+    let mut j: i32 = 0;
+    while j < 8 {
+        let a2 = -time * 1.15 + (j as f64) * 0.785398;
+        let lx2 = a2.cos() * 0.60;
+        let ly2 = holo_y + a2.sin() * 0.52;
+        let lz2 = a2.sin() * 0.20;
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx2, ly2, lz2)), 0.0, yaw, 0.0),
+            0.055 * s, Vec3::new(1.0, 1.0, 1.0), neon,
+        );
+        j += 1;
+    }
+
+    let mut p: i32 = 0;
+    while p < 3 {
+        let base = (p as f64) * 2.094395;
+        let ang = base + time * 0.34;
+        let lx = ang.sin() * 1.02;
+        let lz = ang.cos() * 1.02;
+        let ly = holo_y + 0.12 * (time * 1.7 + base).sin();
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, ly, lz)), 0.0, yaw + ang, 0.0),
+            0.78 * s, 0.52 * s, 0.05 * s, 0.02 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, ly, lz)), 0.0, yaw + ang, 0.0),
+            0.68 * s, 0.42 * s, 0.075 * s, 0.015 * s, holo,
+        );
+        p += 1;
+    }
+
+    let mut b: i32 = 0;
+    while b < 8 {
+        let ang2 = (b as f64) * 0.785398 + time * 0.18;
+        let lx3 = ang2.sin() * 1.18;
+        let lz3 = ang2.cos() * 1.18;
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx3, 0.18, lz3)), 0.0, yaw, 0.0),
+            0.055 * s, Vec3::new(1.0, 0.75, 1.0), neon_soft,
+        );
+        b += 1;
+    }
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.50, 0.0)), 0.0, yaw, 0.0),
+        0.12 * s, 0.08 * s, glass,
+    );
+}
+
+pub fn lego_sky_monorail(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let s = scale;
+    let train = pbr(paint, 0.20, 0.46, 0);
+    let train_dark = pbr(Color::new(0.09, 0.10, 0.13), 0.34, 0.80, 0);
+    let beam = pbr(Color::new(0.22, 0.24, 0.29), 0.52, 0.58, 0);
+    let concrete = pbr(Color::new(0.42, 0.43, 0.46), 0.80, 0.0, 5);
+    let steel = pbr(Color::new(0.62, 0.66, 0.72), 0.22, 0.94, 0);
+    let white = pbr(Color::new(0.90, 0.92, 0.95), 0.34, 0.08, 0);
+    let glass = PBRMaterial::glass(Color::new(0.26, 0.60, 0.78), 1.46).with_roughness(0.04);
+    let head = PBRMaterial::new(Color::new(0.92, 0.97, 1.0))
+        .with_emissive(Color::new(0.68, 0.90, 1.0), 4.2);
+    let tail = PBRMaterial::new(Color::new(1.0, 0.12, 0.10))
+        .with_emissive(Color::new(1.0, 0.10, 0.08), 3.0);
+    let guide = PBRMaterial::new(Color::new(0.10, 0.78, 0.96))
+        .with_emissive(Color::new(0.08, 0.72, 0.95), 2.4);
+    let warm = PBRMaterial::new(Color::new(1.0, 0.84, 0.58))
+        .with_emissive(Color::new(1.0, 0.78, 0.44), 2.4);
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.84, 0.0)), 0.0, yaw, 0.0),
+        17.6 * s, 0.56 * s, 0.82 * s, 0.10 * s, beam,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.14, 0.0)), 0.0, yaw, 0.0),
+        17.4 * s, 0.10 * s, 0.28 * s, steel,
+    );
+
+    let mut gs: f64 = -1.0;
+    while gs <= 1.0 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.90, gs * 0.46)), 0.0, yaw, 0.0),
+            17.0 * s, 0.055 * s, 0.04 * s, guide,
+        );
+        gs = gs + 2.0;
+    }
+
+    let mut joint: i32 = -2;
+    while joint <= 2 {
+        add_round_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new((joint as f64) * 3.4, 4.84, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.22 * s, 0.64 * s, 0.90 * s, 0.04 * s, train_dark,
+        );
+        joint += 1;
+    }
+
+    let mut py: i32 = -1;
+    while py <= 1 {
+        let px = (py as f64) * 5.4;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(px, 0.20, 0.0)), 0.0, yaw, 0.0),
+            1.60 * s, 0.40 * s, 1.60 * s, 0.08 * s, concrete,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(px, 2.55, 0.0)), 0.0, yaw, 0.0),
+            0.66 * s, 4.30 * s, 0.66 * s, 0.10 * s, beam,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(px, 2.65, 0.35)), 0.0, yaw, 0.0),
+            0.18 * s, 2.55 * s, 0.05 * s, guide,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(px, 4.62, 0.0)), 0.0, yaw, 0.0),
+            0.80 * s, 0.32 * s, 1.65 * s, 0.06 * s, steel,
+        );
+        let mut br: f64 = -1.0;
+        while br <= 1.0 {
+            add_round_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(px, 4.44, br * 0.30)),
+                    -br * 0.55, yaw, 0.0,
+                ),
+                0.16 * s, 0.78 * s, 0.16 * s, 0.03 * s, steel,
+            );
+            add_cylinder(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(px, 4.77, br * 0.52)), 0.0, yaw, 0.0),
+                0.11 * s, 0.30 * s, steel,
+            );
+            br = br + 2.0;
+        }
+        py += 1;
+    }
+
+    let mut ci: i32 = -1;
+    while ci <= 1 {
+        let cx = (ci as f64) * 3.75;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 5.36, 0.0)), 0.0, yaw, 0.0),
+            3.15 * s, 0.24 * s, 1.08 * s, 0.06 * s, train_dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 5.98, 0.0)), 0.0, yaw, 0.0),
+            3.32 * s, 1.36 * s, 1.48 * s, 0.36 * s, train,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 6.70, 0.0)), 0.0, yaw, 0.0),
+            3.02 * s, 0.16 * s, 1.12 * s, 0.06 * s, train_dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 6.82, 0.0)), 0.0, yaw, 0.0),
+            1.05 * s, 0.20 * s, 0.72 * s, 0.06 * s, steel,
+        );
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 5.67, sz * 0.745)), 0.0, yaw, 0.0),
+                3.02 * s, 0.12 * s, 0.05 * s, 0.02 * s, white,
+            );
+            add_round_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 6.12, sz * 0.75)), 0.0, yaw, 0.0),
+                2.45 * s, 0.44 * s, 0.06 * s, 0.04 * s, glass,
+            );
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(cx, 5.94, sz * 0.755)), 0.0, yaw, 0.0),
+                0.10 * s, 0.78 * s, 0.045 * s, train_dark,
+            );
+            sz = sz + 2.0;
+        }
+        ci += 1;
+    }
+
+    let mut coupler: f64 = -1.0;
+    while coupler <= 1.0 {
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(coupler * 1.875, 5.70, 0.0)), 0.0, yaw, 0.0),
+            0.42 * s, 0.52 * s, 0.74 * s, 0.10 * s, train_dark,
+        );
+        coupler = coupler + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(5.62, 5.86, 0.0)), 0.0, yaw, 0.0),
+        0.72 * s, 0.98 * s, 1.28 * s, 0.28 * s, train,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(5.89, 6.12, 0.0)), 0.0, yaw, 0.0),
+        0.07 * s, 0.42 * s, 1.02 * s, glass,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(5.92, 5.43, 0.0)), 0.0, yaw, 0.0),
+        0.16 * s, 0.20 * s, 1.34 * s, 0.05 * s, train_dark,
+    );
+    let mut hl: f64 = -1.0;
+    while hl <= 1.0 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(5.97, 5.72, hl * 0.42)), 0.0, yaw, 0.0),
+            0.05 * s, 0.14 * s, 0.24 * s, head,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(-5.97, 5.72, hl * 0.42)), 0.0, yaw, 0.0),
+            0.05 * s, 0.14 * s, 0.24 * s, tail,
+        );
+        hl = hl + 2.0;
+    }
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-5.62, 5.86, 0.0)), 0.0, yaw, 0.0),
+        0.72 * s, 0.98 * s, 1.28 * s, 0.28 * s, train,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-5.89, 6.12, 0.0)), 0.0, yaw, 0.0),
+        0.07 * s, 0.42 * s, 1.02 * s, glass,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-5.92, 5.43, 0.0)), 0.0, yaw, 0.0),
+        0.16 * s, 0.20 * s, 1.34 * s, 0.05 * s, train_dark,
+    );
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 5.08, 1.85)), 0.0, yaw, 0.0),
+        6.40 * s, 0.28 * s, 1.70 * s, 0.08 * s, beam,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 5.24, 1.85)), 0.0, yaw, 0.0),
+        6.00 * s, 0.06 * s, 1.34 * s, concrete,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 5.26, 1.10)), 0.0, yaw, 0.0),
+        5.90 * s, 0.05 * s, 0.16 * s, warm,
+    );
+
+    let mut col: i32 = 0;
+    while col < 2 {
+        let cx2 = if col == 0 { -4.70 } else { 0.30 };
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx2, 0.16, 1.85)), 0.0, yaw, 0.0),
+            1.30 * s, 0.32 * s, 1.30 * s, 0.06 * s, concrete,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(cx2, 2.54, 1.85)), 0.0, yaw, 0.0),
+            0.55 * s, 5.00 * s, 0.55 * s, 0.08 * s, beam,
+        );
+        col += 1;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 7.10, 1.95)), 0.0, yaw, 0.0),
+        6.60 * s, 0.16 * s, 2.20 * s, 0.06 * s, train,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 7.01, 0.86)), 0.0, yaw, 0.0),
+        6.30 * s, 0.08 * s, 0.06 * s, guide,
+    );
+    let mut post_i: i32 = 0;
+    while post_i < 4 {
+        let pxi = if post_i < 2 { -5.00 } else { 0.60 };
+        let pzi = if post_i % 2 == 0 { 1.24 } else { 2.64 };
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(pxi, 6.16, pzi)), 0.0, yaw, 0.0),
+            0.08 * s, 1.86 * s, steel,
+        );
+        post_i += 1;
+    }
+    let mut wl: i32 = 0;
+    while wl < 2 {
+        let wz = if wl == 0 { 1.46 } else { 2.44 };
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 6.98, wz)), 0.0, yaw, 0.0),
+            5.00 * s, 0.04 * s, 0.20 * s, warm,
+        );
+        wl += 1;
+    }
+
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-2.40, 6.22, 1.06)), 0.0, yaw, 0.0),
+        6.18 * s, 0.08 * s, 0.10 * s, steel,
+    );
+    let mut pi: i32 = 0;
+    while pi < 4 {
+        let pxx = -4.55 + (pi as f64) * 1.58;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(pxx, 5.68, 1.06)), 0.0, yaw, 0.0),
+            1.42 * s, 0.82 * s, 0.04 * s, 0.015 * s, glass,
+        );
+        pi += 1;
+    }
+    let mut rp: i32 = 0;
+    while rp < 5 {
+        let pxx = -5.25 + (rp as f64) * 1.58;
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(pxx, 5.72, 1.06)), 0.0, yaw, 0.0),
+            0.08 * s, 1.00 * s, 0.10 * s, steel,
+        );
+        rp += 1;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-6.25, 2.85, 2.45)), 0.0, yaw, 0.0),
+        1.55 * s, 5.70 * s, 1.55 * s, 0.10 * s, beam,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-6.25, 3.00, 3.24)), 0.0, yaw, 0.0),
+        1.00 * s, 3.80 * s, 0.05 * s, glass,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-6.25, 5.78, 2.45)), 0.0, yaw, 0.0),
+        1.85 * s, 0.22 * s, 1.85 * s, 0.06 * s, train,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-5.46, 3.10, 2.45)), 0.0, yaw, 0.0),
+        0.05 * s, 3.40 * s, 0.14 * s, guide,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-5.25, 5.14, 2.20)), 0.0, yaw, 0.0),
+        1.30 * s, 0.20 * s, 1.25 * s, 0.05 * s, beam,
+    );
+}
+
+pub fn lego_cyber_skybridge(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    neon_col: Color,
+) {
+    let s = scale;
+    let tower = pbr(Color::new(0.17, 0.18, 0.23), 0.58, 0.36, 5);
+    let frame = pbr(Color::new(0.08, 0.09, 0.12), 0.30, 0.86, 0);
+    let deck = pbr(Color::new(0.22, 0.24, 0.28), 0.68, 0.16, 0);
+    let floor = pbr(Color::new(0.10, 0.11, 0.14), 0.52, 0.22, 0);
+    let steel = pbr(Color::new(0.62, 0.66, 0.72), 0.22, 0.94, 0);
+    let glass = PBRMaterial::glass(Color::new(0.30, 0.70, 0.88), 1.45).with_roughness(0.04);
+    let neon = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 3.2)
+        .with_roughness(0.12);
+    let warm = PBRMaterial::new(Color::new(1.0, 0.82, 0.55))
+        .with_emissive(Color::new(1.0, 0.76, 0.42), 2.4);
+
+    let mut side: f64 = -1.0;
+    while side <= 1.0 {
+        let tx = side * 6.35;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(tx, 0.22, 0.0)), 0.0, yaw, 0.0),
+            2.85 * s, 0.44 * s, 3.42 * s, 0.08 * s, frame,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(tx, 3.55, 0.0)), 0.0, yaw, 0.0),
+            2.40 * s, 7.00 * s, 3.00 * s, 0.10 * s, tower,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(tx, 7.16, 0.0)), 0.0, yaw, 0.0),
+            2.65 * s, 0.28 * s, 3.25 * s, 0.06 * s, frame,
+        );
+        let mut zf: f64 = -1.0;
+        while zf <= 1.0 {
+            let mut wi: i32 = 0;
+            while wi < 3 {
+                let wy = 2.15 + (wi as f64) * 1.85;
+                add_round_box(
+                    scene,
+                    xf_at(
+                        v_pos(pos, yaw, s, Vec3::new(tx, wy, zf * 1.52)),
+                        0.0, yaw, 0.0,
+                    ),
+                    1.42 * s, 0.82 * s, 0.06 * s, 0.03 * s, glass,
+                );
+                add_box(
+                    scene,
+                    xf_at(
+                        v_pos(pos, yaw, s, Vec3::new(tx, wy - 0.52, zf * 1.55)),
+                        0.0, yaw, 0.0,
+                    ),
+                    1.62 * s, 0.07 * s, 0.05 * s, steel,
+                );
+                wi += 1;
+            }
+            add_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(tx, 6.88, zf * 1.54)),
+                    0.0, yaw, 0.0,
+                ),
+                2.05 * s, 0.08 * s, 0.05 * s, neon,
+            );
+            add_box(
+                scene,
+                xf_at(
+                    v_pos(pos, yaw, s, Vec3::new(side * 5.12, 4.72, zf * 1.25)),
+                    0.0, yaw, 0.0,
+                ),
+                0.07 * s, 3.60 * s, 0.09 * s, neon,
+            );
+            zf = zf + 2.0;
+        }
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tx + side * 1.22, 6.42, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.05 * s, 0.08 * s, 2.55 * s, neon,
+        );
+        side = side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.26, 0.0)), 0.0, yaw, 0.0),
+        11.2 * s, 0.36 * s, 2.40 * s, 0.08 * s, frame,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.47, 0.0)), 0.0, yaw, 0.0),
+        10.2 * s, 0.07 * s, 1.82 * s, floor,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.02, 0.0)), 0.0, yaw, 0.0),
+        10.8 * s, 0.25 * s, 0.30 * s, deck,
+    );
+
+    let mut zs: f64 = -1.0;
+    while zs <= 1.0 {
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 6.24, zs * 1.10)), 0.0, yaw, 0.0),
+            10.4 * s, 1.38 * s, 0.06 * s, 0.02 * s, glass,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.56, zs * 1.10)), 0.0, yaw, 0.0),
+            10.8 * s, 0.16 * s, 0.16 * s, frame,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 6.94, zs * 1.10)), 0.0, yaw, 0.0),
+            10.8 * s, 0.16 * s, 0.16 * s, frame,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.53, zs * 0.80)), 0.0, yaw, 0.0),
+            10.0 * s, 0.045 * s, 0.10 * s, warm,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.49, zs * 1.04)), 0.0, yaw, 0.0),
+            10.8 * s, 0.22 * s, 0.18 * s, 0.04 * s, deck,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 7.06, zs * 1.36)), 0.0, yaw, 0.0),
+            11.2 * s, 0.10 * s, 0.06 * s, neon,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.15, zs * 1.21)), 0.0, yaw, 0.0),
+            11.0 * s, 0.07 * s, 0.07 * s, neon,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 5.02, zs * 0.85)), 0.0, yaw, 0.0),
+            10.8 * s, 0.22 * s, 0.18 * s, 0.04 * s, frame,
+        );
+        zs = zs + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 7.10, 0.0)), 0.0, yaw, 0.0),
+        11.6 * s, 0.22 * s, 2.65 * s, 0.08 * s, frame,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 7.24, 0.0)), 0.0, yaw, 0.0),
+        9.2 * s, 0.08 * s, 1.15 * s, 0.03 * s, glass,
+    );
+
+    let mut rib: i32 = 0;
+    while rib < 7 {
+        let rx = -4.80 + (rib as f64) * 1.60;
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(rx, 6.25, 1.12)), 0.0, yaw, 0.0),
+            0.14 * s, 1.44 * s, 0.18 * s, frame,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(rx, 6.25, -1.12)), 0.0, yaw, 0.0),
+            0.14 * s, 1.44 * s, 0.18 * s, frame,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(rx, 7.02, 0.0)), 0.0, yaw, 0.0),
+            0.16 * s, 0.18 * s, 2.55 * s, frame,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(rx, 5.20, 0.0)), 0.0, yaw, 0.0),
+            0.18 * s, 0.16 * s, 2.50 * s, frame,
+        );
+        rib += 1;
+    }
+
+    let mut cl: i32 = 0;
+    while cl < 6 {
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(-4.20 + (cl as f64) * 1.68, 6.95, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.75 * s, 0.04 * s, 0.18 * s, warm,
+        );
+        cl += 1;
+    }
+
+    let mut sp: f64 = -1.0;
+    while sp <= 1.0 {
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(sp * 1.15, 7.53, 0.0)), 0.0, yaw, 0.0),
+            0.05 * s, 0.64 * s, steel,
+        );
+        sp = sp + 2.0;
+    }
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.06, 0.0)), 0.0, yaw, 0.0),
+        3.12 * s, 0.74 * s, 0.14 * s, frame,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.06, 0.0)), 0.0, yaw, 0.0),
+        2.76 * s, 0.48 * s, 0.20 * s, neon,
+    );
+    let mut sl: f64 = -1.0;
+    while sl <= 1.0 {
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(sl * 1.66, 8.06, 0.0)), 0.0, yaw, 0.0),
+            0.10 * s, 0.58 * s, 0.10 * s, neon,
+        );
+        sl = sl + 2.0;
+    }
+}
+
+pub fn lego_neon_tower_sign(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    neon_col: Color,
+    time: f64,
+) {
+    let s = scale;
+    let pulse = 0.5 + 0.5 * (time * 3.0).sin();
+    let border_pulse = 0.5 + 0.5 * (time * 2.1 + 1.2).sin();
+
+    let dark = pbr(Color::new(0.07, 0.08, 0.11), 0.34, 0.82, 0);
+    let panel = pbr(Color::new(0.11, 0.12, 0.16), 0.48, 0.55, 0);
+    let steel = pbr(Color::new(0.58, 0.62, 0.68), 0.22, 0.94, 0);
+    let concrete = pbr(Color::new(0.36, 0.37, 0.40), 0.80, 0.0, 5);
+    let border = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 1.2 + 1.2 * border_pulse)
+        .with_roughness(0.12)
+        .with_metalness(0.35);
+    let beacon = PBRMaterial::new(neon_col)
+        .with_emissive(neon_col, 1.8 + 2.0 * pulse);
+    let scan_mat = PBRMaterial::new(Color::new(1.0, 0.96, 0.88))
+        .with_emissive(neon_col, 4.2);
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.24, 0.0)), 0.0, yaw, 0.0),
+        3.00 * s, 0.48 * s, 1.90 * s, 0.10 * s, concrete,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.68, 0.0)), 0.0, yaw, 0.0),
+        2.40 * s, 0.40 * s, 1.50 * s, 0.08 * s, dark,
+    );
+
+    let mut side: f64 = -1.0;
+    while side <= 1.0 {
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.26, 0.12, 0.0)), 0.0, yaw, 0.0),
+            0.50 * s, 0.24 * s, 1.30 * s, 0.06 * s, dark,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.42, side * 0.98)), 0.0, yaw, 0.0),
+            2.20 * s, 0.10 * s, 0.05 * s, border,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(side * 1.16, 4.55, 0.0)), 0.0, yaw, 0.0),
+            0.18 * s, 7.55 * s, 0.78 * s, 0.05 * s, steel,
+        );
+        side = side + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 4.55, 0.0)), 0.0, yaw, 0.0),
+        2.15 * s, 7.35 * s, 0.62 * s, 0.12 * s, panel,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.34, 0.0)), 0.0, yaw, 0.0),
+        2.55 * s, 0.28 * s, 0.88 * s, 0.08 * s, dark,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.51, 0.0)), 0.0, yaw, 0.0),
+        1.62 * s, 0.07 * s, 0.56 * s, border,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.96, 0.0)), 0.0, yaw, 0.0),
+        0.045 * s, 1.16 * s, steel,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 9.59, 0.0)), 0.0, yaw, 0.0),
+        0.10 * s, Vec3::new(1.0, 1.0, 1.0), beacon,
+    );
+    let mut arm_side: f64 = -1.0;
+    while arm_side <= 1.0 {
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(arm_side * 0.42, 8.90, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.58 * s, 0.05 * s, 0.05 * s, steel,
+        );
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(arm_side * 0.72, 8.90, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.055 * s, Vec3::new(1.0, 1.0, 1.0), beacon,
+        );
+        arm_side = arm_side + 2.0;
+    }
+
+    let mut zs: f64 = -1.0;
+    while zs <= 1.0 {
+        let zf = zs * 0.34;
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(-0.98, 4.65, zf)), 0.0, yaw, 0.0),
+            0.07 * s, 6.85 * s, 0.07 * s, border,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.98, 4.65, zf)), 0.0, yaw, 0.0),
+            0.07 * s, 6.85 * s, 0.07 * s, border,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 8.08, zf)), 0.0, yaw, 0.0),
+            1.70 * s, 0.07 * s, 0.07 * s, border,
+        );
+        add_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.08, zf)), 0.0, yaw, 0.0),
+            1.70 * s, 0.07 * s, 0.07 * s, border,
+        );
+        zs = zs + 2.0;
+    }
+
+    let mut row: i32 = 0;
+    while row < 6 {
+        let ry = 1.35 + (row as f64) * 1.19;
+        let rp = 0.5 + 0.5 * (time * 2.6 + (row as f64) * 0.95).sin();
+        let row_mat = PBRMaterial::new(neon_col)
+            .with_emissive(neon_col, 1.0 + 2.9 * rp);
+        let mut face: f64 = -1.0;
+        while face <= 1.0 {
+            let zf = face * 0.34;
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, ry + 0.22, zf)), 0.0, yaw, 0.0),
+                1.08 * s, 0.13 * s, 0.08 * s, row_mat,
+            );
+            let lx = if row % 2 == 0 { -0.17 } else { 0.17 };
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(lx, ry - 0.22, zf)), 0.0, yaw, 0.0),
+                0.68 * s, 0.13 * s, 0.08 * s, row_mat,
+            );
+            let vx = if row % 2 == 0 { 0.44 } else { -0.44 };
+            add_box(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(vx, ry - 0.02, zf)), 0.0, yaw, 0.0),
+                0.13 * s, 0.60 * s, 0.08 * s, row_mat,
+            );
+            if row % 3 == 0 {
+                add_box(
+                    scene,
+                    xf_at(v_pos(pos, yaw, s, Vec3::new(0.08, ry, zf)), 0.0, yaw, 0.0),
+                    0.48 * s, 0.12 * s, 0.08 * s, row_mat,
+                );
+            } else if row % 3 == 1 {
+                add_box(
+                    scene,
+                    xf_at(v_pos(pos, yaw, s, Vec3::new(-0.12, ry + 0.02, zf)), 0.0, yaw, 0.0),
+                    0.42 * s, 0.12 * s, 0.08 * s, row_mat,
+                );
+            } else {
+                add_box(
+                    scene,
+                    xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, ry + 0.04, zf)), 0.0, yaw, 0.0),
+                    0.60 * s, 0.12 * s, 0.08 * s, row_mat,
+                );
+            }
+            face = face + 2.0;
+        }
+        row += 1;
+    }
+
+    let scan_y = 0.98 + ((time * 1.2) % 1.0) * 6.90;
+    let mut scan_face: f64 = -1.0;
+    while scan_face <= 1.0 {
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(0.0, scan_y, scan_face * 0.40)),
+                0.0, yaw, 0.0,
+            ),
+            1.62 * s, 0.055 * s, 0.07 * s, scan_mat,
+        );
+        scan_face = scan_face + 2.0;
+    }
+
+    let mut uplight: f64 = -1.0;
+    while uplight <= 1.0 {
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(uplight * 0.86, 0.76, 0.62)),
+                0.0, yaw, 0.0,
+            ),
+            0.07 * s, Vec3::new(1.0, 0.70, 1.0), beacon,
+        );
+        uplight = uplight + 2.0;
+    }
+}
+
+pub fn lego_robot_helper(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let s = scale;
+    let shell = pbr(paint, 0.28, 0.38, 0);
+    let dark = pbr(Color::new(0.09, 0.10, 0.13), 0.38, 0.78, 0);
+    let white = pbr(Color::new(0.86, 0.88, 0.92), 0.35, 0.18, 0);
+    let steel = pbr(Color::new(0.62, 0.66, 0.72), 0.22, 0.94, 0);
+    let eye = PBRMaterial::new(Color::new(0.15, 0.88, 1.0))
+        .with_emissive(Color::new(0.10, 0.82, 1.0), 4.0);
+    let status = PBRMaterial::new(Color::new(1.0, 0.55, 0.12))
+        .with_emissive(Color::new(1.0, 0.42, 0.08), 2.8);
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.36, 0.0)), 0.0, yaw, 0.0),
+        1.15 * s, 0.38 * s, 1.35 * s, 0.12 * s, dark,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.56, 0.0)), 0.0, yaw, 0.0),
+        0.96 * s, 0.20 * s, 1.10 * s, 0.08 * s, shell,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.34, 0.70)), 0.0, yaw, 0.0),
+        0.78 * s, 0.14 * s, 0.10 * s, 0.04 * s, steel,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.34, -0.70)), 0.0, yaw, 0.0),
+        0.78 * s, 0.14 * s, 0.10 * s, 0.04 * s, steel,
+    );
+
+    let mut sx: f64 = -1.0;
+    while sx <= 1.0 {
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            add_cc_wheel(
+                scene, pos, yaw, s,
+                Vec3::new(sx * 0.56, 0.26, sz * 0.42),
+                0.26, 0.18,
+            );
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.80, 0.0)), 0.0, yaw, 0.0),
+        0.34 * s, 0.28 * s, steel,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.22, 0.0)), 0.0, yaw, 0.0),
+        0.88 * s, 0.88 * s, 0.70 * s, 0.18 * s, shell,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.12, 0.36)), 0.0, yaw, 0.0),
+        0.62 * s, 0.40 * s, 0.07 * s, 0.03 * s, white,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.32, 0.405)), 0.0, yaw, 0.0),
+        0.40 * s, 0.17 * s, 0.06 * s, 0.02 * s, status,
+    );
+    let mut chest: f64 = -1.0;
+    while chest <= 1.0 {
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(chest * 0.20, 0.99, 0.40)),
+                0.0, yaw, 0.0,
+            ),
+            0.042 * s, Vec3::new(1.0, 1.0, 0.6), eye,
+        );
+        chest = chest + 2.0;
+    }
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.66, 0.0)), 0.0, yaw, 0.0),
+        0.23 * s, 0.08 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.72, 0.0)), 0.0, yaw, 0.0),
+        0.15 * s, 0.16 * s, steel,
+    );
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.12, 0.0)), 0.0, yaw, 0.0),
+        0.92 * s, 0.66 * s, 0.74 * s, 0.20 * s, shell,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.11, 0.34)), 0.0, yaw, 0.0),
+        0.68 * s, 0.42 * s, 0.09 * s, 0.05 * s, dark,
+    );
+    let mut face: f64 = -1.0;
+    while face <= 1.0 {
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(face * 0.17, 2.16, 0.395)),
+                0.0, yaw, 0.0,
+            ),
+            0.075 * s, Vec3::new(1.0, 1.18, 0.62), eye,
+        );
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(face * 0.29, 2.03, 0.385)),
+                0.0, yaw, 0.0,
+            ),
+            0.030 * s, Vec3::new(1.0, 1.0, 0.7), status,
+        );
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(face * 0.49, 2.12, 0.0)),
+                1.5708, yaw + 1.5708, 0.0,
+            ),
+            0.16 * s, 0.12 * s, dark,
+        );
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(face * 0.49, 2.12, 0.0)),
+                1.5708, yaw + 1.5708, 0.0,
+            ),
+            0.09 * s, 0.16 * s, steel,
+        );
+        face = face + 2.0;
+    }
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.97, 0.395)), 0.0, yaw, 0.0),
+        0.22 * s, 0.045 * s, 0.05 * s, 0.02 * s, eye,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 2.49, 0.0)), 0.0, yaw, 0.0),
+        0.42 * s, 0.08 * s, 0.42 * s, 0.03 * s, dark,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.18, 2.60, -0.05)), 0.0, yaw, 0.0),
+        0.03 * s, 0.40 * s, steel,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.18, 2.84, -0.05)), 0.0, yaw, 0.0),
+        0.075 * s, Vec3::new(1.0, 1.0, 1.0), status,
+    );
+
+    let mut arm: f64 = -1.0;
+    while arm <= 1.0 {
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.55, 1.42, 0.0)), 0.0, yaw, 0.0),
+            0.19 * s, Vec3::new(1.0, 1.0, 1.0), dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.68, 1.22, 0.02)), 0.0, yaw, 0.0),
+            0.22 * s, 0.48 * s, 0.26 * s, 0.09 * s, shell,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.72, 0.94, 0.04)), 0.0, yaw, 0.0),
+            0.13 * s, Vec3::new(1.0, 1.0, 1.0), dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.74, 0.66, 0.06)), 0.0, yaw, 0.0),
+            0.24 * s, 0.40 * s, 0.28 * s, 0.09 * s, white,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.74, 0.44, 0.08)), 0.0, yaw, 0.0),
+            0.10 * s, 0.10 * s, steel,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(arm * 0.74, 0.32, 0.08)), 0.0, yaw, 0.0),
+            0.28 * s, 0.22 * s, 0.32 * s, 0.07 * s, dark,
+        );
+        add_round_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(arm * 0.74 - 0.09, 0.21, 0.15)),
+                0.0, yaw, 0.0,
+            ),
+            0.09 * s, 0.17 * s, 0.20 * s, 0.03 * s, steel,
+        );
+        add_round_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(arm * 0.74 + 0.09, 0.21, 0.15)),
+                0.0, yaw, 0.0,
+            ),
+            0.09 * s, 0.17 * s, 0.20 * s, 0.03 * s, steel,
+        );
+        arm = arm + 2.0;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.22, -0.44)), 0.0, yaw, 0.0),
+        0.58 * s, 0.58 * s, 0.26 * s, 0.08 * s, dark,
+    );
+    let mut tank: f64 = -1.0;
+    while tank <= 1.0 {
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tank * 0.18, 1.22, -0.62)),
+                0.0, yaw, 0.0,
+            ),
+            0.085 * s, 0.46 * s, steel,
+        );
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(tank * 0.18, 1.48, -0.62)),
+                0.0, yaw, 0.0,
+            ),
+            0.090 * s, Vec3::new(1.0, 0.55, 1.0), dark,
+        );
+        tank = tank + 2.0;
+    }
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 1.25, -0.59)), 0.0, yaw, 0.0),
+        0.24 * s, 0.05 * s, 0.04 * s, status,
+    );
+}
+
+pub fn lego_drone_landing_pad(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    time: f64,
+) {
+    let s = scale;
+    let pulse = 0.5 + 0.5 * (time * 3.0).sin();
+    let blink = 0.5 + 0.5 * (time * 5.5).sin();
+    let hover = (time * 2.1).sin() * 0.09;
+    let spin = time * 7.0;
+
+    let concrete = pbr(Color::new(0.40, 0.41, 0.45), 0.80, 0.0, 5);
+    let pad = pbr(Color::new(0.15, 0.16, 0.20), 0.58, 0.35, 0);
+    let edge = pbr(Color::new(0.08, 0.09, 0.12), 0.38, 0.78, 0);
+    let steel = pbr(Color::new(0.62, 0.66, 0.72), 0.22, 0.94, 0);
+    let white = pbr(Color::new(0.90, 0.91, 0.94), 0.40, 0.08, 0);
+    let yellow = pbr(Color::new(0.95, 0.66, 0.08), 0.46, 0.10, 0);
+    let drone_body = pbr(Color::new(0.82, 0.84, 0.88), 0.30, 0.38, 0);
+    let rotor = pbr(Color::new(0.16, 0.18, 0.22), 0.35, 0.55, 0);
+    let glass = PBRMaterial::glass(Color::new(0.22, 0.55, 0.72), 1.45).with_roughness(0.04);
+    let cyan = PBRMaterial::new(Color::new(0.10, 0.82, 1.0))
+        .with_emissive(Color::new(0.08, 0.78, 1.0), 2.0 + 1.6 * pulse);
+    let amber = PBRMaterial::new(Color::new(1.0, 0.42, 0.08))
+        .with_emissive(Color::new(1.0, 0.36, 0.05), 1.6 + 2.0 * blink);
+    let lamp = PBRMaterial::new(Color::new(1.0, 0.95, 0.82))
+        .with_emissive(Color::new(1.0, 0.90, 0.68), 3.0);
+
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.18, 0.0)), 0.0, yaw, 0.0),
+        3.45 * s, 0.36 * s, concrete,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.46, 0.0)), 0.0, yaw, 0.0),
+        3.18 * s, 0.22 * s, pad,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.60, 0.0)), 0.0, yaw, 0.0),
+        2.98 * s, 0.08 * s, edge,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.54, 0.0)), 0.0, yaw, 0.0),
+        3.26 * s, 0.12 * s, edge,
+    );
+    add_cylinder(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.66, 0.0)), 0.0, yaw, 0.0),
+        2.80 * s, 0.04 * s, yellow,
+    );
+
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(-0.52, 0.68, 0.0)), 0.0, yaw, 0.0),
+        0.24 * s, 0.045 * s, 1.30 * s, white,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.52, 0.68, 0.0)), 0.0, yaw, 0.0),
+        0.24 * s, 0.045 * s, 1.30 * s, white,
+    );
+    add_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.68, 0.0)), 0.0, yaw, 0.0),
+        1.12 * s, 0.045 * s, 0.24 * s, white,
+    );
+
+    let mut q: i32 = 0;
+    while q < 4 {
+        let ang = 0.785398 + (q as f64) * 1.5708;
+        let lx = ang.sin() * 2.10;
+        let lz = ang.cos() * 2.10;
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(lx, 0.665, lz)),
+                0.0, yaw + ang, 0.0,
+            ),
+            0.56 * s, 0.045 * s, 0.22 * s, yellow,
+        );
+        q += 1;
+    }
+
+    let mut l: i32 = 0;
+    while l < 16 {
+        let ang = (l as f64) * 0.392699;
+        let lx = ang.sin() * 3.10;
+        let lz = ang.cos() * 3.10;
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.66, lz)), 0.0, yaw, 0.0),
+            0.13 * s, 0.10 * s, edge,
+        );
+        if l % 2 == 0 {
+            add_sphere(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.735, lz)), 0.0, yaw, 0.0),
+                0.085 * s, Vec3::new(1.0, 0.85, 1.0), cyan,
+            );
+        } else {
+            add_sphere(
+                scene,
+                xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.735, lz)), 0.0, yaw, 0.0),
+                0.085 * s, Vec3::new(1.0, 0.85, 1.0), amber,
+            );
+        }
+        l += 1;
+    }
+
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, 0.325, 4.15)), 0.255, yaw, 0.0),
+        1.86 * s, 0.14 * s, 2.25 * s, 0.05 * s, edge,
+    );
+    let mut curb: f64 = -1.0;
+    while curb <= 1.0 {
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(curb * 0.96, 0.42, 4.15)),
+                0.255, yaw, 0.0,
+            ),
+            0.10 * s, 0.15 * s, 2.20 * s, yellow,
+        );
+        curb = curb + 2.0;
+    }
+    let mut stripe: i32 = -1;
+    while stripe <= 1 {
+        let t = (stripe as f64) * 0.65;
+        add_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(0.0, 0.40 - t * 0.252, 4.15 + t)),
+                0.255, yaw, 0.0,
+            ),
+            1.55 * s, 0.035 * s, 0.22 * s, yellow,
+        );
+        stripe += 1;
+    }
+
+    let mut mast: i32 = 0;
+    while mast < 4 {
+        let ang = 0.785398 + (mast as f64) * 1.5708;
+        let lx = ang.sin() * 3.75;
+        let lz = ang.cos() * 3.75;
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 0.08, lz)), 0.0, yaw, 0.0),
+            0.20 * s, 0.16 * s, concrete,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 1.34, lz)), 0.0, yaw, 0.0),
+            0.09 * s, 2.60 * s, edge,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 2.68, lz)), 0.0, yaw, 0.0),
+            0.14 * s, 0.10 * s, steel,
+        );
+        add_sphere(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(lx * 0.94, 2.56, lz * 0.94)),
+                0.0, yaw, 0.0,
+            ),
+            0.15 * s, Vec3::new(1.0, 0.85, 1.0), lamp,
+        );
+        add_sphere(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, 2.80, lz)), 0.0, yaw, 0.0),
+            0.065 * s, Vec3::new(1.0, 1.0, 1.0), amber,
+        );
+        mast += 1;
+    }
+
+    let dy = 3.10 + hover;
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy - 0.14, 0.0)), 0.0, yaw, 0.0),
+        0.64 * s, 0.18 * s, 0.64 * s, 0.08 * s, edge,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy, 0.0)), 0.0, yaw, 0.0),
+        0.86 * s, 0.28 * s, 0.86 * s, 0.15 * s, drone_body,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy + 0.15, 0.0)), 0.0, yaw, 0.0),
+        0.26 * s, Vec3::new(1.0, 0.58, 1.0), glass,
+    );
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy - 0.02, 0.44)), 0.0, yaw, 0.0),
+        0.10 * s, Vec3::new(1.0, 1.0, 0.65), cyan,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy, 0.0)), 0.0, yaw, 0.0),
+        2.10 * s, 0.075 * s, 0.14 * s, 0.03 * s, rotor,
+    );
+    add_round_box(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy, 0.0)), 0.0, yaw, 0.0),
+        0.14 * s, 0.075 * s, 2.10 * s, 0.03 * s, rotor,
+    );
+
+    let mut pod: i32 = 0;
+    while pod < 4 {
+        let ang = (pod as f64) * 1.5708;
+        let lx = ang.sin() * 0.95;
+        let lz = ang.cos() * 0.95;
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, dy + 0.04, lz)), 0.0, yaw, 0.0),
+            0.15 * s, 0.16 * s, edge,
+        );
+        add_cylinder(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, dy + 0.13, lz)), 0.0, yaw, 0.0),
+            0.20 * s, 0.05 * s, steel,
+        );
+        let sa = spin + (pod as f64) * 0.7;
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, dy + 0.18, lz)), 0.0, yaw + sa, 0.0),
+            0.62 * s, 0.035 * s, 0.075 * s, 0.015 * s, rotor,
+        );
+        add_round_box(
+            scene,
+            xf_at(v_pos(pos, yaw, s, Vec3::new(lx, dy + 0.18, lz)), 0.0, yaw + sa, 0.0),
+            0.075 * s, 0.035 * s, 0.62 * s, 0.015 * s, rotor,
+        );
+        pod += 1;
+    }
+
+    let mut skid: f64 = -1.0;
+    while skid <= 1.0 {
+        add_round_box(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(skid * 0.34, dy - 0.30, 0.0)),
+                0.0, yaw, 0.0,
+            ),
+            0.09 * s, 0.09 * s, 0.98 * s, 0.035 * s, edge,
+        );
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(skid * 0.34, dy - 0.23, 0.30)),
+                0.0, yaw, 0.0,
+            ),
+            0.035 * s, 0.22 * s, steel,
+        );
+        add_cylinder(
+            scene,
+            xf_at(
+                v_pos(pos, yaw, s, Vec3::new(skid * 0.34, dy - 0.23, -0.30)),
+                0.0, yaw, 0.0,
+            ),
+            0.035 * s, 0.22 * s, steel,
+        );
+        skid = skid + 2.0;
+    }
+    add_sphere(
+        scene,
+        xf_at(v_pos(pos, yaw, s, Vec3::new(0.0, dy - 0.26, 0.0)), 0.0, yaw, 0.0),
+        0.10 * s, Vec3::new(1.0, 0.60, 1.0), amber,
+    );
+}

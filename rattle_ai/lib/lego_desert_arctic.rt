@@ -1,0 +1,465 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Desert & Arctic LEGO Builders
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn m_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn m_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(m_rot(local.scale(scale), yaw))
+}
+
+/// Bedouin desert tent with guy ropes, rugs, cushions and lanterns
+pub fn lego_bedouin_tent(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, fabric_col: Color) {
+    let fabric = pbr(fabric_col, 0.86, 0.0, 0);
+    let fabric_dark = pbr(Color::new(fabric_col.r * 0.72, fabric_col.g * 0.72, fabric_col.b * 0.72), 0.88, 0.0, 0);
+    let wood = pbr(Color::new(0.46, 0.30, 0.16), 0.72, 0.0, 2);
+    let rope = pbr(Color::new(0.78, 0.68, 0.48), 0.90, 0.0, 0);
+    let rug = pbr(Color::new(0.68, 0.16, 0.14), 0.92, 0.0, 0);
+    let gold = pbr(Color::new(0.95, 0.76, 0.26), 0.22, 0.88, 0);
+    let glow = PBRMaterial::new(Color::new(1.0, 0.78, 0.36)).with_emissive(Color::new(1.0, 0.68, 0.24), 3.0);
+    // Main stretched tent roof
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.35, 0.0)), 0.0, yaw, 0.0), 6.4 * scale, 0.16 * scale, 8.2 * scale, 0.05 * scale, fabric);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.92, 0.0)), 0.0, yaw, 0.0), 3.4 * scale, 0.14 * scale, 7.0 * scale, 0.05 * scale, fabric_dark);
+    // Sloped side awnings
+    let mut side = -1.0;
+    while side <= 1.0 {
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(side * 3.35, 1.72, 0.0)), 0.0, yaw, 0.42 * side), 0.14 * scale, 1.55 * scale, 7.6 * scale, fabric);
+        // Back wall
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(side * 2.4, 1.25, -3.55)), 0.0, yaw, 0.0), 1.9 * scale, 2.2 * scale, 0.12 * scale, fabric_dark);
+        side = side + 2.0;
+    }
+    // Tent poles
+    let mut k = 0;
+    while k < 4 {
+        let kf = k as f64;
+        let px = (kf - 1.5) * 2.2;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(px * 1.45, 1.55, 3.3)), 0.0, yaw, 0.0), 0.09 * scale, 3.1 * scale, wood);
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(px * 1.6, 1.3, -3.3)), 0.0, yaw, 0.0), 0.08 * scale, 2.6 * scale, wood);
+        k += 1;
+    }
+    // Guy ropes to pegs
+    let mut g = 0;
+    while g < 4 {
+        let gf = g as f64;
+        let gx = (gf - 1.5) * 2.6;
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(gx * 1.5, 1.1, 4.3)), 0.0, yaw, 0.62), 0.05 * scale, 2.4 * scale, 0.05 * scale, rope);
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(gx * 1.5, 0.4, 5.15)), 0.25, yaw, 0.0), 0.07 * scale, 0.8 * scale, wood);
+        g += 1;
+    }
+    // Interior rug and cushions
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.05, 0.4)), 0.0, yaw, 0.0), 4.8 * scale, 0.10 * scale, 5.6 * scale, 0.03 * scale, rug);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.09, 0.4)), 0.0, yaw, 0.0), 3.6 * scale, 0.06 * scale, 4.4 * scale, 0.03 * scale, gold);
+    let mut c = 0;
+    while c < 3 {
+        let cf = c as f64;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-1.7 + cf * 1.7, 0.42, -1.9)), 0.0, yaw + cf * 0.2, 0.0), 1.1 * scale, 0.45 * scale, 0.8 * scale, 0.16 * scale, fabric);
+        c += 1;
+    }
+    // Hanging lanterns
+    let mut l = 0;
+    while l < 2 {
+        let lf = l as f64;
+        let lx = -1.4 + lf * 2.8;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(lx, 2.62, 0.9)), 0.0, yaw, 0.0), 0.03 * scale, 0.55 * scale, rope);
+        add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(lx, 2.25, 0.9)), 0.0, yaw, 0.0), 0.22 * scale, Vec3::new(1.0, 1.15, 1.0), glow);
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(lx, 2.47, 0.9)), 0.0, yaw, 0.0), 0.15 * scale, 0.08 * scale, gold);
+        l += 1;
+    }
+}
+
+/// Desert oasis stone well with winch, bucket and palm shade
+pub fn lego_oasis_well(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.78, 0.68, 0.52), 0.76, 0.0, 4);
+    let stone_dark = pbr(Color::new(0.60, 0.51, 0.39), 0.80, 0.0, 4);
+    let wood = pbr(Color::new(0.42, 0.27, 0.15), 0.74, 0.0, 2);
+    let rope = pbr(Color::new(0.82, 0.72, 0.52), 0.92, 0.0, 0);
+    let water = PBRMaterial::new(Color::new(0.16, 0.52, 0.62)).with_emissive(Color::new(0.08, 0.32, 0.42), 0.6);
+    let leaf = pbr(Color::new(0.22, 0.48, 0.18), 0.78, 0.0, 0);
+    // Circular stone well curb
+    let mut i = 0;
+    while i < 10 {
+        let fi = i as f64;
+        let a = fi * 0.62832;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(a.sin() * 1.55, 0.55, a.cos() * 1.55)), 0.0, yaw + a, 0.0), 0.72 * scale, 0.95 * scale, 0.55 * scale, 0.06 * scale, stone);
+        if i - (i / 2) * 2 == 0 {
+            add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(a.sin() * 1.55, 1.12, a.cos() * 1.55)), 0.0, yaw + a, 0.0), 0.76 * scale, 0.20 * scale, 0.60 * scale, 0.05 * scale, stone_dark);
+        }
+        i += 1;
+    }
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.28, 0.0)), 0.0, yaw, 0.0), 1.42 * scale, 0.30 * scale, water);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.80, 0.0)), 0.0, yaw, 0.0), 1.30 * scale, 0.45 * scale, stone_dark);
+    // Two timber posts + cross beam + winch
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 1.85, 1.75, 0.0)), 0.0, yaw, 0.0), 0.26 * scale, 3.5 * scale, 0.26 * scale, wood);
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 1.85, 3.38, 0.0)), 0.0, yaw, 0.0), 0.42 * scale, 0.20 * scale, 0.42 * scale, wood);
+        s = s + 2.0;
+    }
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.10, 0.0)), 0.0, yaw, 1.5708), 0.16 * scale, 3.9 * scale, wood);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.10, 0.0)), 0.0, yaw, 1.5708), 0.30 * scale, 0.45 * scale, stone_dark);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.35, 0.0)), 0.0, yaw, 0.0), 0.06 * scale, 1.5 * scale, rope);
+    // Bucket
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, 0.0)), 0.0, yaw, 0.0), 0.32 * scale, 0.55 * scale, wood);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.90, 0.0)), 0.0, yaw, 0.0), 0.34 * scale, 0.06 * scale, stone_dark);
+    // Small roof over well
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.72, 0.0)), 0.0, yaw, 0.0), 4.6 * scale, 0.16 * scale, 2.4 * scale, 0.05 * scale, wood);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.28, 0.0)), 0.0, yaw, 0.0), 2.5 * scale, 1.1 * scale, leaf);
+    // Trough beside well
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9, 0.35, 0.6)), 0.0, yaw, 0.0), 1.9 * scale, 0.65 * scale, 0.9 * scale, 0.08 * scale, stone);
+    add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9, 0.68, 0.6)), 0.0, yaw, 0.0), 1.55 * scale, 0.08 * scale, 0.58 * scale, water);
+}
+
+/// Monumental sandstone pyramid gate flanked by obelisks
+pub fn lego_sand_pyramid_gate(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let sand = pbr(Color::new(0.86, 0.72, 0.48), 0.74, 0.0, 4);
+    let sand_dark = pbr(Color::new(0.68, 0.54, 0.34), 0.78, 0.0, 4);
+    let gold = pbr(Color::new(0.96, 0.78, 0.26), 0.18, 0.92, 0);
+    let glow = PBRMaterial::new(Color::new(0.36, 0.84, 0.86)).with_emissive(Color::new(0.24, 0.72, 0.78), 2.6);
+    // Base platform
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.35, 0.0)), 0.0, yaw, 0.0), 9.6 * scale, 0.70 * scale, 3.6 * scale, 0.08 * scale, sand_dark);
+    // Tapered pylon towers
+    let mut k = 0;
+    while k < 5 {
+        let kf = k as f64;
+        let w = 3.1 - kf * 0.42;
+        let h = 1.35;
+        let ty = 1.35 + kf * 1.30;
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 2.95, ty, 0.0)), 0.0, yaw, 0.0), w * scale, h * scale, (2.4 - kf * 0.30) * scale, 0.06 * scale, sand);
+            s = s + 2.0;
+        }
+        k += 1;
+    }
+    // Gate lintel and glowing portal
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 5.35, 0.0)), 0.0, yaw, 0.0), 3.5 * scale, 0.90 * scale, 1.7 * scale, 0.08 * scale, sand_dark);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 6.30, 0.0)), 0.0, yaw, 0.0), 4.1 * scale, 0.42 * scale, 1.95 * scale, 0.06 * scale, gold);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.55, 0.0)), 0.0, yaw, 0.0), 2.1 * scale, 3.9 * scale, 0.5 * scale, 0.06 * scale, glow);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.78, 0.0)), 0.0, yaw, 0.0), 2.5 * scale, 0.45 * scale, 0.85 * scale, 0.06 * scale, sand_dark);
+    // Flanking obelisks
+    let mut o = 0;
+    while o < 2 {
+        let s = -1.0 + (o as f64) * 2.0;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 5.2, 2.1, 1.5)), 0.0, yaw, 0.0), 0.72 * scale, 4.2 * scale, 0.72 * scale, 0.05 * scale, sand);
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(s * 5.2, 4.66, 1.5)), 0.0, yaw, 0.0), 0.52 * scale, 0.95 * scale, gold);
+        o += 1;
+    }
+    // Pyramidion cap over the gate
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 7.55, 0.0)), 0.0, yaw, 0.0), 2.4 * scale, 2.2 * scale, sand);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 8.72, 0.0)), 0.0, yaw, 0.0), 0.34 * scale, Vec3::new(1.0, 1.25, 1.0), gold);
+    // Stepped stairs
+    let mut st = 0;
+    while st < 3 {
+        let stf = st as f64;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.18 + stf * 0.30, 2.2 + stf * 0.42)), 0.0, yaw, 0.0), 3.6 * scale, 0.30 * scale, 0.6 * scale, 0.04 * scale, sand_dark);
+        st += 1;
+    }
+}
+
+/// Arctic research station with insulated dome, solar array and radar mast
+pub fn lego_arctic_station(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let hull = pbr(Color::new(0.90, 0.93, 0.96), 0.42, 0.10, 0);
+    let orange = pbr(Color::new(0.94, 0.42, 0.12), 0.48, 0.05, 0);
+    let steel = pbr(Color::new(0.56, 0.62, 0.68), 0.34, 0.75, 0);
+    let dark = pbr(Color::new(0.16, 0.20, 0.26), 0.52, 0.20, 0);
+    let glass = PBRMaterial::new(Color::new(0.94, 0.84, 0.46)).with_emissive(Color::new(1.0, 0.78, 0.32), 2.4);
+    let panel = PBRMaterial::new(Color::new(0.12, 0.24, 0.48)).with_emissive(Color::new(0.08, 0.18, 0.42), 0.8);
+    // Stilts
+    let mut i = 0;
+    while i < 4 {
+        let fi = i as f64;
+        let sx = -1.0 + (fi - (fi / 2.0).floor() * 2.0) * 2.0;
+        let sz = -1.0 + ((fi / 2.0).floor()) * 2.0;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(sx * 2.1, 0.65, sz * 1.8)), 0.0, yaw, 0.0), 0.24 * scale, 1.3 * scale, steel);
+        i += 1;
+    }
+    // Main habitat cylinder
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.45, 0.0)), 0.0, yaw, 0.0), 5.4 * scale, 0.35 * scale, 4.6 * scale, 0.10 * scale, dark);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, 0.0)), 0.0, yaw, 0.0), 2.75 * scale, 3.0 * scale, hull);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 3.05, 0.0)), 0.0, yaw, 0.0), 2.76 * scale, Vec3::new(1.0, 1.0, 0.96), hull);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.72, 0.0)), 0.0, yaw, 0.0), 2.25 * scale, 0.55 * scale, orange);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 5.75, 0.0)), 0.0, yaw, 0.0), 2.10 * scale, 1.55 * scale, hull);
+    // Glowing portholes
+    let mut w = 0;
+    while w < 4 {
+        let wf = w as f64;
+        let a = wf * 1.5708 + 0.7854;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(a.sin() * 2.66, 3.15, a.cos() * 2.56)), 0.0, yaw + a, 0.0), 1.05 * scale, 0.62 * scale, 0.16 * scale, 0.05 * scale, glass);
+        w += 1;
+    }
+    // Airlock tunnel
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.35, 3.25)), 0.0, yaw, 0.0), 1.6 * scale, 2.1 * scale, 1.5 * scale, 0.08 * scale, orange);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.15, 4.02)), 0.0, yaw, 0.0), 0.85 * scale, 1.7 * scale, 0.12 * scale, 0.06 * scale, glass);
+    // Radar mast
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 7.35, 0.0)), 0.0, yaw, 0.0), 0.13 * scale, 3.6 * scale, steel);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 6.85, 0.0)), 0.0, yaw, 0.0), 0.55 * scale, 0.42 * scale, orange);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 9.35, 0.25)), 0.2, yaw, 0.0), 0.75 * scale, Vec3::new(1.0, 0.68, 0.35), hull);
+    // Solar array
+    let mut p = 0;
+    while p < 3 {
+        let pf = p as f64;
+        let px = -3.9 - pf * 1.35;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(px, 1.15, 0.0)), 0.0, yaw, 0.0), 0.10 * scale, 2.3 * scale, steel);
+        add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(px, 2.38, 0.0)), 0.0, yaw, 0.0), 1.15 * scale, 0.08 * scale, 2.6 * scale, panel);
+        p += 1;
+    }
+    // Antenna dish
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.6, 1.25, -1.6)), 0.0, yaw, 0.0), 0.12 * scale, 2.5 * scale, steel);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.62, 2.75, -1.55)), 0.55, yaw, 0.0), 0.78 * scale, Vec3::new(0.42, 0.85, 1.0), hull);
+}
+
+/// Crystalline ice palace with glowing frozen spires
+pub fn lego_ice_palace(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let ice = pbr(Color::new(0.68, 0.86, 0.96), 0.18, 0.10, 0);
+    let ice_deep = pbr(Color::new(0.44, 0.68, 0.90), 0.14, 0.16, 0);
+    let snow = pbr(Color::new(0.94, 0.97, 1.0), 0.62, 0.0, 0);
+    let glow = PBRMaterial::new(Color::new(0.42, 0.88, 1.0)).with_emissive(Color::new(0.32, 0.78, 1.0), 3.2);
+    let glow_core = PBRMaterial::new(Color::new(0.70, 0.94, 1.0)).with_emissive(Color::new(0.55, 0.88, 1.0), 3.8);
+    // Frozen plinth
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.35, 0.0)), 0.0, yaw, 0.0), 4.4 * scale, 0.70 * scale, snow);
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.80, 0.0)), 0.0, yaw, 0.0), 3.8 * scale, 0.30 * scale, ice);
+    // Central spire stack
+    let mut k = 0;
+    while k < 4 {
+        let kf = k as f64;
+        let r = 1.9 - kf * 0.36;
+        let ty = 1.75 + kf * 1.35;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty, 0.0)), 0.0, yaw + kf * 0.35, 0.0), r * scale, 1.35 * scale, ice);
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty + 0.65, 0.0)), 0.0, yaw + kf * 0.35, 0.0), (r + 0.16) * scale, 0.18 * scale, snow);
+        k += 1;
+    }
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 7.65, 0.0)), 0.0, yaw, 0.0), 0.95 * scale, 2.7 * scale, ice_deep);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 9.05, 0.0)), 0.0, yaw, 0.0), 0.36 * scale, Vec3::new(1.0, 1.4, 1.0), glow_core);
+    // Ring of leaning crystal towers
+    let mut i = 0;
+    while i < 6 {
+        let fi = i as f64;
+        let a = fi * 1.0472;
+        let tx = a.sin() * 3.05;
+        let tz = a.cos() * 3.05;
+        let th = 3.4 + (fi - (fi / 3.0).floor() * 3.0) * 0.9;
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(tx, th * 0.55 + 0.6, tz)), 0.0, yaw + a, 0.0), 0.72 * scale, th * scale, ice);
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(tx, 0.9, tz)), 0.0, yaw + a, 0.0), 0.82 * scale, 0.8 * scale, ice_deep);
+        if i - (i / 2) * 2 == 0 {
+            add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(tx, th + 0.78, tz)), 0.0, yaw, 0.0), 0.20 * scale, Vec3::new(1.0, 1.5, 1.0), glow);
+        }
+        i += 1;
+    }
+    // Grand entrance arch (front, +Z)
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-1.35, 2.05, 2.25)), 0.0, yaw, 0.0), 0.85 * scale, 3.5 * scale, 0.95 * scale, 0.10 * scale, ice_deep);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(1.35, 2.05, 2.25)), 0.0, yaw, 0.0), 0.85 * scale, 3.5 * scale, 0.95 * scale, 0.10 * scale, ice_deep);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-1.35, 4.35, 2.25)), 0.0, yaw, 0.0), 0.62 * scale, 1.15 * scale, ice);
+    add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(1.35, 4.35, 2.25)), 0.0, yaw, 0.0), 0.62 * scale, 1.15 * scale, ice);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 4.15, 2.25)), 0.0, yaw, 0.0), 3.15 * scale, 0.62 * scale, 0.85 * scale, 0.10 * scale, snow);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.65, 1.78)), 0.0, yaw, 0.0), 1.75 * scale, 2.5 * scale, 0.14 * scale, 0.04 * scale, glow);
+}
+
+/// Arching glacier ice bridge with icicles and snow-capped railings
+pub fn lego_glacier_bridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let ice = pbr(Color::new(0.64, 0.84, 0.96), 0.20, 0.08, 0);
+    let ice_deep = pbr(Color::new(0.38, 0.62, 0.86), 0.16, 0.12, 0);
+    let snow = pbr(Color::new(0.95, 0.97, 1.0), 0.60, 0.0, 0);
+    let glow = PBRMaterial::new(Color::new(0.50, 0.88, 1.0)).with_emissive(Color::new(0.36, 0.78, 1.0), 2.2);
+    // Spanning bridge deck in two arch halves
+    let mut k = 0;
+    while k < 7 {
+        let kf = k as f64;
+        let t = (kf - 3.0) / 3.0;
+        let bx = t * 6.6;
+        let by = 2.95 - (t * 1.5708).cos() * 1.55;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by, 0.0)), 0.0, yaw, 0.0), 1.18 * scale, 0.62 * scale, 2.5 * scale, 0.14 * scale, ice);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by + 0.36, 0.0)), 0.0, yaw, 0.0), 1.10 * scale, 0.14 * scale, 2.35 * scale, 0.06 * scale, snow);
+        // Underside ice keel
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by - 0.72, 0.0)), 3.1416, yaw, 0.0), 0.62 * scale, 0.85 * scale, ice_deep);
+        k += 1;
+    }
+    // Side railings with posts
+    let mut r = 0;
+    while r < 6 {
+        let rf = r as f64;
+        let t = (rf - 2.5) / 3.0;
+        let bx = t * 6.4;
+        let by = 2.95 - (t * 1.5708).cos() * 1.55;
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by + 0.95, s * 1.12)), 0.0, yaw, 0.0), 0.10 * scale, 1.25 * scale, ice_deep);
+            add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by + 1.62, s * 1.12)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 1.15, 1.0), glow);
+            s = s + 2.0;
+        }
+        r += 1;
+    }
+    // End piers
+    let mut p = -1.0;
+    while p <= 1.0 {
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(p * 6.9, 0.9, 0.0)), 0.0, yaw, 0.0), 1.7 * scale, 1.8 * scale, 3.1 * scale, 0.12 * scale, ice_deep);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(p * 6.9, 1.92, 0.0)), 0.0, yaw, 0.0), 1.95 * scale, 0.30 * scale, 3.35 * scale, 0.08 * scale, snow);
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(p * 6.9, 2.65, 1.45)), 0.0, yaw, 0.0), 0.45 * scale, 1.2 * scale, ice);
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(p * 6.9, 2.65, -1.45)), 0.0, yaw, 0.0), 0.45 * scale, 1.2 * scale, ice);
+        p = p + 2.0;
+    }
+    // Hanging icicles along deck edges
+    let mut ic = 0;
+    while ic < 8 {
+        let icf = ic as f64;
+        let t = (icf - 3.5) / 3.5;
+        let bx = t * 5.6;
+        let by = 2.95 - (t * 1.5708).cos() * 1.55 - 0.55;
+        let zs = -1.0 + (icf - (icf / 2.0).floor() * 2.0) * 2.0;
+        let mut icicle_mat = ice;
+        if ic - (ic / 3) * 3 == 0 {
+            icicle_mat = glow;
+        }
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(bx, by, zs * 1.05)), 3.1416, yaw, 0.0), 0.14 * scale, 0.85 * scale, icicle_mat);
+        ic += 1;
+    }
+}
+
+/// Snow sled with curved runners, slatted deck, mast and gift cargo
+pub fn lego_snow_sled(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color) {
+    let body = pbr(paint, 0.44, 0.06, 0);
+    let trim = pbr(Color::new(0.96, 0.86, 0.42), 0.26, 0.72, 0);
+    let steel = pbr(Color::new(0.66, 0.70, 0.76), 0.28, 0.86, 0);
+    let wood = pbr(Color::new(0.50, 0.34, 0.20), 0.70, 0.0, 2);
+    let snow = pbr(Color::new(0.95, 0.97, 1.0), 0.66, 0.0, 0);
+    let red = pbr(Color::new(0.82, 0.16, 0.14), 0.52, 0.0, 0);
+    let green = pbr(Color::new(0.16, 0.54, 0.28), 0.52, 0.0, 0);
+    // Runners (curved front curl via stacked segments)
+    let mut s = -1.0;
+    while s <= 1.0 {
+        let off = s * 0.52;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(off, 0.18, 0.1)), 0.0, yaw, 0.0), 0.14 * scale, 0.14 * scale, 4.2 * scale, 0.04 * scale, steel);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(off, 0.36, 2.22)), 0.0, yaw, 0.0), 0.14 * scale, 0.14 * scale, 0.62 * scale, 0.04 * scale, steel);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(off, 0.68, 2.50)), 0.0, yaw, 0.0), 0.14 * scale, 0.14 * scale, 0.60 * scale, 0.04 * scale, steel);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(off, 1.02, 2.56)), 0.0, yaw, 0.0), 0.14 * scale, 0.52 * scale, 0.14 * scale, 0.04 * scale, steel);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(off, 0.50, 0.1)), 0.0, yaw, 0.0), 0.10 * scale, 0.36 * scale, 4.1 * scale, 0.03 * scale, body);
+        s = s + 2.0;
+    }
+    add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.56, 0.1)), 0.0, yaw, 0.0), 0.05 * scale, 2.4 * scale, 0.09 * scale, trim);
+    // Deck slats
+    let mut k = 0;
+    while k < 7 {
+        let kf = k as f64;
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 0.84, -1.85 + kf * 0.58)), 0.0, yaw, 0.0), 1.35 * scale, 0.12 * scale, 0.42 * scale, 0.03 * scale, wood);
+        k += 1;
+    }
+    // Side rails and back rest
+    let mut side = -1.0;
+    while side <= 1.0 {
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(side * 0.68, 1.02, -0.4)), 0.0, yaw, 0.0), 0.10 * scale, 0.32 * scale, 3.4 * scale, 0.04 * scale, body);
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(side * 0.68, 1.20, 0.6)), 0.0, yaw, 0.0), 0.12 * scale, 0.08 * scale, 2.6 * scale, 0.03 * scale, trim);
+        side = side + 2.0;
+    }
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.45, -1.95)), 0.0, yaw, 0.0), 1.42 * scale, 1.25 * scale, 0.14 * scale, 0.05 * scale, body);
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 2.12, -1.95)), 0.0, yaw, 0.0), 1.50 * scale, 0.18 * scale, 0.20 * scale, 0.05 * scale, trim);
+    // Cargo crates
+    add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(-0.35, 1.26, -0.75)), 0.0, yaw, 0.08), 0.62 * scale, 0.62 * scale, 0.62 * scale, red);
+    add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.38, 1.20, -0.60)), 0.0, yaw, -0.10), 0.52 * scale, 0.50 * scale, 0.52 * scale, green);
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.30, 1.74, -0.60)), 0.0, yaw, 0.0), 0.34 * scale, Vec3::new(1.0, 0.42, 1.0), snow);
+    // Push handle
+    let mut h = -1.0;
+    while h <= 1.0 {
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(h * 0.72, 1.30, -2.42)), 0.0, yaw, 0.0), 0.06 * scale, 1.05 * scale, steel);
+        h = h + 2.0;
+    }
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 1.82, -2.42)), 0.0, yaw, 1.5708), 0.07 * scale, 1.55 * scale, wood);
+}
+
+/// Totem pole and animated campfire with logs, stones and flickering flames
+pub fn lego_campfire_totem(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let wood = pbr(Color::new(0.42, 0.26, 0.14), 0.76, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.28, 0.17, 0.09), 0.80, 0.0, 2);
+    let stone = pbr(Color::new(0.48, 0.47, 0.45), 0.84, 0.0, 4);
+    let totem_red = pbr(Color::new(0.72, 0.16, 0.12), 0.62, 0.0, 0);
+    let totem_teal = pbr(Color::new(0.12, 0.50, 0.52), 0.60, 0.0, 0);
+    let paint_white = pbr(Color::new(0.92, 0.88, 0.78), 0.68, 0.0, 0);
+    let glow_eye = PBRMaterial::new(Color::new(1.0, 0.82, 0.30)).with_emissive(Color::new(1.0, 0.70, 0.18), 3.2);
+    let ember = PBRMaterial::new(Color::new(1.0, 0.42, 0.10)).with_emissive(Color::new(1.0, 0.34, 0.06), 3.6);
+    // Totem pole segments
+    let mut k = 0;
+    while k < 4 {
+        let kf = k as f64;
+        let ty = 0.85 + kf * 1.35;
+        let mut col = totem_teal;
+        if k - (k / 2) * 2 == 0 {
+            col = totem_red;
+        }
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty, 0.0)), 0.0, yaw, 0.0), 0.92 * scale, 1.30 * scale, 0.92 * scale, 0.08 * scale, col);
+        // Carved face
+        add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty + 0.18, 0.48)), 0.0, yaw, 0.0), 0.66 * scale, 0.16 * scale, 0.12 * scale, 0.04 * scale, paint_white);
+        add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, ty - 0.15, 0.46)), 0.0, yaw, 0.0), 0.20 * scale, Vec3::new(1.0, 0.72, 0.55), wood_dark);
+        let mut e = -1.0;
+        while e <= 1.0 {
+            add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(e * 0.26, ty + 0.42, 0.46)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 0.8, 0.6), glow_eye);
+            add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(e * 0.26, ty + 0.58, 0.47)), 0.0, yaw, e * 0.18), 0.34 * scale, 0.10 * scale, 0.12 * scale, 0.04 * scale, paint_white);
+            e = e + 2.0;
+        }
+        // Wing feathers
+        let mut f = -1.0;
+        while f <= 1.0 {
+            add_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(f * 0.78, ty + 0.10, 0.0)), 0.0, yaw, f * 0.45), 0.10 * scale, 1.05 * scale, 0.42 * scale, col);
+            f = f + 2.0;
+        }
+        k += 1;
+    }
+    // Totem crest
+    add_round_box(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 6.05, 0.0)), 0.0, yaw, 0.0), 1.35 * scale, 0.28 * scale, 1.35 * scale, 0.06 * scale, wood_dark);
+    let mut w = -1.0;
+    while w <= 1.0 {
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(w * 0.58, 6.72, 0.0)), 0.0, yaw, w * 0.25), 0.28 * scale, 1.05 * scale, totem_red);
+        w = w + 2.0;
+    }
+    add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(0.0, 6.42, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(1.0, 1.15, 1.0), glow_eye);
+    // Campfire ring
+    let mut i = 0;
+    while i < 9 {
+        let fi = i as f64;
+        let a = fi * 0.69813;
+        add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9 + a.sin() * 1.15, 0.18, 1.6 + a.cos() * 1.15)), 0.0, yaw, 0.0), 0.30 * scale, Vec3::new(1.0, 0.68, 0.92), stone);
+        i += 1;
+    }
+    // Logs
+    let mut l = 0;
+    while l < 4 {
+        let lf = l as f64;
+        let a = lf * 1.5708 + 0.4;
+        add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9 + a.sin() * 0.28, 0.36, 1.6 + a.cos() * 0.28)), 0.35, yaw + a, 0.0), 0.15 * scale, 1.55 * scale, wood);
+        l += 1;
+    }
+    // Embers
+    add_cylinder(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9, 0.16, 1.6)), 0.0, yaw, 0.0), 0.72 * scale, 0.14 * scale, ember);
+    // Animated flame tongues
+    let flick = time * 5.2;
+    let mut fl = 0;
+    while fl < 4 {
+        let flf = fl as f64;
+        let a = flf * 1.5708 + flick * 0.25;
+        let pulse = 0.86 + (flick + flf * 1.7).sin() * 0.14;
+        let rad = 0.16 + flf * 0.07;
+        let base_y = 0.55 + flf * 0.52;
+        let mut flame_mat = glow_eye;
+        if fl - (fl / 2) * 2 == 0 {
+            flame_mat = ember;
+        }
+        add_cone(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9 + a.sin() * 0.34, base_y + pulse * 0.42, 1.6 + a.cos() * 0.34)), 0.0, yaw, 0.0), 0.44 * scale, 1.35 * pulse * scale, flame_mat);
+        fl += 1;
+    }
+    // Drifting sparks
+    let mut sp = 0;
+    while sp < 6 {
+        let spf = sp as f64;
+        let rise = (time * 0.9 + spf * 0.37 + (time * 2.1 + spf).sin() * 0.08) - ((time * 0.9 + spf * 0.37) / 2.0).floor() * 2.0;
+        let sa = spf * 1.0472 + time * 0.6;
+        add_sphere(scene, xf_at(m_pos(pos, yaw, scale, Vec3::new(2.9 + sa.sin() * (0.3 + rise * 0.18), 1.1 + rise * 2.1, 1.6 + sa.cos() * (0.3 + rise * 0.18))), 0.0, yaw, 0.0), 0.06 * scale, Vec3::new(1.0, 1.0, 1.0), ember);
+        sp += 1;
+    }
+}

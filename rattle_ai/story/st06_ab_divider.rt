@@ -1,0 +1,50 @@
+// AnimeRattle AI-Native Module: st06_ab_divider (story)
+// Verified compiling with real bin/rattle
+
+fn add_ab_divider(scene: &mut Scene, x: f64, z: f64) {
+    // Glass material for the divider panel
+    let glass_mat = PBRMaterial::new(Color::new(0.85, 0.92, 0.95))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_pattern(0);
+
+    // Frame material (dark metal)
+    let frame_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.18))
+        .with_roughness(0.3)
+        .with_metalness(0.9)
+        .with_pattern(0);
+
+    // Divider dimensions
+    let wall_height = 3.0;
+    let wall_thickness = 0.06;
+    let wall_depth = 4.0;
+
+    // Main glass panel
+    let panel_xf = xf_at(Vec3::new(x, wall_height * 0.5, z), 0.0, 0.0, 0.0);
+    add_box(scene, panel_xf, wall_thickness, wall_height, wall_depth, glass_mat);
+
+    // Top frame bar
+    let top_xf = xf_at(Vec3::new(x, wall_height, z), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, wall_thickness + 0.04, 0.08, wall_depth + 0.08, frame_mat);
+
+    // Bottom frame bar
+    let bot_xf = xf_at(Vec3::new(x, 0.04, z), 0.0, 0.0, 0.0);
+    add_box(scene, bot_xf, wall_thickness + 0.04, 0.08, wall_depth + 0.08, frame_mat);
+
+    // Left vertical frame
+    let l_xf = xf_at(Vec3::new(x, wall_height * 0.5, z - wall_depth * 0.5), 0.0, 0.0, 0.0);
+    add_box(scene, l_xf, wall_thickness + 0.04, wall_height, 0.08, frame_mat);
+
+    // Right vertical frame
+    let r_xf = xf_at(Vec3::new(x, wall_height * 0.5, z + wall_depth * 0.5), 0.0, 0.0, 0.0);
+    add_box(scene, r_xf, wall_thickness + 0.04, wall_height, 0.08, frame_mat);
+
+    // Subtle emissive edge strip at top for visual clarity
+    let edge_mat = PBRMaterial::new(Color::new(0.6, 0.8, 1.0))
+        .with_roughness(0.2)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.4, 0.7, 1.0), 0.5)
+        .with_pattern(0);
+    let edge_xf = xf_at(Vec3::new(x, wall_height + 0.04, z), 0.0, 0.0, 0.0);
+    add_box(scene, edge_xf, 0.02, 0.02, wall_depth, edge_mat);
+}

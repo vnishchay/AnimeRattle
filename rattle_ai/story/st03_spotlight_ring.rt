@@ -1,0 +1,71 @@
+// AnimeRattle AI-Native Module: st03_spotlight_ring (story)
+// Verified compiling with real bin/rattle
+
+fn add_focus_ring(scene: &mut Scene, pos: Vec3, radius: f64, t: f64) {
+    let pulse = 0.5 + 0.5 * (t * 6.2831853);
+    let glow_strength = 1.5 + 2.0 * pulse;
+    let gold = Color::new(1.0, 0.85, 0.2);
+    let ring_mat = PBRMaterial::new(gold)
+        .with_roughness(0.15)
+        .with_metalness(0.9)
+        .with_emissive(gold.scale(0.6), glow_strength)
+        .with_pattern(0);
+
+    let segments = 24;
+    let seg_angle = 2.0 * PI / segments as f64;
+    let tube_r = 0.04 + 0.02 * pulse;
+
+    let mut i = 0;
+    while i < segments {
+        let a = seg_angle * i as f64;
+        let ox = radius * a.cos();
+        let oz = radius * a.sin();
+        let seg_pos = pos.add(Vec3::new(ox, 0.0, oz));
+        let xf = xf_at(seg_pos, 0.0, a, 0.0);
+        add_sphere(scene, xf, tube_r, Vec3::new(1.0, 1.0, 1.0), ring_mat);
+        i += 1;
+    }
+
+    let inner_r = radius * 0.7;
+    let inner_pulse = 0.5 + 0.5 * (t * 6.2831853 + 1.0471975);
+    let inner_glow = 1.0 + 1.5 * inner_pulse;
+    let inner_mat = PBRMaterial::new(gold.scale(0.8))
+        .with_roughness(0.2)
+        .with_metalness(0.85)
+        .with_emissive(gold.scale(0.4), inner_glow)
+        .with_pattern(1);
+
+    let inner_segs = 16;
+    let inner_seg_angle = 2.0 * PI / inner_segs as f64;
+    let inner_tube = 0.025 + 0.015 * inner_pulse;
+
+    let mut j = 0;
+    while j < inner_segs {
+        let a = inner_seg_angle * j as f64 + t * 2.0;
+        let ox = inner_r * a.cos();
+        let oz = inner_r * a.sin();
+        let seg_pos = pos.add(Vec3::new(ox, 0.0, oz));
+        let xf = xf_at(seg_pos, 0.0, a, 0.0);
+        add_sphere(scene, xf, inner_tube, Vec3::new(1.0, 1.0, 1.0), inner_mat);
+        j += 1;
+    }
+
+    let spark_count = 8;
+    let spark_mat = PBRMaterial::new(Color::new(1.0, 0.95, 0.7))
+        .with_roughness(0.05)
+        .with_metalness(1.0)
+        .with_emissive(Color::new(1.0, 0.9, 0.5), 3.0 + 2.0 * pulse)
+        .with_pattern(2);
+
+    let mut k = 0;
+    while k < spark_count {
+        let sa = 2.0 * PI * k as f64 / spark_count as f64 + t * 3.0;
+        let sr = radius * 1.15;
+        let sy = 0.05 * (t * 12.0 + k as f64 * 0.7).sin();
+        let sp = pos.add(Vec3::new(sr * sa.cos(), sy, sr * sa.sin()));
+        let xf = xf_at(sp, 0.0, sa, 0.0);
+        let spark_size = 0.015 + 0.01 * (t * 8.0 + k as f64).sin();
+        add_sphere(scene, xf, spark_size, Vec3::new(1.0, 1.0, 1.0), spark_mat);
+        k += 1;
+    }
+}

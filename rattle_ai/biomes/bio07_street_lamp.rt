@@ -1,0 +1,63 @@
+// AnimeRattle AI-Native Module: bio07_street_lamp (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_street_lamp(scene: &mut Scene, pos: Vec3) {
+    let base = xf_at(pos, 0.0, 0.0, 0.0);
+
+    // Dark iron material
+    let iron = pbr(Color::new(0.08, 0.08, 0.09), 0.45, 0.85, 0);
+
+    // Art-deco stepped base (3 tiers)
+    add_box(scene, base, 0.50, 0.12, 0.50, iron);
+    add_box(scene, xf_child(base, Vec3::new(0.0, 0.12, 0.0), 0.0, 0.0, 0.0), 0.38, 0.10, 0.38, iron);
+    add_box(scene, xf_child(base, Vec3::new(0.0, 0.22, 0.0), 0.0, 0.0, 0.0), 0.28, 0.08, 0.28, iron);
+
+    // Main pole
+    let pole_base = xf_child(base, Vec3::new(0.0, 0.30, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, pole_base, 0.10, 2.80, 0.10, iron);
+
+    // Art-deco collar rings along pole
+    let collar_mat = pbr(Color::new(0.12, 0.11, 0.10), 0.35, 0.90, 0);
+    add_box(scene, xf_child(pole_base, Vec3::new(0.0, 0.60, 0.0), 0.0, 0.0, 0.0), 0.16, 0.06, 0.16, collar_mat);
+    add_box(scene, xf_child(pole_base, Vec3::new(0.0, 1.40, 0.0), 0.0, 0.0, 0.0), 0.14, 0.05, 0.14, collar_mat);
+    add_box(scene, xf_child(pole_base, Vec3::new(0.0, 2.20, 0.0), 0.0, 0.0, 0.0), 0.14, 0.05, 0.14, collar_mat);
+
+    // Decorative fluting at top of pole
+    let top_pole = xf_child(pole_base, Vec3::new(0.0, 2.80, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, top_pole, 0.18, 0.08, 0.18, collar_mat);
+    add_box(scene, xf_child(top_pole, Vec3::new(0.0, 0.08, 0.0), 0.0, 0.0, 0.0), 0.24, 0.06, 0.24, collar_mat);
+
+    // Lantern housing - octagonal cage (4 crossed thin boxes)
+    let cage_base = xf_child(top_pole, Vec3::new(0.0, 0.14, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, cage_base, 0.02, 0.50, 0.30, iron);
+    add_box(scene, xf_child(cage_base, Vec3::new(0.0, 0.0, 0.0), 0.0, 1.5708, 0.0), 0.30, 0.50, 0.02, iron);
+
+    // Vertical cage bars (4 corners)
+    let bar_off = 0.12;
+    add_box(scene, xf_child(cage_base, Vec3::new(bar_off, 0.0, bar_off), 0.0, 0.0, 0.0), 0.02, 0.50, 0.02, iron);
+    add_box(scene, xf_child(cage_base, Vec3::new(-bar_off, 0.0, bar_off), 0.0, 0.0, 0.0), 0.02, 0.50, 0.02, iron);
+    add_box(scene, xf_child(cage_base, Vec3::new(bar_off, 0.0, -bar_off), 0.0, 0.0, 0.0), 0.02, 0.50, 0.02, iron);
+    add_box(scene, xf_child(cage_base, Vec3::new(-bar_off, 0.0, -bar_off), 0.0, 0.0, 0.0), 0.02, 0.50, 0.02, iron);
+
+    // Warm glowing globe inside cage
+    let globe_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.55))
+        .with_roughness(0.25)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.80, 0.40), 3.5);
+    let globe_center = xf_child(cage_base, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, globe_center, 0.10, 0.14, 0.10, globe_mat);
+
+    // Art-deco crown / finial on top
+    let crown_base = xf_child(cage_base, Vec3::new(0.0, 0.28, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, crown_base, 0.20, 0.05, 0.20, iron);
+    add_box(scene, xf_child(crown_base, Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0), 0.12, 0.06, 0.12, iron);
+    add_sphere(scene, xf_child(crown_base, Vec3::new(0.0, 0.14, 0.0), 0.0, 0.0, 0.0), 0.05, Vec3::new(1.0, 1.0, 1.0), iron);
+
+    // Point light at globe position (world space)
+    let light_pos = pos.add(Vec3::new(0.0, 3.44, 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.82, 0.45),
+        intensity: 1.8,
+    });
+}

@@ -1,0 +1,99 @@
+// AnimeRattle AI-Native Module: in07_cafe_espresso (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_espresso_machine(scene: &mut Scene, pos: Vec3) {
+    let chrome = pbr(Color::new(0.85, 0.85, 0.88), 0.05, 1.0, 0);
+    let matte_black = pbr(Color::new(0.04, 0.04, 0.04), 0.85, 0.0, 0);
+    let warm_glow = PBRMaterial::new(Color::new(0.1, 0.05, 0.02))
+        .with_roughness(0.3)
+        .with_emissive(Color::new(1.0, 0.6, 0.1), 3.0);
+    let dark_glass = pbr(Color::new(0.02, 0.02, 0.02), 0.1, 0.0, 0);
+
+    // Base platform
+    let base_yf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, base_yf, 0.55, 0.04, 0.40, matte_black);
+
+    // Main body
+    let body_yf = xf_child(base_yf, Vec3::new(0.0, 0.30, -0.05), 0.0, 0.0, 0.0);
+    add_box(scene, body_yf, 0.50, 0.56, 0.30, chrome);
+
+    // Top cap
+    let top_yf = xf_child(base_yf, Vec3::new(0.0, 0.60, -0.05), 0.0, 0.0, 0.0);
+    add_box(scene, top_yf, 0.52, 0.03, 0.32, matte_black);
+
+    // Cup warmer rail on top
+    let rail_yf = xf_child(base_yf, Vec3::new(0.0, 0.64, -0.05), 0.0, 0.0, 0.0);
+    add_box(scene, rail_yf, 0.48, 0.01, 0.28, chrome);
+
+    // Front panel (slightly inset, matte black)
+    let panel_yf = xf_child(base_yf, Vec3::new(0.0, 0.35, 0.11), 0.0, 0.0, 0.0);
+    add_box(scene, panel_yf, 0.44, 0.40, 0.02, matte_black);
+
+    // Group head (center) - use ellipsoid as cylinder substitute
+    let gh_yf = xf_child(base_yf, Vec3::new(0.0, 0.12, 0.16), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, gh_yf, 0.06, 0.08, 0.06, chrome);
+
+    // Portafilter handle
+    let pf_yf = xf_child(gh_yf, Vec3::new(0.0, -0.06, 0.04), 0.3, 0.0, 0.0);
+    add_ellipsoid(scene, pf_yf, 0.025, 0.14, 0.025, matte_black);
+
+    // Steam wand (right side, angled)
+    let sw_base = xf_child(base_yf, Vec3::new(0.22, 0.25, 0.10), 0.0, 0.0, 0.0);
+    add_sphere(scene, sw_base, 0.025, Vec3::new(1.0, 1.0, 1.0), chrome);
+
+    let sw_arm = xf_child(sw_base, Vec3::new(0.04, -0.12, 0.06), 0.4, 0.0, -0.2);
+    add_ellipsoid(scene, sw_arm, 0.012, 0.22, 0.012, chrome);
+
+    let sw_tip = xf_child(sw_arm, Vec3::new(0.0, -0.12, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, sw_tip, 0.015, 0.04, 0.015, matte_black);
+
+    // Drip tray
+    let tray_yf = xf_child(base_yf, Vec3::new(0.0, -0.01, 0.12), 0.0, 0.0, 0.0);
+    add_box(scene, tray_yf, 0.40, 0.02, 0.18, chrome);
+
+    // Drip tray grate lines
+    let mut gi: i32 = 0;
+    while gi < 5 {
+        let gx = -0.14 + (gi as f64) * 0.07;
+        let grate_yf = xf_child(tray_yf, Vec3::new(gx, 0.015, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, grate_yf, 0.008, 0.005, 0.16, matte_black);
+        gi += 1;
+    }
+
+    // Pressure gauge (left side of front panel)
+    let gauge_yf = xf_child(panel_yf, Vec3::new(-0.12, 0.08, 0.02), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, gauge_yf, 0.035, 0.015, 0.035, chrome);
+    let gauge_face = xf_child(gauge_yf, Vec3::new(0.0, 0.0, 0.01), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, gauge_face, 0.028, 0.005, 0.028, dark_glass);
+
+    // Warm indicator light (center of panel)
+    let ind_yf = xf_child(panel_yf, Vec3::new(0.0, 0.10, 0.02), 0.0, 0.0, 0.0);
+    add_sphere(scene, ind_yf, 0.018, Vec3::new(1.0, 1.0, 0.5), warm_glow);
+
+    // Indicator light housing ring - use thin box as ring substitute
+    let ring_yf = xf_child(ind_yf, Vec3::new(0.0, 0.0, -0.005), 0.0, 0.0, 0.0);
+    add_box(scene, ring_yf, 0.05, 0.05, 0.005, chrome);
+
+    // Second indicator (power - warm orange)
+    let ind2_mat = PBRMaterial::new(Color::new(0.02, 0.02, 0.02))
+        .with_roughness(0.3)
+        .with_emissive(Color::new(0.9, 0.3, 0.05), 2.0);
+    let ind2_yf = xf_child(panel_yf, Vec3::new(0.12, 0.10, 0.02), 0.0, 0.0, 0.0);
+    add_sphere(scene, ind2_yf, 0.015, Vec3::new(1.0, 1.0, 0.5), ind2_mat);
+
+    // Steam valve knob (right of panel)
+    let knob_yf = xf_child(panel_yf, Vec3::new(0.15, -0.05, 0.03), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, knob_yf, 0.022, 0.03, 0.022, matte_black);
+
+    // Brew button (left of panel)
+    let btn_yf = xf_child(panel_yf, Vec3::new(-0.15, -0.05, 0.025), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, btn_yf, 0.018, 0.02, 0.018, chrome);
+
+    // Add a warm point light near the indicator
+    let light_pos = pos.add(Vec3::new(0.0, 0.45, 0.18));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.55, 0.15),
+        intensity: 0.6,
+    });
+}

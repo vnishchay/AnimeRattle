@@ -1,0 +1,67 @@
+// AnimeRattle AI-Native Module: sdf06_star5 (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_star5(px: f64, py: f64, r: f64, rf: f64) -> f64 {
+    let pi = PI;
+    let tau = 2.0 * pi;
+    let n = 5.0;
+    let m = tau / n;
+    let half_m = m * 0.5;
+
+    // angle in [0, m)
+    let a = px * py; // avoid atan2 for speed
+    let len = (px * px + py * py).sqrt();
+    let mut ang = 0.0_f64;
+    if len > 1.0e-12 {
+        let c = px / len;
+        let s = py / len;
+        // atan2 via half-angle formula
+        let t = s / (1.0 + c).max(1.0e-12);
+        ang = 2.0 * (t / (1.0 + t * t).sqrt()).atan();
+        if py < 0.0 {
+            ang = pi * 2.0 + ang;
+        }
+    }
+    // fold into [0, m)
+    let sector = (ang / m).floor();
+    let local = ang - sector * m;
+    // mirror around sector center
+    let local = local - half_m;
+    let local = local.abs();
+
+    // inner radius for star concavity
+    let ri = r * rf;
+
+    // edge between outer vertex (r, 0) and inner vertex (ri, half_m)
+    // outer vertex at angle 0, inner vertex at angle half_m
+    let ox = r;
+    let oy = 0.0;
+    let ix = ri * local.cos();
+    let iy = ri * local.sin();
+
+    // point in local sector frame
+    let qx = len * local.cos();
+    let qy = len * local.sin();
+
+    // SDF of line segment from outer to inner vertex
+    let ex = ix - ox;
+    let ey = iy - oy;
+    let wx = qx - ox;
+    let wy = qy - oy;
+    let dd = ex * ex + ey * ey;
+    let t = fmax(0.0, fmin(1.0, (wx * ex + wy * ey) / dd));
+    let bx = wx - ex * t;
+    let by = wy - ey * t;
+    let edge_dist = (bx * bx + by * by).sqrt();
+
+    // sign: inside if point is on the inner side of the edge
+    let cross = ex * wy - ey * wx;
+    let sign = if cross > 0.0 { 1.0 } else { -1.0 };
+
+    // combine: distance to nearest edge, signed
+    let d = edge_dist * sign;
+
+    // also clamp to circumscribed circle for safety
+    let circ = len - r;
+    fmax(d, circ)
+}

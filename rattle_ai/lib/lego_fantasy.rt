@@ -1,0 +1,527 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_crystal_shrine(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    // Mossy stone altar base
+    let stone_mat = pbr(Color::new(0.28, 0.30, 0.26), 0.85, 0.0, 6);
+    add_round_box(scene, root, 0.55 * scale, 0.18 * scale, 0.55 * scale, 0.04 * scale, stone_mat);
+    // Upper tier
+    add_round_box(scene, root, 0.38 * scale, 0.10 * scale, 0.38 * scale, 0.03 * scale, stone_mat);
+    // Top slab
+    add_round_box(scene, root, 0.28 * scale, 0.06 * scale, 0.28 * scale, 0.02 * scale, stone_mat);
+
+    // 5 crystal shards arranged in a ring, angled outward
+    let cyan = Color::new(0.15, 0.85, 0.95);
+    let violet = Color::new(0.60, 0.20, 0.90);
+    let pulse = 0.7 + 0.3 * (time * 1.8).sin();
+    let mut i = 0u32;
+    while i < 5 {
+        let ang = (i as f64) * 2.0 * PI / 5.0;
+        let r = 0.22 * scale;
+        let cx = ang.cos() * r;
+        let cz = ang.sin() * r;
+        let cy = 0.62 * scale;
+        // Alternate cyan / violet
+        let tint = if i % 2 == 0 { cyan } else { violet };
+        let glow_mat = PBRMaterial::glow_volume(tint, 1.2 * pulse, 0.6);
+        // Tilt each shard outward from center
+        let tilt_x = -(ang.sin()) * 0.45;
+        let tilt_z = (ang.cos()) * 0.45;
+        let shard_h = (0.28 + 0.06 * ((i as f64) * 1.3).sin()) * scale;
+        let shard_r = 0.045 * scale;
+        let xf = xf_child(root, Vec3::new(cx, cy, cz), tilt_x, 0.0, tilt_z);
+        add_cone(scene, xf, shard_r, shard_h, glow_mat);
+        i += 1;
+    }
+
+    // Single point light at crystal cluster center
+    let light_color = Color::new(0.35, 0.55, 0.92);
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + 0.72 * scale, pos.z),
+        color: light_color,
+        intensity: 3.5 * pulse * scale,
+    });
+}
+
+pub fn lego_magic_fountain(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let stone = pbr(Color { r: 0.72, g: 0.68, b: 0.62 }, 0.75, 0.0, 6);
+    let water = PBRMaterial::glass(Color { r: 0.3, g: 0.55, b: 0.85 }, 1.33);
+    let mist_mat = PBRMaterial::glow_volume(Color { r: 0.4, g: 0.7, b: 1.0 }, 2.5, 1.5);
+
+    // Base tier
+    add_cylinder(scene, root, 1.8 * scale, 0.3 * scale, stone);
+    // Middle tier
+    let mid = xf_child(root, Vec3 { x: 0.0, y: 0.3 * scale, z: 0.0 }, 0.0, 0.0, 0.0);
+    add_cylinder(scene, mid, 1.2 * scale, 0.3 * scale, stone);
+    // Upper tier
+    let upper = xf_child(mid, Vec3 { x: 0.0, y: 0.3 * scale, z: 0.0 }, 0.0, 0.0, 0.0);
+    add_cylinder(scene, upper, 0.7 * scale, 0.25 * scale, stone);
+
+    // Water pools (slightly inset, glass material)
+    add_cylinder(scene, root, 1.6 * scale, 0.05 * scale, water);
+    add_cylinder(scene, mid, 1.0 * scale, 0.05 * scale, water);
+    add_cylinder(scene, upper, 0.55 * scale, 0.05 * scale, water);
+
+    // Central spire
+    let spire_base = xf_child(upper, Vec3 { x: 0.0, y: 0.125 * scale, z: 0.0 }, 0.0, 0.0, 0.0);
+    add_cone(scene, spire_base, 0.15 * scale, 0.8 * scale, stone);
+
+    // Glowing mist droplets orbiting the spire
+    let mut i = 0;
+    while i < 8 {
+        let fi = i as f64;
+        let angle = (fi / 8.0) * 2.0 * PI + time * 0.5;
+        let radius = 0.4 * scale + 0.1 * scale * (time + fi).sin();
+        let height = 0.3 * scale + 0.5 * scale * ((time * 0.7 + fi * 0.8).sin() * 0.5 + 0.5);
+        let droplet = xf_child(
+            spire_base,
+            Vec3 {
+                x: angle.cos() * radius,
+                y: height,
+                z: angle.sin() * radius,
+            },
+            0.0,
+            0.0,
+            0.0,
+        );
+        add_ellipsoid(scene, droplet, 0.06 * scale, 0.08 * scale, 0.06 * scale, mist_mat);
+        i += 1;
+    }
+
+    // Accent light at the top of the spire
+    scene.add_point_light(PointLight {
+        position: Vec3 {
+            x: pos.x,
+            y: pos.y + 1.2 * scale,
+            z: pos.z,
+        },
+        color: Color { r: 0.5, g: 0.8, b: 1.0 },
+        intensity: 3.0,
+    });
+}
+
+pub fn lego_medieval_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Main tower body — stone masonry cylinder
+    let tower_h = 4.5 * s;
+    let tower_r = 1.2 * s;
+    let stone = pbr(Color::new(0.55, 0.52, 0.48), 0.85, 0.0, 8u32);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, tower_h * 0.5, 0.0), 0.0, 0.0, 0.0), tower_r, tower_h, stone);
+
+    // Wider parapet platform at top
+    let parapet_h = 0.35 * s;
+    let parapet_r = 1.45 * s;
+    let parapet_y = tower_h + parapet_h * 0.5;
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, parapet_y, 0.0), 0.0, 0.0, 0.0), parapet_r, parapet_h, stone);
+
+    // Crenellations — 8 merlons around the parapet edge
+    let n_merlons = 8;
+    let merlon_w = 0.35 * s;
+    let merlon_h = 0.55 * s;
+    let merlon_d = 0.25 * s;
+    let crenel_r = 1.35 * s;
+    let crenel_y = tower_h + parapet_h + merlon_h * 0.5;
+    let mut i = 0;
+    while i < n_merlons {
+        let a = (i as f64) / (n_merlons as f64) * 2.0 * PI;
+        let mx = a.cos() * crenel_r;
+        let mz = a.sin() * crenel_r;
+        add_box(scene, xf_child(root, Vec3::new(mx, crenel_y, mz), 0.0, a, 0.0), merlon_w, merlon_h, merlon_d, stone);
+        i += 1;
+    }
+
+    // Conical slate roof
+    let roof_h = 1.8 * s;
+    let roof_r = 1.5 * s;
+    let roof_y = tower_h + parapet_h + merlon_h + roof_h * 0.5;
+    let slate = pbr(Color::new(0.22, 0.24, 0.28), 0.7, 0.0, 0u32);
+    add_cone(scene, xf_child(root, Vec3::new(0.0, roof_y, 0.0), 0.0, 0.0, 0.0), roof_r, roof_h, slate);
+
+    // Wooden door at base
+    let door_w = 0.55 * s;
+    let door_h = 1.1 * s;
+    let door_d = 0.12 * s;
+    let door_y = door_h * 0.5;
+    let wood_mat = pbr(Color::new(0.35, 0.22, 0.10), 0.8, 0.0, 2u32);
+    add_box(scene, xf_child(root, Vec3::new(0.0, door_y, tower_r - door_d * 0.5), 0.0, 0.0, 0.0), door_w, door_h, door_d, wood_mat);
+
+    // Torch bracket (small box on wall)
+    let torch_y = 2.8 * s;
+    let bracket_mat = pbr(Color::new(0.2, 0.18, 0.15), 0.6, 0.3, 9u32);
+    add_box(scene, xf_child(root, Vec3::new(tower_r - 0.05 * s, torch_y, 0.3 * s), 0.0, 0.0, 0.0), 0.08 * s, 0.3 * s, 0.08 * s, bracket_mat);
+
+    // Glowing torch flame (ellipsoid)
+    let flame_mat = PBRMaterial::new(Color::new(1.0, 0.6, 0.1)).with_roughness(0.3).with_emissive(Color::new(1.0, 0.5, 0.05), 3.5);
+    add_ellipsoid(scene, xf_child(root, Vec3::new(tower_r + 0.05 * s, torch_y + 0.25 * s, 0.3 * s), 0.0, 0.0, 0.0), 0.08 * s, 0.15 * s, 0.08 * s, flame_mat);
+
+    // Point light for torch glow
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(tower_r * yaw.cos() + 0.3 * s * yaw.sin(), torch_y + 0.25 * s, -tower_r * yaw.sin() + 0.3 * s * yaw.cos())),
+        color: Color::new(1.0, 0.6, 0.15),
+        intensity: 4.0 * scale,
+    });
+}
+
+pub fn lego_torch_sconce(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // --- Wall bracket plate (iron, riveted) ---
+    let bracket_xf = xf_child(root, Vec3::new(0.0, 0.55 * scale, 0.0), 0.0, 0.0, 0.0);
+    let iron_mat = pbr(Color::new(0.28, 0.28, 0.30), 0.55, 0.85, 9u32);
+    add_round_box(scene, bracket_xf, 0.18 * scale, 0.50 * scale, 0.08 * scale, 0.02 * scale, iron_mat);
+
+    // --- Bracket arm extending outward ---
+    let arm_xf = xf_child(root, Vec3::new(0.0, 0.72 * scale, 0.14 * scale), 0.45, 0.0, 0.0);
+    add_round_box(scene, arm_xf, 0.10 * scale, 0.30 * scale, 0.10 * scale, 0.015 * scale, iron_mat);
+
+    // --- Ring / collar at arm tip ---
+    let collar_xf = xf_child(root, Vec3::new(0.0, 0.88 * scale, 0.22 * scale), 0.0, 0.0, 0.0);
+    add_cylinder(scene, collar_xf, 0.07 * scale, 0.06 * scale, iron_mat);
+
+    // --- Wooden torch shaft (angled outward) ---
+    let shaft_xf = xf_child(root, Vec3::new(0.0, 1.05 * scale, 0.28 * scale), 0.30, 0.0, 0.0);
+    let wood_mat = pbr(Color::new(0.45, 0.28, 0.12), 0.75, 0.0, 2u32);
+    add_cylinder(scene, shaft_xf, 0.04 * scale, 0.55 * scale, wood_mat);
+
+    // --- Flickering flame (additive glow cone) ---
+    let flicker = 0.85 + 0.15 * (time * 7.3).sin() * (time * 11.1).cos();
+    let flame_h = 0.22 * scale * flicker;
+    let flame_r = 0.06 * scale * (0.9 + 0.1 * (time * 9.7).sin());
+    let flame_xf = xf_child(root, Vec3::new(0.0, 1.32 * scale, 0.36 * scale), 0.30, 0.0, 0.0);
+    let flame_mat = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.55, 0.10),
+        2.8 * flicker,
+        1.5,
+    );
+    add_cone(scene, flame_xf, flame_r, flame_h, flame_mat);
+
+    // --- Inner hot core of flame ---
+    let core_xf = xf_child(root, Vec3::new(0.0, 1.30 * scale, 0.35 * scale), 0.30, 0.0, 0.0);
+    let core_mat = PBRMaterial::glow_volume(
+        Color::new(1.0, 0.90, 0.40),
+        3.5 * flicker,
+        2.0,
+    );
+    add_cone(scene, core_xf, flame_r * 0.45, flame_h * 0.60, core_mat);
+
+    // --- Warm point light at flame tip ---
+    let light_pos = pos.add(Vec3::new(
+        yaw.sin() * 0.36 * scale,
+        1.35 * scale,
+        yaw.cos() * 0.36 * scale,
+    ));
+    let warm_color = Color::new(1.0, 0.60, 0.15).scale(flicker);
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: warm_color,
+        intensity: 4.5 * flicker * scale,
+    });
+}
+
+pub fn lego_stone_bridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let stone = PBRMaterial::new(Color::new(0.52, 0.48, 0.42)).with_roughness(0.85).with_metalness(0.0).with_bump(0.5);
+    let dark_stone = PBRMaterial::new(Color::new(0.38, 0.35, 0.30)).with_roughness(0.9).with_metalness(0.0).with_bump(0.6);
+
+    let arch_count = 7;
+    let arch_span = 1.8 * scale;
+    let arch_rise = 0.7 * scale;
+    let bridge_len = 3.2 * scale;
+    let deck_y = 1.1 * scale;
+    let deck_w = 1.0 * scale;
+    let deck_h = 0.15 * scale;
+
+    for i in 0..arch_count {
+        let t = (i as f64 + 0.5) / arch_count as f64;
+        let angle = PI * t;
+        let ax = (t - 0.5) * arch_span;
+        let ay = arch_rise * f64::from(angle.sin()) + 0.05 * scale;
+        let sw = (arch_span / arch_count as f64) * 1.1;
+        let xf = xf_child(root, Vec3::new(ax, ay, 0.0), 0.0, 0.0, angle - PI * 0.5);
+        add_round_box(scene, xf, sw, 0.22 * scale, 0.5 * scale, 0.03 * scale, stone);
+    }
+
+    let deck_xf = xf_child(root, Vec3::new(0.0, deck_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, deck_xf, bridge_len, deck_h, deck_w, 0.04 * scale, dark_stone);
+
+    let parapet_h = 0.35 * scale;
+    let parapet_t = 0.1 * scale;
+    let seg_count = 5;
+    for side in [1.0, -1.0] {
+        for j in 0..seg_count {
+            let sx = (j as f64 - (seg_count as f64 - 1.0) * 0.5) * (bridge_len / seg_count as f64);
+            let px = sx;
+            let pz = side * (deck_w * 0.5 - parapet_t * 0.5);
+            let py = deck_y + deck_h * 0.5 + parapet_h * 0.5;
+            let xf = xf_child(root, Vec3::new(px, py, pz), 0.0, 0.0, 0.0);
+            add_round_box(scene, xf, bridge_len / seg_count as f64 * 0.92, parapet_h, parapet_t, 0.02 * scale, stone);
+        }
+    }
+
+    let lantern_base_y = deck_y + deck_h * 0.5;
+    let lantern_positions = [Vec3::new(-bridge_len * 0.42, lantern_base_y, 0.0), Vec3::new(bridge_len * 0.42, lantern_base_y, 0.0)];
+    let post_h = 0.55 * scale;
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.4)).with_roughness(0.3).with_metalness(0.0).with_emissive(Color::new(1.0, 0.75, 0.3), 3.0);
+    let iron_mat = PBRMaterial::new(Color::new(0.15, 0.13, 0.1)).with_roughness(0.6).with_metalness(0.7);
+
+    let mut li = 0;
+    while li < 2 {
+        let lp = lantern_positions[li];
+        let post_xf = xf_child(root, lp.add(Vec3::new(0.0, post_h * 0.5, 0.0)), 0.0, 0.0, 0.0);
+        add_cylinder(scene, post_xf, 0.04 * scale, post_h, iron_mat);
+
+        let lamp_y = lp.y + post_h + 0.08 * scale;
+        let lamp_xf = xf_child(root, Vec3::new(lp.x, lamp_y, lp.z), 0.0, 0.0, 0.0);
+        add_round_box(scene, lamp_xf, 0.14 * scale, 0.16 * scale, 0.14 * scale, 0.02 * scale, glow_mat);
+
+        let cap_xf = xf_child(root, Vec3::new(lp.x, lamp_y + 0.1 * scale, lp.z), 0.0, 0.0, 0.0);
+        add_cone(scene, cap_xf, 0.1 * scale, 0.08 * scale, iron_mat);
+
+        let world_lx = pos.x + lp.x * yaw.cos();
+        let world_lz = pos.z + lp.z * (-yaw.sin());
+        scene.add_point_light(PointLight {
+            position: Vec3::new(world_lx, pos.y + lamp_y, world_lz),
+            color: Color::new(1.0, 0.8, 0.35),
+            intensity: 2.5,
+        });
+        li += 1;
+    }
+}
+
+pub fn lego_castle_gate(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let tw = 1.8 * s;
+    let th = 5.5 * s;
+    let td = 1.8 * s;
+    let gap = 2.6 * s;
+    let stone = PBRMaterial::new(Color::new(0.55, 0.52, 0.48)).with_roughness(0.85).with_metalness(0.0).with_bump(0.7);
+    let dark_stone = PBRMaterial::new(Color::new(0.40, 0.38, 0.35)).with_roughness(0.9).with_metalness(0.0).with_bump(0.6);
+    let iron = PBRMaterial::new(Color::new(0.25, 0.23, 0.22)).with_roughness(0.4).with_metalness(0.9);
+    let torch_col = Color::new(1.0, 0.7, 0.2);
+
+    // Left tower
+    let lt = xf_child(root, Vec3::new(-gap * 0.5 - tw * 0.5, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lt, tw, th, td, 0.12 * s, stone);
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let cx = (i - 1.0) * 0.55 * s;
+        let bat = xf_child(lt, Vec3::new(cx, th + 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, bat, 0.4 * s, 0.7 * s, td * 0.9, 0.06 * s, dark_stone);
+        i += 1.0;
+    }
+
+    // Right tower
+    let rt = xf_child(root, Vec3::new(gap * 0.5 + tw * 0.5, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, rt, tw, th, td, 0.12 * s, stone);
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let cx = (i - 1.0) * 0.55 * s;
+        let bat = xf_child(rt, Vec3::new(cx, th + 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, bat, 0.4 * s, 0.7 * s, td * 0.9, 0.06 * s, dark_stone);
+        i += 1.0;
+    }
+
+    // Arch lintel between towers
+    let lintel = xf_child(root, Vec3::new(0.0, th - 0.4 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, lintel, gap + tw * 0.6, 0.8 * s, td * 0.85, 0.1 * s, dark_stone);
+
+    // Portcullis — vertical iron bars
+    let bar_count = 5.0f64;
+    let bar_span = gap * 0.7;
+    let mut bi = 0.0f64;
+    while bi < bar_count {
+        let bx = (bi / (bar_count - 1.0) - 0.5) * bar_span;
+        let bar = xf_child(root, Vec3::new(bx, 0.0, 0.0), 0.0, 0.0, 0.0);
+        add_capsule(scene, bar, 0.06 * s, th * 0.85, iron);
+        bi += 1.0;
+    }
+    // Horizontal cross-bars
+    let mut hi = 0.0f64;
+    while hi < 4.0 {
+        let hy = (hi + 1.0) * th * 0.2;
+        let hbar = xf_child(root, Vec3::new(0.0, hy, 0.0), 0.0, 0.0, 0.0);
+        add_capsule(scene, hbar, 0.05 * s, bar_span * 0.9, iron);
+        hi += 1.0;
+    }
+
+    // Torch sconce on right tower
+    let sconce_pos = Vec3::new(gap * 0.5 + tw * 0.5, th * 0.6, -td * 0.55);
+    let sconce = xf_child(root, sconce_pos, 0.0, 0.0, 0.0);
+    add_box(scene, sconce, 0.15 * s, 0.5 * s, 0.15 * s, iron);
+    let flame = xf_child(root, sconce_pos.add(Vec3::new(0.0, 0.35 * s, -0.05 * s)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, flame, 0.1 * s, 0.18 * s, 0.1 * s,
+        PBRMaterial::new(torch_col).with_emissive(torch_col.scale(2.0), 3.0));
+
+    // Compute world-space light position manually (rotate sconce offset by yaw)
+    let cos_y = yaw.cos();
+    let sin_y = yaw.sin();
+    let lx = sconce_pos.x * cos_y - sconce_pos.z * sin_y;
+    let lz = sconce_pos.x * sin_y + sconce_pos.z * cos_y;
+    let light_pos = pos.add(Vec3::new(lx, sconce_pos.y + 0.4 * s, lz));
+
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: torch_col,
+        intensity: 4.0 * scale,
+    });
+}
+
+pub fn lego_ancient_obelisk(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // --- base plinth ---
+    let base_h = 0.18 * scale;
+    let base_w = 0.55 * scale;
+    let base_mat = PBRMaterial::new(Color::new(0.72, 0.62, 0.48))
+        .with_roughness(0.92)
+        .with_metalness(0.0)
+        .with_bump(0.6);
+    let base_xf = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, base_w, base_h, base_w, 0.02 * scale, base_mat);
+
+    // --- main tapered shaft (3 stacked segments, narrowing upward) ---
+    let shaft_mat = PBRMaterial::new(Color::new(0.78, 0.68, 0.52))
+        .with_roughness(0.88)
+        .with_metalness(0.0)
+        .with_bump(0.7);
+    let seg_h = 0.45 * scale;
+    let widths = [0.38 * scale, 0.32 * scale, 0.26 * scale];
+    let mut y_cursor = base_h;
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let idx = i as usize;
+        let w = widths[idx];
+        let seg_xf = xf_child(root, Vec3::new(0.0, y_cursor + seg_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, seg_xf, w, seg_h, w, 0.015 * scale, shaft_mat);
+        y_cursor += seg_h;
+        i += 1.0;
+    }
+
+    // --- glowing rune bands between segments ---
+    let pulse = 0.5 + 0.5 * (time * 1.8).sin();
+    let rune_intensity = 2.0 + 6.0 * pulse;
+    let rune_color = Color::new(0.95, 0.75, 0.25);
+    let band_h = 0.04 * scale;
+    let band_y_positions = [base_h + seg_h, base_h + seg_h * 2.0];
+    let band_widths = [0.40 * scale, 0.34 * scale];
+    let mut j = 0.0f64;
+    while j < 2.0 {
+        let idx = j as usize;
+        let rune_mat = PBRMaterial::new(Color::new(0.85, 0.65, 0.20))
+            .with_roughness(0.4)
+            .with_metalness(0.3)
+            .with_emissive(rune_color, rune_intensity);
+        let band_xf = xf_child(root, Vec3::new(0.0, band_y_positions[idx], 0.0), 0.0, 0.0, 0.0);
+        add_round_box(scene, band_xf, band_widths[idx], band_h, band_widths[idx], 0.005 * scale, rune_mat);
+        j += 1.0;
+    }
+
+    // --- golden pyramidion cap ---
+    let cap_h = 0.22 * scale;
+    let cap_radius = 0.14 * scale;
+    let gold_mat = PBRMaterial::new(Color::new(0.92, 0.78, 0.30))
+        .with_roughness(0.35)
+        .with_metalness(0.85)
+        .with_emissive(Color::new(1.0, 0.85, 0.3), 1.5 + 1.0 * pulse);
+    let cap_xf = xf_child(root, Vec3::new(0.0, y_cursor + cap_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cone(scene, cap_xf, cap_radius, cap_h, gold_mat);
+
+    // --- subtle warm point light at the tip ---
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + y_cursor + cap_h, pos.z),
+        color: Color::new(1.0, 0.82, 0.35),
+        intensity: 3.0 + 2.0 * pulse,
+    });
+}
+
+pub fn lego_wooden_cart(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Materials
+    let wood_dark = PBRMaterial::new(Color::new(0.35, 0.20, 0.08)).with_roughness(0.85).with_metalness(0.0).with_bump(0.7);
+    let wood_bed = PBRMaterial::new(Color::new(0.50, 0.32, 0.14)).with_roughness(0.80).with_metalness(0.0).with_bump(0.8);
+    let wood_rail = PBRMaterial::new(Color::new(0.42, 0.26, 0.10)).with_roughness(0.82).with_metalness(0.0).with_bump(0.7);
+    let iron_dark = PBRMaterial::new(Color::new(0.18, 0.16, 0.14)).with_roughness(0.55).with_metalness(0.7).with_bump(0.4);
+
+    // Cart bed (flat platform)
+    let bed_y = 0.38 * s;
+    let bed_xf = xf_child(root, Vec3::new(0.0, bed_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, bed_xf, 1.4 * s, 0.08 * s, 0.9 * s, 0.02 * s, wood_bed);
+
+    // Side rails (left and right)
+    let rail_h = 0.28 * s;
+    let rail_y = bed_y + 0.04 * s + rail_h * 0.5;
+    let rail_l = xf_child(root, Vec3::new(0.0, rail_y, 0.45 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, rail_l, 1.4 * s, rail_h, 0.06 * s, 0.015 * s, wood_rail);
+    let rail_r = xf_child(root, Vec3::new(0.0, rail_y, -0.45 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, rail_r, 1.4 * s, rail_h, 0.06 * s, 0.015 * s, wood_rail);
+
+    // Back rail
+    let back_rail = xf_child(root, Vec3::new(-0.67 * s, rail_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, back_rail, 0.06 * s, rail_h, 0.9 * s, 0.015 * s, wood_rail);
+
+    // Front rail (lower, for shaft clearance)
+    let front_rail = xf_child(root, Vec3::new(0.67 * s, bed_y + 0.12 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, front_rail, 0.06 * s, 0.16 * s, 0.9 * s, 0.015 * s, wood_rail);
+
+    // Axle
+    let axle_xf = xf_child(root, Vec3::new(-0.15 * s, 0.18 * s, 0.0), PI / 2.0, 0.0, 0.0);
+    add_cylinder(scene, axle_xf, 0.03 * s, 1.1 * s, iron_dark);
+
+    // Wheels (left and right) — cylinder rim + capsule spokes
+    let wheel_r = 0.18 * s;
+    let wheel_w = 0.06 * s;
+    let mut wi = 0;
+    while wi < 2 {
+        let side = if wi == 0 { 1.0 } else { -1.0 };
+        let wx = -0.15 * s;
+        let wy = wheel_r;
+        let wz = side * 0.52 * s;
+
+        // Wheel hub/rim as flat cylinder
+        let wxf = xf_child(root, Vec3::new(wx, wy, wz), PI / 2.0, 0.0, 0.0);
+        add_cylinder(scene, wxf, wheel_r, wheel_w, wood_dark);
+
+        // Spokes (4 per wheel using capsules radiating outward)
+        let mut si = 0;
+        while si < 4 {
+            let ang = (si as f64) * (PI / 4.0);
+            let spoke_len = wheel_r * 0.85;
+            let sx = wx + ang.cos() * spoke_len * 0.4;
+            let sy = wy + ang.sin() * spoke_len * 0.4;
+            let spoke_xf = xf_child(root, Vec3::new(sx, sy, wz), 0.0, 0.0, ang);
+            add_capsule(scene, spoke_xf, 0.015 * s, spoke_len, wood_dark);
+            si += 1;
+        }
+
+        // Iron tire ring (slightly larger cylinder, thin)
+        let tire_xf = xf_child(root, Vec3::new(wx, wy, wz), PI / 2.0, 0.0, 0.0);
+        add_cylinder(scene, tire_xf, wheel_r + 0.015 * s, wheel_w * 0.4, iron_dark);
+
+        wi += 1;
+    }
+
+    // Front pull shafts (two long poles extending forward)
+    let shaft_len = 1.2 * s;
+    let shaft_y = bed_y - 0.02 * s;
+    let shaft_l = xf_child(root, Vec3::new(0.67 * s + shaft_len * 0.5, shaft_y, 0.30 * s), 0.0, 0.0, 0.0);
+    add_capsule(scene, shaft_l, 0.03 * s, shaft_len, wood_dark);
+    let shaft_r = xf_child(root, Vec3::new(0.67 * s + shaft_len * 0.5, shaft_y, -0.30 * s), 0.0, 0.0, 0.0);
+    add_capsule(scene, shaft_r, 0.03 * s, shaft_len, wood_dark);
+
+    // Cross-bar connecting shafts near the tip
+    let cross_xf = xf_child(root, Vec3::new(0.67 * s + shaft_len * 0.85, shaft_y, 0.0), PI / 2.0, 0.0, 0.0);
+    add_cylinder(scene, cross_xf, 0.02 * s, 0.60 * s, wood_dark);
+}

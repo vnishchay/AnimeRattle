@@ -1,0 +1,41 @@
+// AnimeRattle AI-Native Module: cin18_dramatic_dolly_zoom (cinematic)
+// Verified compiling with real bin/rattle
+
+/// Hitchcock dolly-zoom (vertigo effect) camera helper.
+///
+/// As the camera dollies from z0 to z1 along the Z-axis,
+/// the FOV is adjusted inversely so the target stays the
+/// same apparent size while perspective compresses/expands.
+///
+/// - `target`: the look-at point (Vec3)
+/// - `z0`, `z1`: start and end Z positions of the camera
+/// - `base_fov`: the FOV (degrees) at the midpoint of the dolly
+/// - `t`: interpolation parameter in [0, 1]
+fn cam_dolly_zoom(target: Vec3, z0: f64, z1: f64, base_fov: f64, t: f64) -> Camera {
+    let t = clamp01(t);
+
+    // Smooth ease-in-out for cinematic feel
+    let s = t * t * (3.0 - 2.0 * t);
+
+    // Interpolate camera Z position
+    let cam_z = z0 + (z1 - z0) * s;
+
+    // Compute distance from camera to target along Z
+    let dist = (cam_z - target.z).abs();
+    let mid_dist = ((z0 - target.z).abs() + (z1 - target.z).abs()) * 0.5;
+
+    // Inverse relationship: FOV scales so subject size stays constant
+    // fov = 2 * atan(tan(base_fov/2) * mid_dist / dist)
+    let half_base = base_fov * 0.5 * PI / 180.0;
+    let tan_half = (half_base).tan();
+    let ratio = mid_dist / fmax(dist, 0.001);
+    let fov_rad = 2.0 * (tan_half * ratio).atan();
+    let fov_deg = fov_rad * 180.0 / PI;
+
+    // Camera position: offset along Z from target, slight X offset for framing
+    let eye = Vec3::new(target.x, target.y, cam_z);
+
+    Camera::perspective(fov_deg, 1.7778)
+        .with_position(eye)
+        .with_target(target)
+}

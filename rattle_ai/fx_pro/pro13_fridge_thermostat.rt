@@ -1,0 +1,83 @@
+// AnimeRattle AI-Native Module: pro13_fridge_thermostat (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_fridge_dial(scene: &mut Scene, pos: Vec3) {
+    // Backplate - slightly larger square plate
+    let plate_mat = pbr(Color::new(0.92, 0.92, 0.95), 0.35, 0.05, 0);
+    let plate_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, plate_xf, 0.14, 0.14, 0.012, plate_mat);
+
+    // Main dial body - white plastic knob (approximated with ellipsoid)
+    let dial_mat = pbr(Color::new(0.95, 0.95, 0.97), 0.3, 0.0, 0);
+    let dial_xf = xf_child(plate_xf, Vec3::new(0.0, 0.0, 0.025), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, dial_xf, 0.045, 0.045, 0.015, dial_mat);
+
+    // Dial grip ridges around the edge
+    let ridge_mat = pbr(Color::new(0.85, 0.85, 0.88), 0.5, 0.0, 0);
+    let mut i = 0.0;
+    while i < 12.0 {
+        let angle = i * 2.0 * PI / 12.0;
+        let rx = angle.cos() * 0.042;
+        let ry = angle.sin() * 0.042;
+        let ridge_xf = xf_child(dial_xf, Vec3::new(rx, ry, 0.0), 0.0, 0.0, angle);
+        add_box(scene, ridge_xf, 0.006, 0.006, 0.028, ridge_mat);
+        i += 1.0;
+    }
+
+    // Center cap
+    let cap_mat = pbr(Color::new(0.8, 0.8, 0.85), 0.25, 0.1, 0);
+    let cap_xf = xf_child(dial_xf, Vec3::new(0.0, 0.0, 0.016), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, cap_xf, 0.015, 0.015, 0.005, cap_mat);
+
+    // Glowing blue LED ring around the dial (approximated with thin ellipsoid)
+    let led_mat = PBRMaterial::new(Color::new(0.1, 0.3, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.4, 1.0), 3.5)
+        .with_pattern(0);
+    let led_ring_xf = xf_child(plate_xf, Vec3::new(0.0, 0.0, 0.008), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, led_ring_xf, 0.055, 0.055, 0.005, led_mat);
+
+    // Temperature indicator LED dot (small bright blue)
+    let dot_mat = PBRMaterial::new(Color::new(0.2, 0.5, 1.0))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.3, 0.6, 1.0), 5.0)
+        .with_pattern(0);
+    let dot_xf = xf_child(plate_xf, Vec3::new(0.0, 0.055, 0.01), 0.0, 0.0, 0.0);
+    add_sphere(scene, dot_xf, 0.006, Vec3::new(1.0, 1.0, 1.0), dot_mat);
+
+    // "4C" indicator - small glowing bar segments to suggest digits
+    let seg_mat = PBRMaterial::new(Color::new(0.1, 0.35, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.1, 0.4, 1.0), 4.0)
+        .with_pattern(0);
+
+    // Left digit "4" - vertical bar
+    let s1 = xf_child(plate_xf, Vec3::new(-0.035, -0.055, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s1, 0.003, 0.012, 0.003, seg_mat);
+    // Left digit "4" - horizontal bar
+    let s2 = xf_child(plate_xf, Vec3::new(-0.032, -0.055, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s2, 0.01, 0.003, 0.003, seg_mat);
+    // Left digit "4" - right vertical
+    let s3 = xf_child(plate_xf, Vec3::new(-0.028, -0.052, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s3, 0.003, 0.014, 0.003, seg_mat);
+
+    // Right digit "C" - top bar
+    let s4 = xf_child(plate_xf, Vec3::new(-0.015, -0.049, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s4, 0.01, 0.003, 0.003, seg_mat);
+    // Right digit "C" - left bar
+    let s5 = xf_child(plate_xf, Vec3::new(-0.02, -0.055, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s5, 0.003, 0.012, 0.003, seg_mat);
+    // Right digit "C" - bottom bar
+    let s6 = xf_child(plate_xf, Vec3::new(-0.015, -0.061, 0.01), 0.0, 0.0, 0.0);
+    add_box(scene, s6, 0.01, 0.003, 0.003, seg_mat);
+
+    // Small blue point light to cast glow on fridge surface
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.0, 0.06)),
+        color: Color::new(0.2, 0.45, 1.0),
+        intensity: 0.8,
+    });
+}

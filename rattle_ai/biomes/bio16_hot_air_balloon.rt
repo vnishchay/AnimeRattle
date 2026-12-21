@@ -1,0 +1,90 @@
+// AnimeRattle AI-Native Module: bio16_hot_air_balloon (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_hot_air_balloon(scene: &mut Scene, pos: Vec3, t: f64) {
+    let bob = (t * 0.7).sin() * 0.35;
+    let sway_x = (t * 0.4).sin() * 0.15;
+    let sway_z = (t * 0.55).cos() * 0.12;
+    let base = pos.add(Vec3::new(sway_x, bob, sway_z));
+
+    let envelope_mat = pbr(Color::new(0.9, 0.15, 0.1), 0.55, 0.0, 0);
+    let stripe_mat = pbr(Color::new(0.95, 0.85, 0.1), 0.50, 0.0, 0);
+    let stripe2_mat = pbr(Color::new(0.1, 0.3, 0.85), 0.50, 0.0, 0);
+    let basket_mat = pbr(Color::new(0.55, 0.35, 0.15), 0.80, 0.0, 0);
+    let rope_mat = pbr(Color::new(0.4, 0.3, 0.2), 0.90, 0.0, 0);
+    let burner_mat = PBRMaterial::new(Color::new(0.2, 0.2, 0.2))
+        .with_roughness(0.3)
+        .with_metalness(0.8);
+
+    let env_cy = base.add(Vec3::new(0.0, 5.5, 0.0));
+    let env_rx = 2.8;
+    let env_ry = 3.5;
+    let env_rz = 2.8;
+
+    let n_gores = 10;
+    let mut i = 0;
+    while i < n_gores {
+        let frac = i as f64 / n_gores as f64;
+        let ang = frac * 2.0 * PI;
+        let next_ang = (i as f64 + 1.0) / n_gores as f64 * 2.0 * PI;
+        let mid_ang = (ang + next_ang) * 0.5;
+
+        let gore_mat = if i % 3 == 0 {
+            envelope_mat
+        } else if i % 3 == 1 {
+            stripe_mat
+        } else {
+            stripe2_mat
+        };
+
+        let slice_cx = mid_ang.cos() * env_rx * 0.45;
+        let slice_cz = mid_ang.sin() * env_rz * 0.45;
+        let slice_xf = xf_at(env_cy.add(Vec3::new(slice_cx, 0.0, slice_cz)), 0.0, mid_ang, 0.0);
+        add_ellipsoid(scene, slice_xf, env_rx * 0.58, env_ry, env_rz * 0.58, gore_mat);
+        i += 1;
+    }
+
+    let crown_xf = xf_at(env_cy.add(Vec3::new(0.0, env_ry * 0.85, 0.0)), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, 0.6, 0.5, 0.6, stripe_mat);
+
+    let basket_cy = base.add(Vec3::new(0.0, 0.5, 0.0));
+    add_box(scene, xf_at(basket_cy, 0.0, 0.0, 0.0), 1.2, 0.9, 1.2, basket_mat);
+
+    let basket_rim = base.add(Vec3::new(0.0, 1.0, 0.0));
+    add_box(scene, xf_at(basket_rim, 0.0, 0.0, 0.0), 1.35, 0.08, 1.35, rope_mat);
+
+    let n_ropes = 4;
+    let mut j = 0;
+    while j < n_ropes {
+        let ra = j as f64 / n_ropes as f64 * 2.0 * PI + PI * 0.25;
+        let rx_off = ra.cos() * 0.55;
+        let rz_off = ra.sin() * 0.55;
+        let rope_bot = base.add(Vec3::new(rx_off, 1.05, rz_off));
+        let rope_top_y = base.add(Vec3::new(rx_off * 2.5, 3.2, rz_off * 2.5));
+        let rope_xf = xf_at(rope_top_y, 0.0, ra, 0.0);
+        add_box(scene, rope_xf, 0.04, 2.2, 0.04, rope_mat);
+        j += 1;
+    }
+
+    let burner_y = base.add(Vec3::new(0.0, 2.2, 0.0));
+    add_box(scene, xf_at(burner_y, 0.0, 0.0, 0.0), 0.3, 0.4, 0.3, burner_mat);
+
+    let flame_flicker = (t * 8.0).sin() * 0.15 + 0.85;
+    let flame_mat = PBRMaterial::new(Color::new(1.0, 0.6, 0.1))
+        .with_roughness(0.2)
+        .with_emissive(Color::new(1.0, 0.45, 0.05), 3.5 * flame_flicker);
+    let flame_y = base.add(Vec3::new(0.0, 2.7, 0.0));
+    let flame_h = 0.5 * flame_flicker;
+    add_ellipsoid(scene, xf_at(flame_y, 0.0, 0.0, 0.0), 0.18, flame_h, 0.18, flame_mat);
+
+    let glow_intensity = 1.8 * flame_flicker;
+    scene.add_point_light(PointLight {
+        position: flame_y,
+        color: Color::new(1.0, 0.55, 0.1),
+        intensity: glow_intensity,
+    });
+
+    let skirt_y = base.add(Vec3::new(0.0, 2.0, 0.0));
+    let skirt_mat = pbr(Color::new(0.85, 0.75, 0.2), 0.6, 0.0, 0);
+    add_ellipsoid(scene, xf_at(skirt_y, 0.0, 0.0, 0.0), 0.7, 0.4, 0.7, skirt_mat);
+}

@@ -1,0 +1,67 @@
+// AnimeRattle AI-Native Module: w12_thermometer_prop (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_thermometer_prop(scene: &mut Scene, pos: Vec3, heat_01: f64) {
+    let h = clamp01(heat_01);
+
+    // Materials
+    let glass_mat = PBRMaterial::new(Color::new(0.85, 0.9, 0.95))
+        .with_roughness(0.05)
+        .with_metalness(0.0);
+    let frame_mat = pbr(Color::new(0.92, 0.92, 0.9), 0.35, 0.0, 0);
+    let mercury_mat = PBRMaterial::new(Color::new(0.9, 0.08, 0.05))
+        .with_roughness(0.15)
+        .with_metalness(0.6)
+        .with_emissive(Color::new(0.6, 0.02, 0.0), 0.3 + h * 0.7);
+    let toolbox_mat = pbr(Color::new(0.75, 0.12, 0.08), 0.45, 0.1, 0);
+    let handle_mat = pbr(Color::new(0.15, 0.15, 0.15), 0.6, 0.0, 0);
+    let tick_mat = pbr(Color::new(0.1, 0.1, 0.1), 0.5, 0.0, 0);
+    let bulb_mat = PBRMaterial::new(Color::new(0.85, 0.06, 0.04))
+        .with_roughness(0.1)
+        .with_metalness(0.5)
+        .with_emissive(Color::new(0.5, 0.01, 0.0), 0.4 + h * 0.6);
+
+    // Backing board
+    let board_xf = xf_at(pos.add(Vec3::new(0.0, 2.2, -0.15)), 0.0, 0.0, 0.0);
+    add_box(scene, board_xf, 1.4, 4.8, 0.12, frame_mat);
+
+    // Glass tube outer shell
+    let tube_xf = xf_at(pos.add(Vec3::new(0.0, 2.6, 0.05)), 0.0, 0.0, 0.0);
+    add_box(scene, tube_xf, 0.35, 3.6, 0.35, glass_mat);
+
+    // Mercury bulb at bottom
+    let bulb_xf = xf_at(pos.add(Vec3::new(0.0, 0.7, 0.05)), 0.0, 0.0, 0.0);
+    add_sphere(scene, bulb_xf, 0.32, Vec3::new(1.0, 1.0, 1.0), bulb_mat);
+
+    // Rising mercury column
+    let col_h = 0.15 + h * 3.2;
+    let col_cy = 0.7 + col_h * 0.5;
+    let col_xf = xf_at(pos.add(Vec3::new(0.0, col_cy, 0.05)), 0.0, 0.0, 0.0);
+    add_box(scene, col_xf, 0.18, col_h, 0.18, mercury_mat);
+
+    // Temperature tick marks
+    let mut i = 0.0;
+    while i < 11.0 {
+        let ty = 0.9 + i * 0.34;
+        let tw = if i == 0.0 || i == 5.0 || i == 10.0 { 0.55 } else { 0.3 };
+        let tick_xf = xf_at(pos.add(Vec3::new(0.45, ty, 0.0)), 0.0, 0.0, 0.0);
+        add_box(scene, tick_xf, tw, 0.04, 0.06, tick_mat);
+        i += 1.0;
+    }
+
+    // Toolbox body
+    let tb_xf = xf_at(pos.add(Vec3::new(1.6, 0.35, 0.3)), 0.0, 0.25, 0.0);
+    add_box(scene, tb_xf, 1.1, 0.55, 0.6, toolbox_mat);
+
+    // Toolbox lid
+    let lid_xf = xf_at(pos.add(Vec3::new(1.6, 0.68, 0.3)), 0.0, 0.25, 0.0);
+    add_box(scene, lid_xf, 1.12, 0.1, 0.62, toolbox_mat);
+
+    // Toolbox handle
+    let hnd_xf = xf_at(pos.add(Vec3::new(1.6, 0.85, 0.3)), 0.0, 0.25, 0.0);
+    add_box(scene, hnd_xf, 0.5, 0.08, 0.1, handle_mat);
+
+    // Latch
+    let latch_xf = xf_at(pos.add(Vec3::new(1.6, 0.55, 0.62)), 0.0, 0.25, 0.0);
+    add_box(scene, latch_xf, 0.15, 0.12, 0.06, handle_mat);
+}

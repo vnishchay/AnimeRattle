@@ -1,0 +1,539 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle — Stylized 3D Wildlife, Pets, Marine Life & Fantasy Creatures
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn l_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn l_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(l_rot(local.scale(scale), yaw))
+}
+
+fn tint(c: Color, f: f64) -> Color {
+    Color::new(
+        (c.r * f).clamp(0.0, 1.0),
+        (c.g * f).clamp(0.0, 1.0),
+        (c.b * f).clamp(0.0, 1.0),
+    )
+}
+
+fn mix_col(a: Color, b: Color, t: f64) -> Color {
+    let u = 1.0 - t;
+    Color::new(a.r * u + b.r * t, a.g * u + b.g * t, a.b * u + b.b * t)
+}
+
+/// Stylized 3D Hero Pet (style: 0=Dog, 1=Cat, 2=Fox, 3=Wolf)
+pub fn lego_pet_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, coat: Color) {
+    let fur = pbr(coat, 0.72, 0.0, 0);
+    let belly_col = mix_col(coat, Color::new(0.96, 0.94, 0.90), 0.72);
+    let belly = pbr(belly_col, 0.76, 0.0, 0);
+    let dark_fur = pbr(tint(coat, 0.36), 0.74, 0.0, 0);
+    let nose_mat = pbr(Color::new(0.08, 0.07, 0.08), 0.24, 0.0, 0);
+    let eye_mat = if style == 3 {
+        PBRMaterial::new(Color::new(1.0, 0.78, 0.18)).with_emissive(Color::new(1.0, 0.68, 0.10), 2.4)
+    } else if style == 1 {
+        pbr(Color::new(0.22, 0.78, 0.34), 0.12, 0.0, 0)
+    } else {
+        pbr(Color::new(0.06, 0.06, 0.08), 0.08, 0.0, 0)
+    };
+    let glint = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_emissive(Color::new(1.0, 1.0, 1.0), 1.4);
+
+    let body_w = if style == 1 { 0.34 } else if style == 2 { 0.36 } else if style == 3 { 0.46 } else { 0.42 };
+    let body_h = if style == 1 { 0.32 } else if style == 3 { 0.44 } else { 0.38 };
+    let body_l = if style == 1 { 0.78 } else if style == 3 { 1.02 } else { 0.86 };
+    let leg_h = if style == 1 { 0.38 } else if style == 2 { 0.42 } else if style == 3 { 0.56 } else { 0.46 };
+    let body_y = leg_h + body_h * 0.42;
+    let leg_r = if style == 1 { 0.055 } else if style == 3 { 0.078 } else { 0.066 };
+
+    // Torso & pale chest/belly
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y, 0.0)), 0.0, yaw, 0.0), body_w * scale, body_h * scale, body_l * scale, 0.12 * scale, fur);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y - 0.02, body_l * 0.36)), 0.0, yaw, 0.0), (body_w * 0.52) * scale, Vec3::new(0.95, 1.0, 0.82), belly);
+
+    // 4 Legs + paws
+    let leg_x = body_w * 0.34;
+    let leg_z = body_l * 0.32;
+    let mut sx = -1.0;
+    while sx <= 1.0 {
+        let mut sz = -1.0;
+        while sz <= 1.0 {
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * leg_x, leg_h * 0.5, sz * leg_z)), 0.0, yaw, 0.0), leg_r * scale, leg_h * scale, fur);
+            let paw_mat = if style == 2 { dark_fur } else { belly };
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * leg_x, 0.045, sz * leg_z + 0.03)), 0.0, yaw, 0.0), (leg_r * 1.18) * scale, Vec3::new(0.95, 0.65, 1.35), paw_mat);
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    // Neck & Head
+    let head_y = body_y + body_h * 0.62;
+    let head_z = body_l * 0.44;
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + body_h * 0.32, body_l * 0.34)), -0.32, yaw, 0.0), (body_w * 0.34) * scale, 0.28 * scale, fur);
+    let head_r = if style == 1 { 0.20 } else if style == 3 { 0.24 } else { 0.22 };
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, head_y, head_z)), 0.0, yaw, 0.0), head_r * scale, Vec3::new(1.04, 0.96, 1.06), fur);
+
+    // Snout & nose
+    let snout_l = if style == 1 { 0.14 } else if style == 2 { 0.30 } else if style == 3 { 0.32 } else { 0.24 };
+    let snout_w = if style == 1 { 0.14 } else if style == 2 { 0.14 } else { 0.18 };
+    let snout_mat = if style == 2 { belly } else { fur };
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, head_y - 0.04, head_z + head_r * 0.72 + snout_l * 0.28)), 0.08, yaw, 0.0), snout_w * scale, 0.13 * scale, snout_l * scale, 0.045 * scale, snout_mat);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, head_y - 0.02, head_z + head_r * 0.72 + snout_l * 0.76)), 0.0, yaw, 0.0), 0.042 * scale, Vec3::new(1.1, 0.85, 0.9), nose_mat);
+
+    // Eyes & ears
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.46, head_y + 0.05, head_z + head_r * 0.76)), 0.0, yaw, 0.0), 0.036 * scale, Vec3::new(1.0, 1.0, 0.8), eye_mat);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.46 + 0.012, head_y + 0.062, head_z + head_r * 0.84)), 0.0, yaw, 0.0), 0.012 * scale, Vec3::new(1.0, 1.0, 1.0), glint);
+        if style == 0 {
+            // Dog: floppy rounded ears
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * (head_r + 0.02), head_y + 0.02, head_z - 0.02)), 0.12, yaw, s * 0.24), 0.07 * scale, 0.22 * scale, 0.13 * scale, 0.03 * scale, dark_fur);
+        } else if style == 1 {
+            // Cat: neat pointed triangular ears
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.58, head_y + head_r * 0.96, head_z - 0.01)), 0.0, yaw, s * -0.22), 0.072 * scale, 0.16 * scale, fur);
+        } else if style == 2 {
+            // Fox: tall wide dark-tipped ears
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.62, head_y + head_r * 1.12, head_z - 0.02)), 0.0, yaw, s * -0.18), 0.082 * scale, 0.24 * scale, fur);
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.66, head_y + head_r * 1.48, head_z - 0.02)), 0.0, yaw, s * -0.18), 0.042 * scale, 0.10 * scale, dark_fur);
+        } else {
+            // Wolf: sharp upright ears
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * head_r * 0.58, head_y + head_r * 1.08, head_z - 0.02)), 0.0, yaw, s * -0.14), 0.078 * scale, 0.21 * scale, dark_fur);
+        }
+        s = s + 2.0;
+    }
+
+    // Collar with gold tag for Dog & Cat
+    if style == 0 || style == 1 {
+        let collar_col = if style == 0 { Color::new(0.86, 0.16, 0.18) } else { Color::new(0.18, 0.58, 0.88) };
+        let collar = pbr(collar_col, 0.45, 0.0, 0);
+        let gold = pbr(Color::new(0.95, 0.78, 0.22), 0.18, 0.92, 0);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + body_h * 0.30, body_l * 0.35)), -0.32, yaw, 0.0), (body_w * 0.37) * scale, 0.055 * scale, collar);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + body_h * 0.22, body_l * 0.52)), 0.0, yaw, 0.0), 0.036 * scale, Vec3::new(1.0, 1.0, 0.55), gold);
+    }
+
+    // Tail
+    if style == 0 {
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.18, -body_l * 0.54)), -0.55, yaw, 0.0), 0.052 * scale, 0.36 * scale, fur);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.32, -body_l * 0.64)), 0.0, yaw, 0.0), 0.056 * scale, Vec3::new(1.0, 1.0, 1.0), belly);
+    } else if style == 1 {
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.22, -body_l * 0.50)), -0.25, yaw, 0.0), 0.036 * scale, 0.42 * scale, fur);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.44, -body_l * 0.60)), -0.95, yaw, 0.0), 0.032 * scale, 0.22 * scale, dark_fur);
+    } else if style == 2 {
+        // Fox: lush bushy white-tipped tail
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.04, -body_l * 0.68)), -0.22, yaw, 0.0), 0.14 * scale, Vec3::new(0.85, 0.85, 2.1), fur);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y + 0.09, -body_l * 0.94)), 0.0, yaw, 0.0), 0.095 * scale, Vec3::new(0.85, 0.85, 1.25), belly);
+    } else {
+        // Wolf: thick low brush tail
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, body_y - 0.06, -body_l * 0.66)), 0.48, yaw, 0.0), 0.12 * scale, Vec3::new(0.75, 0.78, 2.2), dark_fur);
+    }
+}
+
+/// Graceful 3D Forest Stag with Branching Antlers
+pub fn lego_deer_stag(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, coat: Color) {
+    let fur = pbr(coat, 0.68, 0.0, 0);
+    let belly = pbr(mix_col(coat, Color::new(0.96, 0.93, 0.86), 0.78), 0.74, 0.0, 0);
+    let hoof = pbr(Color::new(0.14, 0.12, 0.10), 0.35, 0.0, 0);
+    let antler = pbr(Color::new(0.84, 0.78, 0.64), 0.50, 0.0, 0);
+    let eye = pbr(Color::new(0.05, 0.05, 0.07), 0.10, 0.0, 0);
+
+    // Body & lighter underbelly
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 0.0)), 0.0, yaw, 0.0), 0.48 * scale, 0.48 * scale, 1.22 * scale, 0.16 * scale, fur);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.96, 0.02)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(0.90, 0.65, 2.0), belly);
+    // Tail
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.14, -0.66)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(0.8, 1.2, 0.7), belly);
+
+    // 4 Slender Legs + dark hooves
+    let mut sx = -1.0;
+    while sx <= 1.0 {
+        let mut sz = -1.0;
+        while sz <= 1.0 {
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.17, 0.52, sz * 0.44)), 0.0, yaw, 0.0), 0.055 * scale, 0.94 * scale, fur);
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.17, 0.055, sz * 0.44)), 0.0, yaw, 0.0), 0.060 * scale, 0.11 * scale, hoof);
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    // Neck, Head & Snout
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.54, 0.56)), -0.36, yaw, 0.0), 0.14 * scale, 0.68 * scale, fur);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.88, 0.76)), 0.0, yaw, 0.0), 0.19 * scale, Vec3::new(0.95, 0.92, 1.15), fur);
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.80, 0.98)), 0.16, yaw, 0.0), 0.14 * scale, 0.13 * scale, 0.30 * scale, 0.05 * scale, fur);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.79, 1.13)), 0.0, yaw, 0.0), 0.042 * scale, Vec3::new(1.1, 0.85, 0.9), hoof);
+
+    // Ears, Eyes & Branching Antlers
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.14, 1.91, 0.84)), 0.0, yaw, 0.0), 0.032 * scale, Vec3::new(0.9, 1.0, 0.8), eye);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.22, 1.97, 0.66)), 0.2, yaw, s * -0.78), 0.06 * scale, 0.20 * scale, 0.10 * scale, 0.025 * scale, fur);
+
+        // Main antler beam sweeping up & out
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.17, 2.22, 0.66)), -0.30, yaw, s * -0.45), 0.028 * scale, 0.44 * scale, antler);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.34, 2.50, 0.56)), -0.18, yaw, s * -0.58), 0.024 * scale, 0.38 * scale, antler);
+        // Brow tine (forward)
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.22, 2.26, 0.82)), 0.92, yaw, s * -0.25), 0.019 * scale, 0.22 * scale, antler);
+        // Middle tine (up-forward)
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.32, 2.52, 0.72)), 0.42, yaw, s * -0.22), 0.018 * scale, 0.24 * scale, antler);
+        // Crown fork tips
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.47, 2.74, 0.50)), -0.12, yaw, s * -0.28), 0.016 * scale, 0.24 * scale, antler);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.48, 2.68, 0.38)), -0.78, yaw, s * -0.38), 0.015 * scale, 0.22 * scale, antler);
+        s = s + 2.0;
+    }
+}
+
+/// Desert Dromedary Camel with Woven Saddle Blanket
+pub fn lego_camel_desert(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let sand = pbr(Color::new(0.78, 0.62, 0.40), 0.76, 0.0, 0);
+    let dark = pbr(Color::new(0.56, 0.42, 0.26), 0.80, 0.0, 0);
+    let rug = pbr(Color::new(0.78, 0.16, 0.18), 0.72, 0.0, 1);
+    let gold = pbr(Color::new(0.92, 0.74, 0.24), 0.24, 0.85, 0);
+    let eye = pbr(Color::new(0.06, 0.05, 0.06), 0.10, 0.0, 0);
+
+    // Barrel body & prominent hump
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, 0.0)), 0.0, yaw, 0.0), 0.74 * scale, 0.72 * scale, 1.48 * scale, 0.22 * scale, sand);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.98, -0.04)), 0.0, yaw, 0.0), 0.46 * scale, Vec3::new(0.76, 0.98, 1.12), dark);
+    // Saddle blanket
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, -0.04)), 0.0, yaw, 0.0), 0.82 * scale, 0.46 * scale, 0.78 * scale, 0.08 * scale, rug);
+    add_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.44, -0.04)), 0.0, yaw, 0.0), 0.85 * scale, 0.07 * scale, 0.80 * scale, gold);
+
+    // Tall slender legs with knobby knees & wide padded feet
+    let mut sx = -1.0;
+    while sx <= 1.0 {
+        let mut sz = -1.0;
+        while sz <= 1.0 {
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.26, 0.60, sz * 0.52)), 0.0, yaw, 0.0), 0.075 * scale, 1.16 * scale, sand);
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.26, 0.60, sz * 0.52)), 0.0, yaw, 0.0), 0.095 * scale, Vec3::new(1.0, 0.9, 1.0), dark);
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.26, 0.05, sz * 0.54)), 0.0, yaw, 0.0), 0.12 * scale, 0.10 * scale, dark);
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    // Sweeping S-curved neck
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, 0.86)), -1.18, yaw, 0.0), 0.16 * scale, 0.56 * scale, sand);
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 1.14)), -0.26, yaw, 0.0), 0.14 * scale, 0.72 * scale, sand);
+
+    // Head & muzzle
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.06, 1.38)), 0.18, yaw, 0.0), 0.26 * scale, 0.25 * scale, 0.54 * scale, 0.09 * scale, sand);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.99, 1.66)), 0.0, yaw, 0.0), 0.11 * scale, Vec3::new(1.05, 0.85, 1.1), dark);
+
+    // Ears & eyes
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.13, 2.12, 1.36)), 0.0, yaw, 0.0), 0.032 * scale, Vec3::new(1.0, 1.0, 0.8), eye);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.16, 2.20, 1.16)), 0.0, yaw, 0.0), 0.065 * scale, Vec3::new(0.7, 1.15, 0.65), sand);
+        s = s + 2.0;
+    }
+
+    // Tufted tail
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.14, -0.82)), 0.24, yaw, 0.0), 0.036 * scale, 0.52 * scale, sand);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, -0.90)), 0.0, yaw, 0.0), 0.072 * scale, Vec3::new(0.85, 1.35, 0.85), dark);
+}
+
+/// Animated Marine Wildlife (style: 0=Blue Whale, 1=Dolphin, 2=Shark)
+pub fn lego_sea_creature(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, time: f64) {
+    let eye = pbr(Color::new(0.05, 0.05, 0.07), 0.08, 0.0, 0);
+    if style == 0 {
+        // Blue Whale
+        let skin = pbr(Color::new(0.18, 0.34, 0.54), 0.32, 0.0, 0);
+        let belly = pbr(Color::new(0.72, 0.80, 0.88), 0.38, 0.0, 0);
+        let bob = (time * 1.4).sin() * 0.10;
+        let flap = (time * 1.8).sin() * 0.12;
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.0, 0.4)), 0.0, yaw, 0.0), 0.82 * scale, Vec3::new(0.95, 0.78, 2.35), skin);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, -0.22, 0.42)), 0.0, yaw, 0.0), 0.72 * scale, Vec3::new(0.90, 0.54, 2.20), belly);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, bob * 0.4, -1.55)), bob * 0.5, yaw, 0.0), 0.42 * scale, Vec3::new(0.72, 0.68, 2.15), skin);
+        // Horizontal tail flukes
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, bob * 1.2, -2.55)), flap * 1.4, yaw, 0.0), 1.95 * scale, 0.11 * scale, 0.62 * scale, 0.04 * scale, skin);
+        // Subtle dorsal ridge
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.52, -1.05)), -0.72, yaw, 0.0), 0.16 * scale, 0.34 * scale, skin);
+        // Long sweeping pectoral flippers & eyes
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.98, -0.18, 0.78)), 0.12, yaw + s * -0.45, s * -0.22 + flap * s * 0.4), 0.96 * scale, 0.10 * scale, 0.36 * scale, 0.04 * scale, skin);
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.68, 0.04, 1.56)), 0.0, yaw, 0.0), 0.06 * scale, Vec3::new(0.8, 1.0, 1.0), eye);
+            s = s + 2.0;
+        }
+    } else if style == 1 {
+        // Dolphin
+        let skin = pbr(Color::new(0.32, 0.48, 0.64), 0.22, 0.0, 0);
+        let belly = pbr(Color::new(0.88, 0.92, 0.95), 0.28, 0.0, 0);
+        let flap = (time * 3.8).sin() * 0.20;
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.0, 0.1)), 0.0, yaw, 0.0), 0.36 * scale, Vec3::new(0.82, 0.78, 2.25), skin);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, -0.10, 0.14)), 0.0, yaw, 0.0), 0.30 * scale, Vec3::new(0.76, 0.56, 2.05), belly);
+        // Rostrum / beak
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, -0.05, 0.96)), 1.52, yaw, 0.0), 0.08 * scale, 0.42 * scale, skin);
+        // Swept dorsal fin
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.38, -0.08)), -0.58, yaw, 0.0), 0.12 * scale, 0.34 * scale, skin);
+        // Tail stock & horizontal flukes
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, flap * 0.18, -0.82)), 1.57 + flap * 0.25, yaw, 0.0), 0.11 * scale, 0.66 * scale, skin);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, flap * 0.38, -1.16)), flap, yaw, 0.0), 0.72 * scale, 0.05 * scale, 0.24 * scale, 0.02 * scale, skin);
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.36, -0.12, 0.28)), 0.1, yaw + s * -0.55, s * -0.32), 0.38 * scale, 0.045 * scale, 0.16 * scale, 0.02 * scale, skin);
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.22, 0.04, 0.66)), 0.0, yaw, 0.0), 0.032 * scale, Vec3::new(0.8, 1.0, 1.0), eye);
+            s = s + 2.0;
+        }
+    } else {
+        // Great White Shark
+        let skin = pbr(Color::new(0.36, 0.40, 0.46), 0.30, 0.0, 0);
+        let belly = pbr(Color::new(0.92, 0.94, 0.96), 0.34, 0.0, 0);
+        let sway = (time * 3.4).sin() * 0.22;
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.0, 0.08)), 0.0, yaw, 0.0), 0.44 * scale, Vec3::new(0.88, 0.80, 2.35), skin);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, -0.13, 0.14)), 0.0, yaw, 0.0), 0.36 * scale, Vec3::new(0.80, 0.56, 2.08), belly);
+        // Pointed snout
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, -0.02, 1.18)), 1.57, yaw, 0.0), 0.26 * scale, 0.54 * scale, skin);
+        // Tall iconic dorsal fin
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.52, 0.06)), -0.32, yaw, 0.0), 0.18 * scale, 0.56 * scale, skin);
+        // Vertical crescent caudal tail fin with side-to-side sway
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sway * 0.16, 0.0, -0.96)), 1.57, yaw + sway * 0.4, 0.0), 0.12 * scale, 0.62 * scale, skin);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sway * 0.36, 0.24, -1.32)), -0.36, yaw + sway, 0.0), 0.06 * scale, 0.62 * scale, 0.24 * scale, 0.02 * scale, skin);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sway * 0.36, -0.18, -1.28)), 0.42, yaw + sway, 0.0), 0.06 * scale, 0.38 * scale, 0.20 * scale, 0.02 * scale, skin);
+        // Pectoral fins, eyes & gill slits
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.48, -0.18, 0.26)), 0.08, yaw + s * -0.42, s * -0.22), 0.56 * scale, 0.05 * scale, 0.24 * scale, 0.02 * scale, skin);
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.24, 0.05, 0.90)), 0.0, yaw, 0.0), 0.036 * scale, Vec3::new(0.8, 1.0, 1.0), eye);
+            let mut g = 0;
+            while g < 3 {
+                add_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.34, -0.02, 0.56 - (g as f64) * 0.09)), 0.0, yaw, 0.0), 0.02 * scale, 0.16 * scale, 0.02 * scale, eye);
+                g += 1;
+            }
+            s = s + 2.0;
+        }
+    }
+}
+
+/// Stylized 3D Hero Dinosaurs (style: 0=T-Rex, 1=Brontosaurus, 2=Stegosaurus)
+pub fn lego_dinosaur_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, skin: Color) {
+    let hide = pbr(skin, 0.62, 0.0, 4);
+    let belly = pbr(mix_col(skin, Color::new(0.92, 0.88, 0.72), 0.65), 0.68, 0.0, 0);
+    let bone = pbr(Color::new(0.94, 0.90, 0.80), 0.34, 0.0, 0);
+    let accent = pbr(mix_col(skin, Color::new(0.88, 0.42, 0.16), 0.55), 0.52, 0.0, 0);
+
+    if style == 0 {
+        // T-Rex
+        let eye = PBRMaterial::new(Color::new(1.0, 0.72, 0.14)).with_emissive(Color::new(1.0, 0.58, 0.08), 2.2);
+        // Hunched muscular torso & pale belly
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.56, 0.0)), 0.28, yaw, 0.0), 0.92 * scale, 0.92 * scale, 1.56 * scale, 0.24 * scale, hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.28, 0.12)), 0.28, yaw, 0.0), 0.42 * scale, Vec3::new(0.92, 0.72, 1.55), belly);
+        // Heavy counterbalancing tail
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, -1.16)), 1.32, yaw, 0.0), 0.32 * scale, 1.18 * scale, hide);
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.18, -2.08)), -1.42, yaw, 0.0), 0.24 * scale, 1.05 * scale, hide);
+        // Thick neck, huge skull, lower jaw & teeth
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, 0.80)), -0.35, yaw, 0.0), 0.34 * scale, 0.68 * scale, hide);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 1.32)), 0.08, yaw, 0.0), 0.66 * scale, 0.52 * scale, 1.02 * scale, 0.12 * scale, hide);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, 1.28)), 0.24, yaw, 0.0), 0.54 * scale, 0.20 * scale, 0.88 * scale, 0.06 * scale, hide);
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.32, 2.58, 1.26)), 0.0, yaw, 0.0), 0.065 * scale, Vec3::new(0.8, 1.0, 1.0), eye);
+            // Tiny forearms
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.44, 1.48, 0.72)), -0.95, yaw, 0.0), 0.08 * scale, 0.42 * scale, hide);
+            // Powerful hind legs & clawed feet
+            add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.48, 1.12, -0.10)), 0.0, yaw, 0.0), 0.38 * scale, Vec3::new(0.72, 1.25, 1.10), hide);
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.48, 0.48, -0.18)), 0.15, yaw, 0.0), 0.19 * scale, 0.78 * scale, hide);
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.48, 0.10, 0.04)), 0.0, yaw, 0.0), 0.34 * scale, 0.18 * scale, 0.56 * scale, 0.05 * scale, hide);
+            // Teeth row
+            let mut t = 0;
+            while t < 3 {
+                add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.24, 2.22, 1.26 + (t as f64) * 0.18)), 3.14, yaw, 0.0), 0.036 * scale, 0.12 * scale, bone);
+                t += 1;
+            }
+            s = s + 2.0;
+        }
+    } else if style == 1 {
+        // Brontosaurus (long arching neck + massive pillar legs + whip tail)
+        let eye = pbr(Color::new(0.05, 0.05, 0.07), 0.10, 0.0, 0);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.95, 0.0)), 0.0, yaw, 0.0), 1.08 * scale, Vec3::new(0.92, 0.88, 1.48), hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.56, 0.0)), 0.0, yaw, 0.0), 0.90 * scale, Vec3::new(0.84, 0.62, 1.38), belly);
+        // 4 Massive pillar legs
+        let mut sx = -1.0;
+        while sx <= 1.0 {
+            let mut sz = -1.0;
+            while sz <= 1.0 {
+                add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.56, 0.85, sz * 0.78)), 0.0, yaw, 0.0), 0.26 * scale, 1.66 * scale, hide);
+                add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.56, 0.10, sz * 0.80)), 0.0, yaw, 0.0), 0.30 * scale, 0.20 * scale, hide);
+                sz = sz + 2.0;
+            }
+            sx = sx + 2.0;
+        }
+        // Very long sweeping neck + small rounded head
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.75, 1.32)), -0.62, yaw, 0.0), 0.34 * scale, 1.42 * scale, hide);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 3.85, 2.02)), -0.34, yaw, 0.0), 0.24 * scale, 1.48 * scale, hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 4.58, 2.38)), 0.0, yaw, 0.0), 0.28 * scale, Vec3::new(0.88, 0.82, 1.35), hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(-0.20, 4.62, 2.52)), 0.0, yaw, 0.0), 0.042 * scale, Vec3::new(1.0, 1.0, 1.0), eye);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.20, 4.62, 2.52)), 0.0, yaw, 0.0), 0.042 * scale, Vec3::new(1.0, 1.0, 1.0), eye);
+        // Whip tail trailing back
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, -1.78)), 1.24, yaw, 0.0), 0.36 * scale, 1.56 * scale, hide);
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, -3.12)), -1.26, yaw, 0.0), 0.24 * scale, 1.62 * scale, hide);
+    } else {
+        // Stegosaurus (double row of dorsal plates + spiked thagomizer tail)
+        let eye = pbr(Color::new(0.05, 0.05, 0.07), 0.10, 0.0, 0);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 0.0)), 0.0, yaw, 0.0), 0.78 * scale, Vec3::new(0.88, 0.96, 1.58), hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.78, 0.0)), 0.0, yaw, 0.0), 0.62 * scale, Vec3::new(0.82, 0.56, 1.42), belly);
+        // 4 stout legs (hind taller than front)
+        let mut sx = -1.0;
+        while sx <= 1.0 {
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.44, 0.38, 0.66)), 0.0, yaw, 0.0), 0.18 * scale, 0.76 * scale, hide);
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.44, 0.52, -0.62)), 0.0, yaw, 0.0), 0.20 * scale, 1.04 * scale, hide);
+            sx = sx + 2.0;
+        }
+        // Short neck & low small head
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.88, 1.24)), 1.42, yaw, 0.0), 0.22 * scale, 0.68 * scale, hide);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.82, 1.66)), 0.18, yaw, 0.0), 0.28 * scale, 0.26 * scale, 0.52 * scale, 0.08 * scale, hide);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(-0.14, 0.88, 1.72)), 0.0, yaw, 0.0), 0.036 * scale, Vec3::new(1.0, 1.0, 1.0), eye);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.14, 0.88, 1.72)), 0.0, yaw, 0.0), 0.036 * scale, Vec3::new(1.0, 1.0, 1.0), eye);
+        // Tapering tail & 4 thagomizer spikes
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.96, -1.68)), -1.46, yaw, 0.0), 0.34 * scale, 1.54 * scale, hide);
+        let mut ts = -1.0;
+        while ts <= 1.0 {
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(ts * 0.22, 1.12, -2.02)), -0.3, yaw, ts * -0.82), 0.055 * scale, 0.44 * scale, bone);
+            add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(ts * 0.18, 1.06, -2.28)), -0.45, yaw, ts * -0.88), 0.048 * scale, 0.38 * scale, bone);
+            ts = ts + 2.0;
+        }
+        // Double row of diamond armored dorsal plates
+        let mut i = 0;
+        while i < 6 {
+            let fi = i as f64;
+            let pz = 0.84 - fi * 0.36;
+            let py = 1.66 + (1.0 - ((fi - 2.5).abs() / 3.0)) * 0.28;
+            let ps = 0.34 + (1.0 - ((fi - 2.5).abs() / 3.0)) * 0.24;
+            let side = if i % 2 == 0 { -0.14 } else { 0.14 };
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(side, py, pz)), 0.78, yaw, 0.0), 0.08 * scale, ps * scale, ps * scale, 0.02 * scale, accent);
+            i += 1;
+        }
+    }
+}
+
+/// Fantasy Winged Dragon with Spread Wings & Glowing Eyes
+pub fn lego_dragon_fantasy(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, scale_col: Color, time: f64) {
+    let scales = pbr(scale_col, 0.38, 0.18, 4);
+    let belly = pbr(mix_col(scale_col, Color::new(0.96, 0.86, 0.56), 0.72), 0.46, 0.10, 0);
+    let horn = pbr(Color::new(0.92, 0.84, 0.64), 0.28, 0.15, 0);
+    let membrane = pbr(mix_col(scale_col, Color::new(0.92, 0.32, 0.12), 0.48), 0.52, 0.0, 0);
+    let eye_glow = PBRMaterial::new(Color::new(1.0, 0.88, 0.28)).with_emissive(Color::new(1.0, 0.56, 0.10), 4.6);
+    let flap = (time * 2.8).sin() * 0.18;
+
+    // Armored torso & belly plates
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, 0.0)), -0.10, yaw, 0.0), 0.86 * scale, 0.78 * scale, 1.72 * scale, 0.24 * scale, scales);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.12, 0.08)), -0.10, yaw, 0.0), 0.40 * scale, Vec3::new(0.90, 0.62, 1.95), belly);
+
+    // 4 Muscular clawed legs
+    let mut sx = -1.0;
+    while sx <= 1.0 {
+        let mut sz = -1.0;
+        while sz <= 1.0 {
+            add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.48, 0.56, sz * 0.58)), 0.0, yaw, 0.0), 0.16 * scale, 1.08 * scale, scales);
+            add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(sx * 0.48, 0.10, sz * 0.58 + 0.10)), 0.0, yaw, 0.0), 0.26 * scale, 0.16 * scale, 0.36 * scale, 0.04 * scale, horn);
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    // Sinuous upright neck & horned dragon head
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.06, 0.96)), -0.44, yaw, 0.0), 0.26 * scale, 1.14 * scale, scales);
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.66, 1.48)), 0.06, yaw, 0.0), 0.48 * scale, 0.42 * scale, 0.88 * scale, 0.11 * scale, scales);
+    add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 2.40, 1.48)), 0.22, yaw, 0.0), 0.38 * scale, 0.16 * scale, 0.72 * scale, 0.05 * scale, belly);
+
+    // Sweeping tail with arrow spade tip
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.18, -1.36)), 1.38, yaw, 0.0), 0.26 * scale, 1.26 * scale, scales);
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.94, -2.38)), 1.46, yaw, 0.0), 0.15 * scale, 1.10 * scale, scales);
+    add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.88, -3.02)), -1.52, yaw, 0.0), 0.22 * scale, 0.56 * scale, horn);
+
+    // Dorsal spine crest ridges along back & neck
+    let mut i = 0;
+    while i < 6 {
+        let fi = i as f64;
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 1.88 + (if i == 0 { 0.38 } else { 0.0 }), 0.76 - fi * 0.34)), -0.35, yaw, 0.0), 0.075 * scale, 0.30 * scale, horn);
+        i += 1;
+    }
+
+    // Glowing eyes, swept horns & wide spread bat wings
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.24, 2.74, 1.66)), 0.0, yaw, 0.0), 0.068 * scale, Vec3::new(0.85, 0.85, 0.9), eye_glow);
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.22, 3.04, 1.08)), -0.96, yaw, s * -0.28), 0.072 * scale, 0.62 * scale, horn);
+
+        // Wing arm bone spars
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 1.12, 2.08 + flap * 0.8, 0.18)), 0.10, yaw, s * -1.08 + s * flap), 0.08 * scale, 1.62 * scale, scales);
+        add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 2.42, 2.38 + flap * 1.6, -0.10)), 0.12, yaw, s * -1.52 + s * flap * 1.4), 0.06 * scale, 1.72 * scale, scales);
+        // Wing wrist claw spike
+        add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 1.76, 2.58 + flap * 1.2, 0.26)), 0.45, yaw, s * -0.3), 0.048 * scale, 0.26 * scale, horn);
+        // Spread membrane panels
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 1.16, 1.84 + flap * 0.8, -0.36)), 0.14, yaw + s * -0.22, s * 0.30 + s * flap), 1.48 * scale, 0.05 * scale, 1.06 * scale, 0.02 * scale, membrane);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 2.48, 2.04 + flap * 1.6, -0.58)), 0.16, yaw + s * -0.34, s * 0.08 + s * flap * 1.4), 1.56 * scale, 0.04 * scale, 0.92 * scale, 0.02 * scale, membrane);
+        s = s + 2.0;
+    }
+}
+
+/// Swirling 3D Butterfly Swarm (animated flapping flight)
+pub fn lego_butterfly_swarm(scene: &mut Scene, pos: Vec3, scale: f64, wing_col: Color, time: f64) {
+    let body_mat = pbr(Color::new(0.10, 0.08, 0.12), 0.45, 0.0, 0);
+    let wing_mat = pbr(wing_col, 0.36, 0.0, 0);
+    let accent_mat = pbr(mix_col(wing_col, Color::new(1.0, 0.94, 0.72), 0.58), 0.30, 0.0, 0);
+
+    let mut i = 0;
+    while i < 7 {
+        let fi = i as f64;
+        let phase = fi * 0.92;
+        let orbit_a = time * (0.85 + fi * 0.06) + phase;
+        let rx = (0.45 + fi * 0.24) * scale;
+        let rz = (0.38 + fi * 0.18) * scale;
+        let oy = ((time * 2.2 + phase).sin() * 0.28 + (fi - 3.0) * 0.16) * scale;
+        let bp = pos.add(Vec3::new(orbit_a.cos() * rx, oy, orbit_a.sin() * rz));
+        let heading = -orbit_a;
+        let flap = (time * 14.5 + fi * 1.7).sin() * 0.85;
+        let bscale = (0.78 + (fi % 3.0) * 0.14) * scale;
+
+        add_sphere(scene, xf_at(bp, 0.0, heading, 0.0), 0.036 * bscale, Vec3::new(0.75, 0.75, 2.4), body_mat);
+        let mut s = -1.0;
+        while s <= 1.0 {
+            add_round_box(scene, xf_at(bp.add(l_rot(Vec3::new(s * 0.14 * bscale, flap.sin() * 0.06 * bscale, 0.03 * bscale), heading)), 0.0, heading, s * flap), 0.22 * bscale, 0.018 * bscale, 0.17 * bscale, 0.01 * bscale, wing_mat);
+            add_round_box(scene, xf_at(bp.add(l_rot(Vec3::new(s * 0.11 * bscale, flap.sin() * 0.05 * bscale, -0.09 * bscale), heading)), 0.0, heading, s * flap), 0.16 * bscale, 0.016 * bscale, 0.13 * bscale, 0.01 * bscale, accent_mat);
+            s = s + 2.0;
+        }
+        i += 1;
+    }
+}
+
+fn add_single_penguin(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, is_chick: bool) {
+    let back_col = if is_chick { Color::new(0.46, 0.48, 0.54) } else { Color::new(0.08, 0.10, 0.16) };
+    let back = pbr(back_col, 0.42, 0.0, 0);
+    let belly = pbr(Color::new(0.96, 0.97, 0.98), 0.48, 0.0, 0);
+    let orange = pbr(Color::new(0.96, 0.50, 0.08), 0.36, 0.0, 0);
+    let eye = pbr(Color::new(0.04, 0.04, 0.05), 0.08, 0.0, 0);
+
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.44, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, Vec3::new(0.96, 1.38, 0.92), back);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.42, 0.12)), 0.0, yaw, 0.0), 0.22 * scale, Vec3::new(0.90, 1.32, 0.65), belly);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 0.02)), 0.0, yaw, 0.0), 0.18 * scale, Vec3::new(1.0, 0.98, 1.0), back);
+    add_cone(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.83, 0.22)), 1.57, yaw, 0.0), 0.048 * scale, 0.15 * scale, orange);
+
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.28, 0.46, 0.02)), 0.08, yaw, s * 0.42), 0.065 * scale, 0.38 * scale, 0.16 * scale, 0.02 * scale, back);
+        add_round_box(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.10, 0.045, 0.08)), 0.0, yaw + s * 0.22, 0.0), 0.10 * scale, 0.05 * scale, 0.18 * scale, 0.018 * scale, orange);
+        add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(s * 0.09, 0.90, 0.16)), 0.0, yaw, 0.0), 0.024 * scale, Vec3::new(1.0, 1.0, 0.8), eye);
+        s = s + 2.0;
+    }
+}
+
+/// Charming Arctic Penguin Colony on an Icy Snow Mound
+pub fn lego_penguin_colony(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let snow = pbr(Color::new(0.92, 0.96, 1.0), 0.56, 0.0, 0);
+    let ice = pbr(Color::new(0.68, 0.86, 0.96), 0.22, 0.0, 0);
+    add_cylinder(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.06, 0.0)), 0.0, yaw, 0.0), 1.55 * scale, 0.12 * scale, ice);
+    add_sphere(scene, xf_at(l_pos(pos, yaw, scale, Vec3::new(0.0, 0.04, 0.0)), 0.0, yaw, 0.0), 1.38 * scale, Vec3::new(1.0, 0.16, 0.95), snow);
+
+    let ground_y = 0.18;
+    // Hero adult + flanking colony + cute fuzzy chick
+    add_single_penguin(scene, l_pos(pos, yaw, scale, Vec3::new(0.0, ground_y, 0.18)), yaw, scale * 1.08, false);
+    add_single_penguin(scene, l_pos(pos, yaw, scale, Vec3::new(-0.78, ground_y, -0.18)), yaw + 0.36, scale * 0.96, false);
+    add_single_penguin(scene, l_pos(pos, yaw, scale, Vec3::new(0.80, ground_y, -0.12)), yaw - 0.42, scale * 0.94, false);
+    add_single_penguin(scene, l_pos(pos, yaw, scale, Vec3::new(-0.22, ground_y, -0.78)), yaw + 0.18, scale * 0.88, false);
+    add_single_penguin(scene, l_pos(pos, yaw, scale, Vec3::new(0.42, ground_y, 0.46)), yaw - 0.26, scale * 0.58, true);
+}

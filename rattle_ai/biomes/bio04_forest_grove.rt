@@ -1,0 +1,107 @@
+// AnimeRattle AI-Native Module: bio04_forest_grove (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_forest_grove(scene: &mut Scene, center: Vec3) {
+    // Forest floor - mossy earth
+    let floor_mat = pbr(Color::new(0.12, 0.22, 0.08), 0.92, 0.0, 3);
+    add_box(scene, xf_at(center, 0.0, 0.0, 0.0), 28.0, 0.3, 28.0, floor_mat);
+
+    // Mossy ground patches
+    let moss_mat = pbr(Color::new(0.18, 0.35, 0.10), 0.88, 0.0, 5);
+    let mut i = 0;
+    while i < 12 {
+        let fi = i as f64;
+        let angle = fi * 2.39996 + 0.5;
+        let dist = 3.0 + fi * 1.1;
+        let px = center.x + angle.cos() * dist;
+        let pz = center.z + angle.sin() * dist;
+        let pr = 1.5 + fi * 0.3;
+        add_ellipsoid(scene, xf_at(Vec3::new(px, center.y + 0.1, pz), 0.0, 0.0, 0.0), pr, 0.15, pr, moss_mat);
+        i += 1;
+    }
+
+    // Dappled tree trunks - multi-tiered canopy
+    let bark_mat = pbr(Color::new(0.28, 0.18, 0.08), 0.85, 0.0, 7);
+    let canopy_mat = pbr(Color::new(0.10, 0.38, 0.08), 0.75, 0.0, 2);
+    let canopy_dark = pbr(Color::new(0.06, 0.28, 0.05), 0.80, 0.0, 2);
+    let canopy_light = pbr(Color::new(0.15, 0.45, 0.12), 0.70, 0.0, 2);
+
+    let mut t = 0;
+    while t < 7 {
+        let ft = t as f64;
+        let ta = ft * 0.8976 + 0.3;
+        let tr = 5.0 + ft * 1.8;
+        let tx = center.x + ta.cos() * tr;
+        let tz = center.z + ta.sin() * tr;
+        let trunk_h = 4.0 + ft * 1.2;
+        let trunk_r = 0.25 + ft * 0.08;
+
+        // Trunk
+        add_ellipsoid(scene, xf_at(Vec3::new(tx, center.y + trunk_h * 0.5, tz), 0.0, 0.0, 0.0), trunk_r, trunk_h * 0.5, trunk_r, bark_mat);
+
+        // Multi-tiered canopy layers
+        let base_y = center.y + trunk_h;
+        let mut layer = 0;
+        while layer < 3 {
+            let fl = layer as f64;
+            let ly = base_y + fl * 1.2;
+            let lr = 2.5 - fl * 0.6;
+            let lh = 1.0 - fl * 0.2;
+            let mat = if layer == 0 { canopy_dark } else if layer == 1 { canopy_mat } else { canopy_light };
+            add_ellipsoid(scene, xf_at(Vec3::new(tx, ly, tz), 0.0, 0.0, 0.0), lr, lh, lr, mat);
+            layer += 1;
+        }
+        t += 1;
+    }
+
+    // Mossy boulders
+    let boulder_mat = pbr(Color::new(0.35, 0.38, 0.32), 0.88, 0.0, 4);
+    let moss_boulder = pbr(Color::new(0.20, 0.32, 0.12), 0.85, 0.0, 6);
+    let mut b = 0;
+    while b < 5 {
+        let fb = b as f64;
+        let ba = fb * 1.2566 + 2.1;
+        let bd = 2.5 + fb * 1.5;
+        let bx = center.x + ba.cos() * bd;
+        let bz = center.z + ba.sin() * bd;
+        let br = 0.6 + fb * 0.25;
+        add_ellipsoid(scene, xf_at(Vec3::new(bx, center.y + br * 0.4, bz), 0.0, fb * 0.5, 0.0), br, br * 0.6, br * 0.8, boulder_mat);
+        // Moss cap on top
+        add_ellipsoid(scene, xf_at(Vec3::new(bx, center.y + br * 0.8, bz), 0.0, 0.0, 0.0), br * 0.7, 0.1, br * 0.5, moss_boulder);
+        b += 1;
+    }
+
+    // Dappled light - small emissive spheres simulating light patches on ground
+    let dap_mat = PBRMaterial::new(Color::new(0.9, 0.95, 0.7)).with_roughness(1.0).with_metalness(0.0).with_emissive(Color::new(0.4, 0.5, 0.2), 0.3);
+    let mut d = 0;
+    while d < 8 {
+        let fd = d as f64;
+        let da = fd * 0.7854 + 1.0;
+        let dd = 1.5 + fd * 1.2;
+        let dx = center.x + da.cos() * dd;
+        let dz = center.z + da.sin() * dd;
+        add_ellipsoid(scene, xf_at(Vec3::new(dx, center.y + 0.2, dz), 0.0, 0.0, 0.0), 0.4, 0.05, 0.4, dap_mat);
+        d += 1;
+    }
+
+    // Ferns / undergrowth
+    let fern_mat = pbr(Color::new(0.12, 0.40, 0.10), 0.78, 0.0, 1);
+    let mut f = 0;
+    while f < 10 {
+        let ff = f as f64;
+        let fa = ff * 0.6283 + 0.7;
+        let fd = 2.0 + ff * 1.0;
+        let fx = center.x + fa.cos() * fd;
+        let fz = center.z + fa.sin() * fd;
+        let fh = 0.4 + ff * 0.1;
+        add_ellipsoid(scene, xf_at(Vec3::new(fx, center.y + fh * 0.5, fz), 0.0, fa, 0.0), 0.3, fh, 0.15, fern_mat);
+        f += 1;
+    }
+
+    // Point light for forest ambiance
+    scene.add_point_light(PointLight {
+        position: Vec3::new(center.x, center.y + 5.0, center.z),
+        color: Color::new(0.6, 0.8, 0.4),
+        intensity: 2.5,
+    });
+}

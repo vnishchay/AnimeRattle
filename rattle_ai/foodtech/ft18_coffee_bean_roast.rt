@@ -1,0 +1,61 @@
+// AnimeRattle AI-Native Module: ft18_coffee_bean_roast (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_coffee_beans(scene: &mut Scene, pos: Vec3, t: f64) {
+    let n = 12;
+    for i in 0..n {
+        let fi = i as f64;
+        let angle = fi * 2.399 + t * 0.1;
+        let radius = 0.3 + fi * 0.12;
+        let bx = pos.x + angle.cos() * radius;
+        let by = pos.y + fi * 0.04 + 0.06 * (fi * 1.7).sin();
+        let bz = pos.z + angle.sin() * radius;
+        let rx = 0.3 + 0.15 * (fi * 0.7).sin();
+        let ry = 0.5 + 0.1 * (fi * 1.1).cos();
+        let rz = 0.35 + 0.12 * (fi * 0.9).sin();
+        let bean_xf = xf_at(Vec3::new(bx, by, bz), rx, angle, ry);
+        let roast = 0.15 + 0.08 * (fi * 0.5).sin();
+        let bean_mat = pbr(
+            Color::new(roast + 0.05, roast * 0.6, roast * 0.3),
+            0.55 + 0.15 * (fi * 0.3).cos(),
+            0.0,
+            2
+        );
+        add_ellipsoid(scene, bean_xf, 0.18, 0.28, 0.15, bean_mat);
+        let crease_xf = xf_child(bean_xf, Vec3::zero(), 0.0, 0.0, 0.0);
+        let crease_mat = pbr(
+            Color::new(roast * 0.4, roast * 0.25, roast * 0.1),
+            0.7,
+            0.0,
+            0
+        );
+        add_box(scene, crease_xf, 0.02, 0.26, 0.02, crease_mat);
+    }
+    let wisps = 8;
+    for j in 0..wisps {
+        let fj = j as f64;
+        let phase = t * 1.5 + fj * 0.8;
+        let wx = pos.x + 0.3 * (phase * 0.7).sin() + 0.15 * (phase * 1.3).cos();
+        let wy = pos.y + 0.4 + fj * 0.25 + 0.1 * (phase * 0.5).sin();
+        let wz = pos.z + 0.25 * (phase * 0.9).cos() + 0.1 * (phase * 1.7).sin();
+        let wsize = 0.04 + 0.03 * (fj * 0.6).sin();
+        let alpha = 0.6 - fj * 0.06;
+        if alpha > 0.05 {
+            let steam_xf = xf_at(Vec3::new(wx, wy, wz), phase * 0.3, phase * 0.5, 0.0);
+            let steam_mat = PBRMaterial::new(Color::new(0.9, 0.88, 0.85))
+                .with_roughness(1.0)
+                .with_metalness(0.0)
+                .with_emissive(Color::new(0.15, 0.12, 0.1), alpha * 0.5)
+                .with_pattern(0);
+            add_sphere(scene, steam_xf, wsize, Vec3::new(1.0, 1.4 + 0.3 * (phase * 0.4).sin(), 1.0), steam_mat);
+        }
+    }
+    let tray_mat = pbr(
+        Color::new(0.25, 0.22, 0.2),
+        0.4,
+        0.3,
+        0
+    );
+    let tray_xf = xf_at(pos.sub(Vec3::new(0.0, 0.05, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, tray_xf, 2.2, 0.08, 2.2, tray_mat);
+}

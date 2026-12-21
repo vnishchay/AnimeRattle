@@ -1,0 +1,543 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Farm & Industrial LEGO-Scale Parametric Builders
+// ============================================================================
+// 8 builders: tractor, hay bale stack, farm water tower, factory smokestack,
+// construction crane, animated wind turbine, solar panel array, shipping
+// container.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn fi_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn fi_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(fi_rot(local.scale(scale), yaw))
+}
+
+fn fi_box(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    half: Vec3,
+    pitch: f64,
+    yaw_off: f64,
+    roll: f64,
+    mat: PBRMaterial,
+) {
+    let p = fi_pos(origin, yaw, scale, local);
+    add_box(
+        scene,
+        xf_at(p, pitch, yaw + yaw_off, roll),
+        half.x * 2.0 * scale,
+        half.y * 2.0 * scale,
+        half.z * 2.0 * scale,
+        mat,
+    );
+}
+
+fn fi_rbox(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    half: Vec3,
+    radius: f64,
+    pitch: f64,
+    yaw_off: f64,
+    roll: f64,
+    mat: PBRMaterial,
+) {
+    let p = fi_pos(origin, yaw, scale, local);
+    add_round_box(
+        scene,
+        xf_at(p, pitch, yaw + yaw_off, roll),
+        half.x * 2.0 * scale,
+        half.y * 2.0 * scale,
+        half.z * 2.0 * scale,
+        radius * scale,
+        mat,
+    );
+}
+
+fn fi_cyl(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    r: f64,
+    h: f64,
+    pitch: f64,
+    yaw_off: f64,
+    roll: f64,
+    mat: PBRMaterial,
+) {
+    let p = fi_pos(origin, yaw, scale, local);
+    add_cylinder(
+        scene,
+        xf_at(p, pitch, yaw + yaw_off, roll),
+        r * scale,
+        h * scale,
+        mat,
+    );
+}
+
+fn fi_cone(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    r: f64,
+    h: f64,
+    pitch: f64,
+    yaw_off: f64,
+    roll: f64,
+    mat: PBRMaterial,
+) {
+    let p = fi_pos(origin, yaw, scale, local);
+    add_cone(
+        scene,
+        xf_at(p, pitch, yaw + yaw_off, roll),
+        r * scale,
+        h * scale,
+        mat,
+    );
+}
+
+fn fi_sph(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    r: f64,
+    mat: PBRMaterial,
+) {
+    let p = fi_pos(origin, yaw, scale, local);
+    add_sphere(scene, xf_at(p, 0.0, 0.0, 0.0), r * scale, Vec3::new(1.0, 1.0, 1.0), mat);
+}
+
+fn fi_pbr(c: Color, rough: f64, metal: f64) -> PBRMaterial {
+    pbr(c, rough, metal, 0)
+}
+
+/// 1. Hero Farm Tractor with large rear tires, smaller front tires, cab,
+///    exhaust stack, headlights, and rear hitch.
+pub fn lego_tractor_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let m_paint = fi_pbr(paint, 0.32, 0.15);
+    let m_dark = fi_pbr(Color::new(0.14, 0.15, 0.17), 0.72, 0.1);
+    let m_tire = fi_pbr(Color::new(0.08, 0.08, 0.09), 0.88, 0.02);
+    let m_rim = fi_pbr(Color::new(0.88, 0.74, 0.18), 0.3, 0.4);
+    let m_glass = fi_pbr(Color::new(0.62, 0.82, 0.94), 0.08, 0.05);
+    let m_chrome = fi_pbr(Color::new(0.82, 0.84, 0.88), 0.18, 0.85);
+    let m_light = fi_pbr(Color::new(1.0, 0.95, 0.7), 0.15, 0.0);
+
+    // Lower chassis & axle frame
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.42, 0.0), Vec3::new(0.36, 0.14, 0.88), 0.0, 0.0, 0.0, m_dark);
+
+    // Engine hood (front +Z)
+    fi_rbox(scene, pos, yaw, scale, Vec3::new(0.0, 0.78, 0.42), Vec3::new(0.34, 0.24, 0.54), 0.06, 0.0, 0.0, 0.0, m_paint);
+    // Radiator grille
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.74, 0.97), Vec3::new(0.24, 0.18, 0.03), 0.0, 0.0, 0.0, m_dark);
+
+    // Headlights
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(-0.24, 0.8, 0.97), 0.07, 0.06, 1.5707963, 0.0, 0.0, m_light);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.24, 0.8, 0.97), 0.07, 0.06, 1.5707963, 0.0, 0.0, m_light);
+
+    // Exhaust stack
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.22, 1.24, 0.48), 0.045, 0.56, 0.0, 0.0, 0.0, m_chrome);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.22, 1.54, 0.48), 0.055, 0.08, 0.0, 0.0, 0.0, m_dark);
+
+    // Cab floor, glass greenhouse, roof
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.66, -0.34), Vec3::new(0.46, 0.06, 0.42), 0.0, 0.0, 0.0, m_dark);
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 1.14, -0.34), Vec3::new(0.42, 0.42, 0.36), 0.0, 0.0, 0.0, m_glass);
+    // Cab corner pillars
+    let mut sx: f64 = -1.0;
+    while sx <= 1.0 {
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            fi_box(
+                scene, pos, yaw, scale,
+                Vec3::new(sx * 0.42, 1.14, -0.34 + sz * 0.36),
+                Vec3::new(0.035, 0.44, 0.035),
+                0.0, 0.0, 0.0, m_dark,
+            );
+            sz += 2.0;
+        }
+        sx += 2.0;
+    }
+    // Cab roof
+    fi_rbox(scene, pos, yaw, scale, Vec3::new(0.0, 1.62, -0.34), Vec3::new(0.5, 0.06, 0.44), 0.025, 0.0, 0.0, 0.0, m_paint);
+    // Roof beacon
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 1.73, -0.34), 0.06, 0.1, 0.0, 0.0, 0.0, fi_pbr(Color::new(1.0, 0.55, 0.05), 0.2, 0.0));
+
+    // Rear big wheels
+    let mut side: f64 = -1.0;
+    while side <= 1.0 {
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(side * 0.62, 0.52, -0.44), 0.52, 0.3, 0.0, 0.0, 1.5707963, m_tire);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(side * 0.66, 0.52, -0.44), 0.26, 0.28, 0.0, 0.0, 1.5707963, m_rim);
+        // Rear fender
+        fi_box(scene, pos, yaw, scale, Vec3::new(side * 0.6, 1.08, -0.44), Vec3::new(0.2, 0.04, 0.48), 0.0, 0.0, 0.0, m_paint);
+        // Front small wheels
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(side * 0.48, 0.28, 0.68), 0.28, 0.18, 0.0, 0.0, 1.5707963, m_tire);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(side * 0.51, 0.28, 0.68), 0.13, 0.16, 0.0, 0.0, 1.5707963, m_rim);
+        side += 2.0;
+    }
+
+    // Rear tow hitch
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.34, -0.98), Vec3::new(0.08, 0.05, 0.2), 0.0, 0.0, 0.0, m_dark);
+}
+
+/// 2. Stacked cylindrical hay bales with twine bands.
+pub fn lego_hay_bale_stack(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+) {
+    let m_hay = fi_pbr(Color::new(0.84, 0.69, 0.3), 0.92, 0.0);
+    let m_hay_dark = fi_pbr(Color::new(0.72, 0.56, 0.22), 0.95, 0.0);
+    let m_twine = fi_pbr(Color::new(0.38, 0.26, 0.14), 0.85, 0.0);
+
+    // Bottom row: 3 bales along X
+    let mut i: f64 = -1.0;
+    while i <= 1.0 {
+        let bx = i * 0.86;
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 0.4, 0.0), 0.4, 0.72, 1.5707963, 0.0, 0.0, m_hay);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 0.4, -0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 0.4, 0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+        i += 1.0;
+    }
+
+    // Middle row: 2 bales
+    let mut j: f64 = -0.5;
+    while j <= 0.5 {
+        let bx = j * 0.86;
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 1.09, 0.0), 0.4, 0.72, 1.5707963, 0.0, 0.0, m_hay_dark);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 1.09, -0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 1.09, 0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+        j += 1.0;
+    }
+
+    // Top bale
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 1.78, 0.0), 0.4, 0.72, 1.5707963, 0.0, 0.0, m_hay);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 1.78, -0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 1.78, 0.2), 0.415, 0.04, 1.5707963, 0.0, 0.0, m_twine);
+}
+
+/// 3. Farm Water Tower on 4 timber legs with steel hoops and conical roof.
+pub fn lego_water_tower_farm(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+) {
+    let m_wood = fi_pbr(Color::new(0.46, 0.31, 0.18), 0.85, 0.0);
+    let m_tank = fi_pbr(Color::new(0.62, 0.48, 0.34), 0.78, 0.02);
+    let m_steel = fi_pbr(Color::new(0.24, 0.26, 0.29), 0.45, 0.72);
+    let m_roof = fi_pbr(Color::new(0.32, 0.35, 0.39), 0.55, 0.45);
+    let m_concrete = fi_pbr(Color::new(0.62, 0.62, 0.6), 0.9, 0.0);
+
+    // Concrete footings & 4 legs
+    let mut sx: f64 = -1.0;
+    while sx <= 1.0 {
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            let fx = sx * 0.82;
+            let fz = sz * 0.82;
+            fi_box(scene, pos, yaw, scale, Vec3::new(fx, 0.12, fz), Vec3::new(0.2, 0.12, 0.2), 0.0, 0.0, 0.0, m_concrete);
+            fi_box(scene, pos, yaw, scale, Vec3::new(fx * 0.88, 1.8, fz * 0.88), Vec3::new(0.09, 1.72, 0.09), 0.0, 0.0, 0.0, m_wood);
+            sz += 2.0;
+        }
+        sx += 2.0;
+    }
+
+    // Horizontal cross-braces
+    let mut h: f64 = 1.1;
+    while h <= 2.4 {
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.0, h, 0.72), Vec3::new(0.76, 0.06, 0.05), 0.0, 0.0, 0.0, m_wood);
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.0, h, -0.72), Vec3::new(0.76, 0.06, 0.05), 0.0, 0.0, 0.0, m_wood);
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.72, h, 0.0), Vec3::new(0.05, 0.06, 0.76), 0.0, 0.0, 0.0, m_wood);
+        fi_box(scene, pos, yaw, scale, Vec3::new(-0.72, h, 0.0), Vec3::new(0.05, 0.06, 0.76), 0.0, 0.0, 0.0, m_wood);
+        h += 1.2;
+    }
+
+    // Platform deck
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 3.55, 0.0), 1.18, 0.14, 0.0, 0.0, 0.0, m_wood);
+
+    // Cylindrical wood tank
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 4.55, 0.0), 0.98, 1.88, 0.0, 0.0, 0.0, m_tank);
+
+    // Steel tension hoops
+    let mut hy: f64 = 3.85;
+    while hy <= 5.35 {
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, hy, 0.0), 1.01, 0.05, 0.0, 0.0, 0.0, m_steel);
+        hy += 0.48;
+    }
+
+    // Conical roof & finial
+    fi_cone(scene, pos, yaw, scale, Vec3::new(0.0, 5.95, 0.0), 1.16, 0.96, 0.0, 0.0, 0.0, m_roof);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 6.52, 0.0), 0.035, 0.28, 0.0, 0.0, 0.0, m_steel);
+
+    // Center standpipe
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 1.75, 0.0), 0.12, 3.45, 0.0, 0.0, 0.0, m_steel);
+}
+
+/// 4. Industrial Factory Smokestack with brick base, warning stripes, and
+///    animated rising smoke puffs.
+pub fn lego_factory_smokestack(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    time: f64,
+) {
+    let m_brick = fi_pbr(Color::new(0.62, 0.28, 0.2), 0.88, 0.0);
+    let m_concrete = fi_pbr(Color::new(0.58, 0.59, 0.61), 0.84, 0.0);
+    let m_stripe_r = fi_pbr(Color::new(0.84, 0.2, 0.16), 0.65, 0.05);
+    let m_stripe_w = fi_pbr(Color::new(0.92, 0.92, 0.92), 0.65, 0.05);
+    let m_cap = fi_pbr(Color::new(0.18, 0.19, 0.22), 0.55, 0.6);
+    let m_smoke = fi_pbr(Color::new(0.82, 0.83, 0.86), 0.96, 0.0);
+
+    // Square brick plinth
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.7, 0.0), Vec3::new(1.0, 0.7, 1.0), 0.0, 0.0, 0.0, m_brick);
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 1.48, 0.0), Vec3::new(1.08, 0.1, 1.08), 0.0, 0.0, 0.0, m_concrete);
+
+    // Stacked tapering shaft segments
+    let mut i: f64 = 0.0;
+    while i < 5.0 {
+        let r = 0.72 - i * 0.055;
+        let y = 2.0 + i * 0.96;
+        let mut mat = m_concrete;
+        if i == 3.0 {
+            mat = m_stripe_r;
+        }
+        if i == 4.0 {
+            mat = m_stripe_w;
+        }
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, y, 0.0), r, 0.98, 0.0, 0.0, 0.0, mat);
+        i += 1.0;
+    }
+
+    // Rim collar
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 6.42, 0.0), 0.54, 0.22, 0.0, 0.0, 0.0, m_cap);
+
+    // Animated rising smoke puffs
+    let mut p: f64 = 0.0;
+    while p < 4.0 {
+        let phase = (time * 0.45 + p * 0.25).fract();
+        let py = 6.7 + phase * 2.8;
+        let px = phase * 1.15 + (time * 0.7 + p * 1.3).sin() * 0.14;
+        let pr = 0.34 + phase * 0.42;
+        fi_sph(scene, pos, yaw, scale, Vec3::new(px, py, 0.0), pr, m_smoke);
+        p += 1.0;
+    }
+}
+
+/// 5. Construction Tower Crane with mast, operator cab, jib, counterweight,
+///    and suspended hook cable.
+pub fn lego_construction_crane(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let m_paint = fi_pbr(paint, 0.38, 0.28);
+    let m_dark = fi_pbr(Color::new(0.18, 0.19, 0.22), 0.55, 0.6);
+    let m_concrete = fi_pbr(Color::new(0.62, 0.62, 0.6), 0.9, 0.0);
+    let m_glass = fi_pbr(Color::new(0.58, 0.8, 0.95), 0.08, 0.05);
+
+    // Heavy concrete base pad
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.22, 0.0), Vec3::new(1.1, 0.22, 1.1), 0.0, 0.0, 0.0, m_concrete);
+
+    // Lattice mast corner rails
+    let mut sx: f64 = -1.0;
+    while sx <= 1.0 {
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            fi_box(scene, pos, yaw, scale, Vec3::new(sx * 0.32, 3.8, sz * 0.32), Vec3::new(0.06, 3.4, 0.06), 0.0, 0.0, 0.0, m_paint);
+            sz += 2.0;
+        }
+        sx += 2.0;
+    }
+    // Mast horizontal rings
+    let mut ry: f64 = 1.0;
+    while ry <= 6.8 {
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.0, ry, 0.32), Vec3::new(0.36, 0.04, 0.04), 0.0, 0.0, 0.0, m_paint);
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.0, ry, -0.32), Vec3::new(0.36, 0.04, 0.04), 0.0, 0.0, 0.0, m_paint);
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.32, ry, 0.0), Vec3::new(0.04, 0.04, 0.36), 0.0, 0.0, 0.0, m_paint);
+        fi_box(scene, pos, yaw, scale, Vec3::new(-0.32, ry, 0.0), Vec3::new(0.04, 0.04, 0.36), 0.0, 0.0, 0.0, m_paint);
+        ry += 0.95;
+    }
+
+    // Operator cab near top
+    fi_rbox(scene, pos, yaw, scale, Vec3::new(0.56, 6.95, 0.15), Vec3::new(0.32, 0.38, 0.36), 0.03, 0.0, 0.0, 0.0, m_paint);
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.58, 7.0, 0.5), Vec3::new(0.24, 0.22, 0.03), 0.0, 0.0, 0.0, m_glass);
+
+    // Main horizontal jib (forward +Z) & counter-jib (-Z)
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 7.45, 2.2), Vec3::new(0.26, 0.18, 3.0), 0.0, 0.0, 0.0, m_paint);
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 7.45, -1.4), Vec3::new(0.26, 0.18, 1.1), 0.0, 0.0, 0.0, m_paint);
+
+    // Counterweight blocks
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 7.35, -2.25), Vec3::new(0.42, 0.34, 0.32), 0.0, 0.0, 0.0, m_concrete);
+
+    // Apex tower cap
+    fi_cone(scene, pos, yaw, scale, Vec3::new(0.0, 8.2, 0.0), 0.38, 1.35, 0.0, 0.0, 0.0, m_paint);
+
+    // Trolley & hanging hook cable
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 7.22, 3.6), Vec3::new(0.22, 0.09, 0.26), 0.0, 0.0, 0.0, m_dark);
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 5.4, 3.6), 0.025, 3.55, 0.0, 0.0, 0.0, m_dark);
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 3.58, 3.6), Vec3::new(0.16, 0.14, 0.14), 0.0, 0.0, 0.0, m_paint);
+}
+
+/// 6. Animated 3-blade Wind Turbine with tapered mast, nacelle, nose cone,
+///    and continuously spinning rotor blades driven by `time`.
+pub fn lego_wind_turbine(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    time: f64,
+) {
+    let m_white = fi_pbr(Color::new(0.93, 0.94, 0.96), 0.28, 0.12);
+    let m_base = fi_pbr(Color::new(0.58, 0.6, 0.62), 0.85, 0.05);
+    let m_accent = fi_pbr(Color::new(0.84, 0.22, 0.18), 0.4, 0.08);
+
+    // Concrete foundation pad
+    fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, 0.18, 0.0), 0.95, 0.36, 0.0, 0.0, 0.0, m_base);
+
+    // Tapered 4-section mast
+    let mut s: f64 = 0.0;
+    while s < 4.0 {
+        let r = 0.38 - s * 0.055;
+        let y = 1.2 + s * 1.75;
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(0.0, y, 0.0), r, 1.8, 0.0, 0.0, 0.0, m_white);
+        s += 1.0;
+    }
+
+    // Nacelle housing at top
+    let hub_y = 7.45;
+    fi_rbox(scene, pos, yaw, scale, Vec3::new(0.0, hub_y, -0.15), Vec3::new(0.32, 0.34, 0.82), 0.1, 0.0, 0.0, 0.0, m_white);
+    // Rotor nose cone
+    fi_cone(scene, pos, yaw, scale, Vec3::new(0.0, hub_y, 0.9), 0.28, 0.56, 1.5707963, 0.0, 0.0, m_white);
+
+    // 3 spinning blades (120 degrees apart)
+    let base_angle = time * 1.65;
+    let blade_len = 2.65;
+    let mut b: f64 = 0.0;
+    while b < 3.0 {
+        let ang = base_angle + b * 2.0943951;
+        let bx = ang.sin() * (blade_len * 0.5 + 0.18);
+        let by = hub_y + ang.cos() * (blade_len * 0.5 + 0.18);
+        fi_box(
+            scene, pos, yaw, scale,
+            Vec3::new(bx, by, 0.72),
+            Vec3::new(0.11, blade_len * 0.5, 0.045),
+            0.0, 0.0, -ang,
+            m_white,
+        );
+        // Red blade tip stripe
+        let tx = ang.sin() * (blade_len + 0.02);
+        let ty = hub_y + ang.cos() * (blade_len + 0.02);
+        fi_box(
+            scene, pos, yaw, scale,
+            Vec3::new(tx, ty, 0.725),
+            Vec3::new(0.085, 0.24, 0.048),
+            0.0, 0.0, -ang,
+            m_accent,
+        );
+        b += 1.0;
+    }
+}
+
+/// 7. Tilted Solar Panel Array on galvanized steel A-frame mounts.
+pub fn lego_solar_panel_array(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+) {
+    let m_cell = fi_pbr(Color::new(0.08, 0.16, 0.34), 0.18, 0.65);
+    let m_frame = fi_pbr(Color::new(0.76, 0.79, 0.83), 0.32, 0.78);
+    let m_post = fi_pbr(Color::new(0.48, 0.51, 0.55), 0.5, 0.65);
+
+    let mut col: f64 = -1.0;
+    while col <= 1.0 {
+        let cx = col * 1.48;
+        // Support posts
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(cx, 0.42, -0.35), 0.055, 0.84, 0.0, 0.0, 0.0, m_post);
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(cx, 0.26, 0.35), 0.055, 0.52, 0.0, 0.0, 0.0, m_post);
+
+        // Tilted aluminum frame & deep-blue photovoltaic panel
+        fi_box(scene, pos, yaw, scale, Vec3::new(cx, 0.68, 0.0), Vec3::new(0.66, 0.045, 0.88), 0.46, 0.0, 0.0, m_frame);
+        fi_box(scene, pos, yaw, scale, Vec3::new(cx, 0.71, 0.015), Vec3::new(0.6, 0.032, 0.82), 0.46, 0.0, 0.0, m_cell);
+        col += 1.0;
+    }
+
+    // Horizontal crossbar linking the 3 mounts
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.52, -0.35), Vec3::new(1.65, 0.045, 0.045), 0.0, 0.0, 0.0, m_post);
+}
+
+/// 8. Corrugated Intermodal Shipping Container with corner castings and end doors.
+pub fn lego_shipping_container(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    paint: Color,
+) {
+    let m_paint = fi_pbr(paint, 0.48, 0.25);
+    let m_steel = fi_pbr(Color::new(0.24, 0.26, 0.29), 0.5, 0.75);
+    let m_floor = fi_pbr(Color::new(0.45, 0.34, 0.22), 0.88, 0.0);
+
+    // Core container box
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.85, 0.0), Vec3::new(0.95, 0.82, 2.25), 0.0, 0.0, 0.0, m_paint);
+    // Floor skid rail
+    fi_box(scene, pos, yaw, scale, Vec3::new(0.0, 0.05, 0.0), Vec3::new(0.97, 0.05, 2.27), 0.0, 0.0, 0.0, m_floor);
+
+    // Corrugated vertical ribs along both long sides
+    let mut z: f64 = -1.92;
+    while z <= 1.92 {
+        fi_box(scene, pos, yaw, scale, Vec3::new(-0.96, 0.85, z), Vec3::new(0.035, 0.76, 0.08), 0.0, 0.0, 0.0, m_paint);
+        fi_box(scene, pos, yaw, scale, Vec3::new(0.96, 0.85, z), Vec3::new(0.035, 0.76, 0.08), 0.0, 0.0, 0.0, m_paint);
+        z += 0.48;
+    }
+
+    // 8 steel corner castings
+    let mut sx: f64 = -1.0;
+    while sx <= 1.0 {
+        let mut sz: f64 = -1.0;
+        while sz <= 1.0 {
+            fi_box(scene, pos, yaw, scale, Vec3::new(sx * 0.96, 0.08, sz * 2.24), Vec3::new(0.08, 0.08, 0.08), 0.0, 0.0, 0.0, m_steel);
+            fi_box(scene, pos, yaw, scale, Vec3::new(sx * 0.96, 1.65, sz * 2.24), Vec3::new(0.08, 0.08, 0.08), 0.0, 0.0, 0.0, m_steel);
+            sz += 2.0;
+        }
+        sx += 2.0;
+    }
+
+    // End door locking bars (+Z end)
+    let mut bx: f64 = -0.38;
+    while bx <= 0.38 {
+        fi_cyl(scene, pos, yaw, scale, Vec3::new(bx, 0.85, 2.28), 0.025, 1.56, 0.0, 0.0, 0.0, m_steel);
+        bx += 0.25;
+    }
+}

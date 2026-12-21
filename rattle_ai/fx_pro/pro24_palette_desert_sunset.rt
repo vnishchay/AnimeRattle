@@ -1,0 +1,67 @@
+// AnimeRattle AI-Native Module: pro24_palette_desert_sunset (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn setup_desert_sunset(scene: &mut Scene) {
+    // Sun low on the horizon, warm orange-red
+    let sun_dir = Vec3::new(-0.6, -0.25, -0.75).normalize();
+    scene.sun = DirectionalLight {
+        direction: sun_dir,
+        color: Color::new(1.0, 0.55, 0.2),
+        intensity: 2.8,
+    };
+
+    // Rim light from opposite side, deep magenta-purple
+    let rim_dir = Vec3::new(0.5, -0.1, 0.8).normalize();
+    scene.rim = DirectionalLight {
+        direction: rim_dir,
+        color: Color::new(0.7, 0.2, 0.45),
+        intensity: 1.2,
+    };
+
+    // Ambient: warm sky dome, dusty ground bounce
+    scene.ambient_sky = Color::new(0.35, 0.22, 0.18);
+    scene.ambient_ground = Color::new(0.18, 0.12, 0.08);
+
+    // Key point light near horizon for volumetric warmth
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-12.0, 3.0, -15.0),
+        color: Color::new(1.0, 0.45, 0.15),
+        intensity: 4.0,
+    });
+
+    // Fill light from the east, cool blue-purple
+    scene.add_point_light(PointLight {
+        position: Vec3::new(10.0, 5.0, 8.0),
+        color: Color::new(0.3, 0.25, 0.5),
+        intensity: 1.5,
+    });
+
+    // Overhead scatter, golden haze
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 12.0, 0.0),
+        color: Color::new(0.9, 0.6, 0.3),
+        intensity: 1.0,
+    });
+}
+
+fn desert_sunset_camera() -> Camera {
+    let cam = Camera::perspective(55.0, 1.7778)
+        .with_position(Vec3::new(0.0, 2.5, 14.0))
+        .with_target(Vec3::new(0.0, 1.0, 0.0));
+    cam
+}
+
+fn desert_sunset_materials() -> (PBRMaterial, PBRMaterial, PBRMaterial, PBRMaterial) {
+    // Sand / ground
+    let sand = pbr(Color::new(0.82, 0.65, 0.42), 0.85, 0.0, 0);
+    // Rock / mesa
+    let rock = pbr(Color::new(0.6, 0.35, 0.22), 0.75, 0.0, 1);
+    // Distant haze / atmosphere
+    let haze = PBRMaterial::new(Color::new(0.9, 0.5, 0.25))
+        .with_roughness(1.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.4, 0.15), 0.3);
+    // Cactus / vegetation
+    let cactus = pbr(Color::new(0.25, 0.45, 0.2), 0.7, 0.0, 2);
+    (sand, rock, haze, cactus)
+}

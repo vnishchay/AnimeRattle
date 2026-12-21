@@ -1,0 +1,415 @@
+#![dialect(Rust)]
+//! v2.1 engine integration test: Triangle mesh/BVH/OBJ/terrain + Char2D rig.
+
+use std::fs;
+use studio_engine::{
+    add_box, build_terrain_mesh, build_tri_bvh, hit_tri, load_obj_file, parse_obj_str, pbr,
+    trace_tri_bvh, viseme_from_text_time, xf_at, Camera, Char2D, Color, PBRMaterial,
+    Renderer, Scene, Tri, TriMesh, Vec3, MOOD_ANGRY, MOOD_CALM, MOOD_HAPPY, MOOD_SMUG,
+    MOOD_SURPRISED, POSE_CELEBRATE, POSE_EXPLAIN, POSE_IDLE, POSE_POINT, POSE_WALK, POSE_WAVE,
+    PROP_CANE, PROP_CROWBAR, PROP_NONE, PROP_SPOON, VISEME_AH, VISEME_CLOSED, VISEME_EE,
+    VISEME_FV, VISEME_OH, VISEME_OO,
+};
+
+fn v21_assert(cond: bool, label: &str) {
+    if !cond {
+        println!("V21_ASSERT_FAIL: {}", label);
+        panic!("V21_ENGINE_ASSERT_FAIL");
+    }
+}
+
+fn tri_mesh_one(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, cx: f64, cy: f64, cz: f64, mat: PBRMaterial) -> TriMesh {
+    let n = Vec3::new(0.0, 1.0, 0.0);
+    let mut tris: Vec<Tri> = Vec::new();
+    tris.push(Tri {
+        v0: Vec3::new(ax, ay, az),
+        v1: Vec3::new(bx, by, bz),
+        v2: Vec3::new(cx, cy, cz),
+        n0: n,
+        n1: n,
+        n2: n,
+        mat: mat,
+    });
+    TriMesh { tris: tris }
+}
+
+fn test_tri_hit_and_bvh() {
+    let mat = pbr(Color::new(0.1, 0.9, 0.2), 0.6, 0.0, 0);
+    // Vertical triangle plane at z = -3 facing +z.
+    let tri = Tri {
+        v0: Vec3::new(-1.0, -1.0, -3.0),
+        v1: Vec3::new(1.0, -1.0, -3.0),
+        v2: Vec3::new(0.0, 1.0, -3.0),
+        n0: Vec3::new(0.0, 0.0, 1.0),
+        n1: Vec3::new(0.0, 0.0, 1.0),
+        n2: Vec3::new(0.0, 0.0, 1.0),
+        mat: mat,
+    };
+    let ro = Vec3::new(0.0, -0.2, 1.0);
+    let rd = Vec3::new(0.0, 0.0, -1.0);
+    let hit = hit_tri(&tri, ro, rd, 100.0);
+    v21_assert(hit.0 > 3.9 && hit.0 < 4.1, "hit_tri distance");
+    v21_assert((hit.1.z - 1.0).abs() < 1.0e-6, "hit_tri normal");
+
+    let miss = hit_tri(&tri, Vec3::new(3.0, 0.0, 1.0), rd, 100.0);
+    v21_assert(miss.0 < 0.0, "hit_tri miss");
+
+    let mut mesh = TriMesh { tris: Vec::new() };
+    mesh.tris.push(tri);
+    // Second triangle further away behind the first.
+    mesh.tris.push(Tri {
+        v0: Vec3::new(-2.0, -2.0, -5.0),
+        v1: Vec3::new(2.0, -2.0, -5.0),
+        v2: Vec3::new(0.0, 2.0, -5.0),
+        n0: Vec3::new(0.0, 0.0, 1.0),
+        n1: Vec3::new(0.0, 0.0, 1.0),
+        n2: Vec3::new(0.0, 0.0, 1.0),
+        mat: mat,
+    });
+    let bvh = build_tri_bvh(&mesh);
+    v21_assert(bvh.root >= 0, "tri bvh root");
+    let bh = trace_tri_bvh(&bvh, &mesh, ro, rd, 100.0);
+    v21_assert(bh.0 > 3.9 && bh.0 < 4.1, "trace_tri_bvh nearest hit");
+}
+
+fn test_obj_parser() {
+    let src = "# tiny quad\nv -1 0 -3\nv 1 0 -3\nv 1 2 -3\nv -1 2 -3\nvn 0 0 1\nf 1//1 2//1 3//1\nf 1//1 3//1 4//1\n";
+    let mat = pbr(Color::new(0.8, 0.2, 0.1), 0.5, 0.0, 0);
+    let mesh = parse_obj_str(src, 1.0, Vec3::new(0.0, 0.0, 0.0), mat);
+    v21_assert(mesh.tris.len() == 2, "parse_obj_str quad -> two tris");
+    let hit = hit_tri(&mesh.tris[0], Vec3::new(0.0, 0.5, 1.0), Vec3::new(0.0, 0.0, -1.0), 100.0);
+    v21_assert(hit.0 > 3.9 && hit.0 < 4.1, "parsed obj ray hit");
+
+    let scaled = parse_obj_str("v 0 0 0\nv 2 0 0\nv 0 0 2\nf 1 2 3\n", 2.0, Vec3::new(1.0, 1.0, 1.0), mat);
+    v21_assert(scaled.tris.len() == 1, "parse scale tri count");
+    v21_assert((scaled.tris[0].v1.x - 5.0).abs() < 1.0e-9, "parse scale+offset x");
+    v21_assert((scaled.tris[0].v1.y - 1.0).abs() < 1.0e-9, "parse scale+offset y");
+
+    let path = "/tmp/v21_engine_test_tri.obj";
+    fs::write(path, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+    let loaded = load_obj_file(path, 1.0, Vec3::new(0.0, 0.0, 0.0), mat);
+    v21_assert(loaded.tris.len() == 1, "load_obj_file tri count");
+    v21_assert((loaded.tris[0].v2.y - 1.0).abs() < 1.0e-9, "load_obj_file vertex");
+}
+
+fn test_terrain_mesh() {
+    let mat = pbr(Color::new(0.35, 0.42, 0.25), 0.92, 0.0, 3);
+    let mesh = build_terrain_mesh(6, 6, 10.0, 10.0, 1.5, mat);
+    v21_assert(mesh.tris.len() == 72, "terrain tri count");
+    let mut mny = 1.0e30;
+    let mut mxy = -1.0e30;
+    let mut i = 0usize;
+    while i < mesh.tris.len() {
+        let t = &mesh.tris[i];
+        v21_assert((t.n0.length() - 1.0).abs() < 1.0e-6, "terrain unit normal");
+        v21_assert(t.n0.y > 0.0, "terrain normal up");
+        if t.v0.y < mny { mny = t.v0.y; }
+        if t.v1.y < mny { mny = t.v1.y; }
+        if t.v2.y < mny { mny = t.v2.y; }
+        if t.v0.y > mxy { mxy = t.v0.y; }
+        if t.v1.y > mxy { mxy = t.v1.y; }
+        if t.v2.y > mxy { mxy = t.v2.y; }
+        i += 1;
+    }
+    v21_assert(mxy - mny > 0.05, "terrain has relief");
+    let bvh = build_tri_bvh(&mesh);
+    let hit = trace_tri_bvh(&bvh, &mesh, Vec3::new(0.3, 20.0, -0.4), Vec3::new(0.0, -1.0, 0.0), 100.0);
+    v21_assert(hit.0 > 0.0 && hit.0 < 25.0, "terrain downward bvh hit");
+
+    let mut scene = Scene::new();
+    scene.add_trimesh(mesh);
+    v21_assert(scene.trimeshes.len() == 1, "scene add_trimesh");
+    v21_assert(scene.tri_bvhs.len() == 1 && scene.tri_bvhs[0].root >= 0, "scene builds tri bvh");
+}
+
+fn render_scene(scene: &Scene, cam: &Camera, w: usize, h: usize) -> Vec<u8> {
+    let r = Renderer::new(w, h, 1);
+    r.render(scene, cam)
+}
+
+fn pixel_sum(rgb: &Vec<u8>, w: usize, x: usize, y: usize) -> i32 {
+    let idx = (y * w + x) * 3;
+    rgb[idx] as i32 + rgb[idx + 1] as i32 + rgb[idx + 2] as i32
+}
+
+fn test_primary_and_shadow() {
+    // Primary ray: vivid green triangle fills the view.
+    let mat = pbr(Color::new(0.05, 0.85, 0.15), 0.75, 0.0, 0);
+    let tri_mesh = tri_mesh_one(
+        -3.0, -3.0, -4.0, 3.0, -3.0, -4.0, 0.0, 3.0, -4.0, mat,
+    );
+    let mut scene0 = Scene::new();
+    scene0.bloom_strength = 0.0;
+    scene0.vignette = 0.0;
+    scene0.fog_density = 0.0;
+    scene0.rim.intensity = 0.0;
+    scene0.add_trimesh(tri_mesh);
+    let cam0 = Camera::perspective(48.0, 1.0)
+        .with_position(Vec3::new(0.0, 0.0, 1.0))
+        .with_target(Vec3::new(0.0, 0.0, -4.0));
+    let img0 = render_scene(&scene0, &cam0, 32, 32);
+    let idx0 = (16 * 32 + 16) * 3;
+    let g = img0[idx0 + 1] as i32;
+    let r = img0[idx0] as i32;
+    let b = img0[idx0 + 2] as i32;
+    v21_assert(g > 40 && g > r + 15 && g > b + 15, "trimesh primary ray visible green");
+
+    // Shadow ray: overhead triangle occludes sun on the floor center.
+    let floor_mat = pbr(Color::new(0.85, 0.85, 0.85), 0.95, 0.0, 0);
+    let mut scene_a = Scene::new();
+    scene_a.bloom_strength = 0.0;
+    scene_a.vignette = 0.0;
+    scene_a.fog_density = 0.0;
+    scene_a.rim.intensity = 0.0;
+    scene_a.ambient_sky = Color::new(0.12, 0.12, 0.14);
+    scene_a.ambient_ground = Color::new(0.12, 0.12, 0.14);
+    scene_a.sun.direction = Vec3::new(0.08, 1.0, 0.06).normalize();
+    scene_a.sun.color = Color::new(1.0, 1.0, 1.0);
+    scene_a.sun.intensity = 5.0;
+    add_box(&mut scene_a, xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0), 40.0, 1.0, 40.0, floor_mat);
+    let cam_sh = Camera::perspective(50.0, 1.0)
+        .with_position(Vec3::new(0.0, 4.0, 6.0))
+        .with_target(Vec3::new(0.0, 0.0, 0.0));
+    let img_a = render_scene(&scene_a, &cam_sh, 48, 48);
+    let lum_a = pixel_sum(&img_a, 48, 24, 24);
+
+    let mut scene_b = Scene::new();
+    scene_b.bloom_strength = 0.0;
+    scene_b.vignette = 0.0;
+    scene_b.fog_density = 0.0;
+    scene_b.rim.intensity = 0.0;
+    scene_b.ambient_sky = scene_a.ambient_sky;
+    scene_b.ambient_ground = scene_a.ambient_ground;
+    scene_b.sun.direction = scene_a.sun.direction;
+    scene_b.sun.color = scene_a.sun.color;
+    scene_b.sun.intensity = scene_a.sun.intensity;
+    add_box(&mut scene_b, xf_at(Vec3::new(0.0, -0.5, 0.0), 0.0, 0.0, 0.0), 40.0, 1.0, 40.0, floor_mat);
+    let occluder = tri_mesh_one(
+        -3.0, 2.0, -1.5, 3.0, 2.0, -1.5, 0.0, 2.0, 1.5,
+        pbr(Color::new(0.5, 0.5, 0.5), 0.8, 0.0, 0),
+    );
+    scene_b.add_trimesh(occluder);
+    let img_b = render_scene(&scene_b, &cam_sh, 48, 48);
+    let lum_b = pixel_sum(&img_b, 48, 24, 24);
+    v21_assert(lum_a > 60, "lit floor center visible");
+    v21_assert(lum_b < lum_a * 3 / 4, "trimesh occluded shadow ray darkens floor");
+}
+
+fn render_char(ch: Char2D) -> Vec<u8> {
+    let mut scene = Scene::new();
+    scene.bloom_strength = 0.0;
+    scene.vignette = 0.0;
+    scene.fog_density = 0.0;
+    scene.add_char(ch);
+    let cam = Camera::perspective(42.0, 1.0)
+        .with_position(Vec3::new(0.0, 0.84, 2.2))
+        .with_target(Vec3::new(0.0, 0.82, -2.0));
+    render_scene(&scene, &cam, 64, 64)
+}
+
+fn img_diff(a: &Vec<u8>, b: &Vec<u8>) -> usize {
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < a.len() {
+        if (a[i] as i32 - b[i] as i32).abs() > 6
+            || (a[i + 1] as i32 - b[i + 1] as i32).abs() > 6
+            || (a[i + 2] as i32 - b[i + 2] as i32).abs() > 6
+        {
+            n += 1;
+        }
+        i += 3;
+    }
+    n
+}
+
+fn test_mirror_and_glass_trimesh() {
+    let green = Color::new(0.05, 0.95, 0.15);
+    let glow = pbr(green, 0.5, 0.0, 0).with_emissive(green, 2.2);
+
+    // Mirror sphere reflects an emissive green triangle behind the camera.
+    let mut scene_m0 = Scene::new();
+    scene_m0.bloom_strength = 0.0;
+    scene_m0.vignette = 0.0;
+    scene_m0.fog_density = 0.0;
+    scene_m0.rim.intensity = 0.0;
+    scene_m0.add_mesh(studio_engine::Mesh::sphere(
+        xf_at(Vec3::new(0.0, 0.0, -2.0), 0.0, 0.0, 0.0),
+        studio_engine::Sphere::new(0.55),
+        Vec3::new(1.0, 1.0, 1.0),
+        PBRMaterial::mirror(Color::new(0.95, 0.95, 0.95), 0.02),
+    ));
+    let cam = Camera::perspective(44.0, 1.0)
+        .with_position(Vec3::new(0.0, 0.0, 0.0))
+        .with_target(Vec3::new(0.0, 0.0, -2.0));
+    let img_m0 = render_scene(&scene_m0, &cam, 32, 32);
+
+    let mut scene_m1 = Scene::new();
+    scene_m1.bloom_strength = 0.0;
+    scene_m1.vignette = 0.0;
+    scene_m1.fog_density = 0.0;
+    scene_m1.rim.intensity = 0.0;
+    scene_m1.add_mesh(studio_engine::Mesh::sphere(
+        xf_at(Vec3::new(0.0, 0.0, -2.0), 0.0, 0.0, 0.0),
+        studio_engine::Sphere::new(0.55),
+        Vec3::new(1.0, 1.0, 1.0),
+        PBRMaterial::mirror(Color::new(0.95, 0.95, 0.95), 0.02),
+    ));
+    let mut panel = TriMesh { tris: Vec::new() };
+    panel.tris.push(Tri {
+        v0: Vec3::new(-1.5, -1.5, 2.0),
+        v1: Vec3::new(1.5, -1.5, 2.0),
+        v2: Vec3::new(0.0, 1.8, 2.0),
+        n0: Vec3::new(0.0, 0.0, -1.0),
+        n1: Vec3::new(0.0, 0.0, -1.0),
+        n2: Vec3::new(0.0, 0.0, -1.0),
+        mat: glow,
+    });
+    scene_m1.add_trimesh(panel);
+    let img_m1 = render_scene(&scene_m1, &cam, 32, 32);
+    let mid = (16 * 32 + 16) * 3;
+    v21_assert(img_diff(&img_m0, &img_m1) > 5, "mirror reflection sees trimesh");
+    v21_assert((img_m1[mid + 1] as i32) > (img_m1[mid] as i32) + 15, "mirror reflection green");
+
+    // Snell glass sphere refracts to an emissive green triangle behind it.
+    let gm = PBRMaterial::glass(Color::new(0.92, 0.96, 0.92), 1.52);
+    let mut scene_g0 = Scene::new();
+    scene_g0.bloom_strength = 0.0;
+    scene_g0.vignette = 0.0;
+    scene_g0.fog_density = 0.0;
+    scene_g0.rim.intensity = 0.0;
+    scene_g0.add_mesh(studio_engine::Mesh::sphere(
+        xf_at(Vec3::new(0.0, 0.0, -2.0), 0.0, 0.0, 0.0),
+        studio_engine::Sphere::new(0.55),
+        Vec3::new(1.0, 1.0, 1.0),
+        gm,
+    ));
+    let img_g0 = render_scene(&scene_g0, &cam, 32, 32);
+
+    let mut scene_g1 = Scene::new();
+    scene_g1.bloom_strength = 0.0;
+    scene_g1.vignette = 0.0;
+    scene_g1.fog_density = 0.0;
+    scene_g1.rim.intensity = 0.0;
+    scene_g1.add_mesh(studio_engine::Mesh::sphere(
+        xf_at(Vec3::new(0.0, 0.0, -2.0), 0.0, 0.0, 0.0),
+        studio_engine::Sphere::new(0.55),
+        Vec3::new(1.0, 1.0, 1.0),
+        gm,
+    ));
+    let mut back = TriMesh { tris: Vec::new() };
+    back.tris.push(Tri {
+        v0: Vec3::new(-2.5, -2.5, -4.5),
+        v1: Vec3::new(2.5, -2.5, -4.5),
+        v2: Vec3::new(0.0, 2.5, -4.5),
+        n0: Vec3::new(0.0, 0.0, 1.0),
+        n1: Vec3::new(0.0, 0.0, 1.0),
+        n2: Vec3::new(0.0, 0.0, 1.0),
+        mat: glow,
+    });
+    scene_g1.add_trimesh(back);
+    let img_g1 = render_scene(&scene_g1, &cam, 32, 32);
+    v21_assert(img_diff(&img_g0, &img_g1) > 60, "glass refraction sees trimesh");
+    v21_assert((img_g1[mid + 1] as i32) > (img_g1[mid] as i32) + 10, "glass refraction green");
+}
+
+fn test_char2d_rig() {
+    // Backward-compatible presets/builders still work and register AO shadows.
+    let mut scene = Scene::new();
+    let w = Char2D::worker(Vec3::new(-1.0, 0.0, -2.0), 0.0, MOOD_CALM, 0.3)
+        .with_height(1.60)
+        .with_prop(PROP_CROWBAR)
+        .with_facing(1.0);
+    let b = Char2D::boss(Vec3::new(-0.3, 0.0, -2.0), 0.0, 0.0, 0.3).with_prop(PROP_CANE);
+    let m = Char2D::mogul(Vec3::new(0.3, 0.0, -2.0), 0.0, 0.3).with_prop(PROP_NONE);
+    let s = Char2D::scientist(Vec3::new(1.0, 0.0, -2.0), 0.0, MOOD_HAPPY, 0.3).with_prop(PROP_SPOON);
+    scene.add_char(w);
+    scene.add_char(b);
+    scene.add_char(m);
+    scene.add_char(s);
+    v21_assert(scene.chars.len() == 4, "legacy presets add chars");
+    v21_assert(scene.ao_blobs.len() == 4, "chars register contact AO");
+    v21_assert(w.height > 1.59 && w.prop == PROP_CROWBAR, "with_height/prop chain");
+    v21_assert(MOOD_CALM != MOOD_ANGRY && MOOD_ANGRY != MOOD_SMUG && MOOD_SMUG != MOOD_SURPRISED, "mood constants");
+
+    let t = 0.3;
+    let anchor = Vec3::new(0.0, 0.0, -2.0);
+    let base_ch = Char2D::worker(anchor, 0.0, MOOD_CALM, t).with_prop(PROP_NONE);
+    let base_img = render_char(base_ch);
+
+    // Visemes change the mouth pixels.
+    let v_ah = render_char(base_ch.with_viseme(VISEME_AH));
+    let v_ee = render_char(base_ch.with_viseme(VISEME_EE));
+    let v_oh = render_char(base_ch.with_viseme(VISEME_OH));
+    let v_oo = render_char(base_ch.with_viseme(VISEME_OO));
+    let v_fv = render_char(base_ch.with_viseme(VISEME_FV));
+    v21_assert(img_diff(&base_img, &v_ah) > 8, "viseme AH renders");
+    v21_assert(img_diff(&base_img, &v_ee) > 8, "viseme EE renders");
+    v21_assert(img_diff(&base_img, &v_oh) > 8, "viseme OH renders");
+    v21_assert(img_diff(&base_img, &v_oo) > 8, "viseme OO renders");
+    v21_assert(img_diff(&base_img, &v_fv) > 8, "viseme FV renders");
+
+    // Blink, gaze/pose, glasses and hats change the silhouette/face.
+    let blink_img = render_char(base_ch.with_blink(1.0));
+    v21_assert(img_diff(&base_img, &blink_img) > 20, "blink closes eyes");
+    let glasses_img = render_char(base_ch.with_glasses(true));
+    v21_assert(img_diff(&base_img, &glasses_img) > 10, "glasses render on face");
+    let hat_none = render_char(base_ch.with_hat(0));
+    let hat_cap = render_char(base_ch.with_hat(1));
+    let hat_bowler = render_char(base_ch.with_hat(2));
+    let hat_top = render_char(base_ch.with_hat(3));
+    let hat_beanie = render_char(base_ch.with_hat(4));
+    let hat_helmet = render_char(base_ch.with_hat(5));
+    v21_assert(img_diff(&base_img, &hat_none) > 20, "hat none removes cap");
+    v21_assert(img_diff(&base_img, &hat_bowler) > 20, "hat bowler renders");
+    v21_assert(img_diff(&base_img, &hat_top) > 20, "hat tophat renders");
+    v21_assert(img_diff(&base_img, &hat_beanie) > 20, "hat beanie renders");
+    v21_assert(img_diff(&base_img, &hat_helmet) > 20, "hat helmet renders");
+    v21_assert(img_diff(&hat_cap, &hat_bowler) > 20, "hat styles differ");
+
+    let p_wave = render_char(base_ch.with_pose(POSE_WAVE));
+    let p_walk = render_char(base_ch.with_pose(POSE_WALK));
+    let p_point = render_char(base_ch.with_pose(POSE_POINT));
+    let p_explain = render_char(base_ch.with_pose(POSE_EXPLAIN));
+    let p_celebrate = render_char(base_ch.with_pose(POSE_CELEBRATE));
+    v21_assert(POSE_IDLE == 0 && POSE_WALK == 1 && POSE_WAVE == 2, "pose constants");
+    v21_assert(POSE_POINT == 3 && POSE_EXPLAIN == 4 && POSE_CELEBRATE == 5, "pose constants 2");
+    v21_assert(img_diff(&base_img, &p_wave) > 30, "pose wave arm raised");
+    v21_assert(img_diff(&base_img, &p_walk) > 30, "pose walk legs/arms move");
+    v21_assert(img_diff(&base_img, &p_point) > 30, "pose point arm forward");
+    v21_assert(img_diff(&base_img, &p_explain) > 30, "pose explain arms open");
+    v21_assert(img_diff(&base_img, &p_celebrate) > 40, "pose celebrate arms up");
+
+    // Viseme text timing cycles all six visemes and handles bad inputs.
+    v21_assert(viseme_from_text_time(-0.1, 3.0) == VISEME_CLOSED, "viseme negative time");
+    v21_assert(viseme_from_text_time(0.5, 0.0) == VISEME_CLOSED, "viseme zero wps");
+    let mut mask: i32 = 0;
+    let mut i = 0usize;
+    while i < 7 {
+        let tt = ((i as f64) + 0.5) / 2.4;
+        let vv = viseme_from_text_time(tt, 1.0);
+        v21_assert(vv >= VISEME_CLOSED && vv <= VISEME_FV, "viseme range");
+        mask = mask | (1 << vv);
+        i += 1;
+    }
+    v21_assert(mask == 63, "viseme text cycles all six visemes");
+
+    // Moods still render (surprised/smug/angry/happy paths).
+    let angry = render_char(Char2D::worker(anchor, 0.0, MOOD_ANGRY, t));
+    let surprised = render_char(Char2D::worker(anchor, 0.0, MOOD_SURPRISED, t));
+    let smug = render_char(Char2D::boss(anchor, 0.0, 1.0, t));
+    let happy = render_char(Char2D::scientist(anchor, 0.0, MOOD_HAPPY, t));
+    v21_assert(img_diff(&base_img, &angry) > 20, "angry mood renders");
+    v21_assert(img_diff(&base_img, &surprised) > 20, "surprised mood renders");
+    v21_assert(img_diff(&base_img, &smug) > 20, "boss mood renders");
+    v21_assert(img_diff(&base_img, &happy) > 20, "happy scientist renders");
+}
+
+fn main() {
+    test_tri_hit_and_bvh();
+    test_obj_parser();
+    test_terrain_mesh();
+    test_primary_and_shadow();
+    test_mirror_and_glass_trimesh();
+    test_char2d_rig();
+    println!("V21_ENGINE_ALL_PASS");
+}

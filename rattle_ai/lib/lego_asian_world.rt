@@ -1,0 +1,305 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Asian World Landmarks, Gardens, Tea Houses & Lamps
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn a_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn a_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(a_rot(local.scale(scale), yaw))
+}
+
+/// 1. Hero Japanese Torii Gate (stone plinths, twin vermilion pillars, nuki, kasagi & gakuzuka plaque)
+pub fn lego_torii_gate_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color) {
+    let vermilion = pbr(paint, 0.34, 0.06, 0);
+    let dark_cap = pbr(Color::new(0.11, 0.11, 0.13), 0.36, 0.15, 0);
+    let stone = pbr(Color::new(0.56, 0.56, 0.54), 0.68, 0.0, 4);
+    let gold = pbr(Color::new(0.95, 0.78, 0.24), 0.16, 0.92, 0);
+    let plaque_bg = pbr(Color::new(0.10, 0.09, 0.08), 0.28, 0.10, 0);
+
+    // Stone bases & dark collar sleeves (kamebara & nemaki)
+    let mut i = 0;
+    while i < 2 {
+        let sx = if i == 0 { -2.2 } else { 2.2 };
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 0.28, 0.0)), 0.0, yaw, 0.0), 1.05 * scale, 0.56 * scale, 1.05 * scale, 0.06 * scale, stone);
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 0.95, 0.0)), 0.0, yaw, 0.0), 0.40 * scale, 0.85 * scale, dark_cap);
+        // Main vermilion pillar (hashira)
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 3.25, 0.0)), 0.0, yaw, 0.0), 0.34 * scale, 4.10 * scale, vermilion);
+        // Upper collar ring
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 5.10, 0.0)), 0.0, yaw, 0.0), 0.39 * scale, 0.24 * scale, dark_cap);
+        i = i + 1;
+    }
+
+    // Lower tie beam (nuki) + wedge blocks (kusabi)
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.25, 0.0)), 0.0, yaw, 0.0), 6.20 * scale, 0.36 * scale, 0.30 * scale, 0.04 * scale, vermilion);
+    let mut j = 0;
+    while j < 2 {
+        let sx = if j == 0 { -2.2 } else { 2.2 };
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 4.25, 0.0)), 0.0, yaw, 0.0), 0.92 * scale, 0.48 * scale, 0.38 * scale, dark_cap);
+        j = j + 1;
+    }
+
+    // Upper lintel (shimaki) & black curved cap beam (kasagi)
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 5.38, 0.0)), 0.0, yaw, 0.0), 6.80 * scale, 0.34 * scale, 0.56 * scale, 0.04 * scale, vermilion);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 5.66, 0.0)), 0.0, yaw, 0.0), 7.20 * scale, 0.28 * scale, 0.72 * scale, 0.05 * scale, dark_cap);
+
+    // Subtle upturned wing tips on kasagi
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-3.72, 5.78, 0.0)), 0.0, yaw, -0.22), 0.75 * scale, 0.26 * scale, 0.70 * scale, 0.04 * scale, dark_cap);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(3.72, 5.78, 0.0)), 0.0, yaw, 0.22), 0.75 * scale, 0.26 * scale, 0.70 * scale, 0.04 * scale, dark_cap);
+
+    // Center nameplate (gakuzuka) with gold frame
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.82, 0.0)), 0.0, yaw, 0.0), 0.96 * scale, 1.12 * scale, 0.26 * scale, 0.04 * scale, gold);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.82, 0.14)), 0.0, yaw, 0.0), 0.76 * scale, 0.90 * scale, 0.06 * scale, plaque_bg);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.82, 0.18)), 0.0, yaw, 0.0), 0.18 * scale, 0.56 * scale, 0.04 * scale, gold);
+}
+
+/// 2. Multi-tier East Asian Pagoda Tower (stone plinth, wooden walls, upturned eaves & golden finial)
+pub fn lego_pagoda_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, tiers: i32, roof_col: Color) {
+    let stone = pbr(Color::new(0.58, 0.56, 0.52), 0.70, 0.0, 4);
+    let wall = pbr(Color::new(0.92, 0.88, 0.80), 0.58, 0.0, 2);
+    let timber = pbr(Color::new(0.58, 0.18, 0.14), 0.42, 0.04, 0);
+    let roof = pbr(roof_col, 0.34, 0.14, 0);
+    let gold = pbr(Color::new(0.96, 0.80, 0.24), 0.14, 0.94, 0);
+    let glow = PBRMaterial::new(Color::new(1.0, 0.80, 0.42)).with_emissive(Color::new(1.0, 0.72, 0.30), 2.2);
+
+    // Stone stepped plinth
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.30, 0.0)), 0.0, yaw, 0.0), 6.20 * scale, 0.60 * scale, 6.20 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.76, 0.0)), 0.0, yaw, 0.0), 5.40 * scale, 0.36 * scale, 5.40 * scale, 0.05 * scale, stone);
+
+    let safe_tiers = if tiers < 1 { 1 } else { if tiers > 7 { 7 } else { tiers } };
+    let mut y = 0.94;
+    let mut k = 0;
+    while k < safe_tiers {
+        let kf = k as f64;
+        let taper = 1.0 - kf * 0.10;
+        let w = 4.20 * taper;
+        let h = 1.55;
+        let cy = y + h * 0.5;
+
+        // Core wall & timber frame
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, cy, 0.0)), 0.0, yaw, 0.0), w * scale, h * scale, w * scale, 0.05 * scale, wall);
+        // Balcony rail
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, y + 0.32, 0.0)), 0.0, yaw, 0.0), (w + 0.55) * scale, 0.18 * scale, (w + 0.55) * scale, timber);
+
+        // Glowing shoji windows on front/back
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, cy, w * 0.51)), 0.0, yaw, 0.0), (w * 0.42) * scale, 0.72 * scale, 0.06 * scale, glow);
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, cy, -w * 0.51)), 0.0, yaw, 0.0), (w * 0.42) * scale, 0.72 * scale, 0.06 * scale, glow);
+
+        // Tiered eaves roof
+        let rw = w + 1.55;
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, y + h + 0.16, 0.0)), 0.0, yaw, 0.0), rw * scale, 0.30 * scale, rw * scale, 0.06 * scale, roof);
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, y + h + 0.40, 0.0)), 0.0, yaw, 0.0), (rw - 0.65) * scale, 0.24 * scale, (rw - 0.65) * scale, 0.05 * scale, roof);
+        // Upturned golden corner accents
+        add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(rw * 0.48, y + h + 0.36, rw * 0.48)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+        add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-rw * 0.48, y + h + 0.36, rw * 0.48)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+        add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(rw * 0.48, y + h + 0.36, -rw * 0.48)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+        add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-rw * 0.48, y + h + 0.36, -rw * 0.48)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+
+        y = y + h + 0.52;
+        k = k + 1;
+    }
+
+    // Golden spire (sorin)
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, y + 0.85, 0.0)), 0.0, yaw, 0.0), 0.10 * scale, 1.70 * scale, gold);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, y + 1.78, 0.0)), 0.0, yaw, 0.0), 0.22 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+}
+
+/// 3. Zen Stone Lantern (Tōrō) with warm glowing fire-box
+pub fn lego_zen_stone_lantern(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.60, 0.60, 0.57), 0.78, 0.0, 4);
+    let moss = pbr(Color::new(0.32, 0.44, 0.28), 0.82, 0.0, 4);
+    let glow = PBRMaterial::new(Color::new(1.0, 0.82, 0.40)).with_emissive(Color::new(1.0, 0.72, 0.26), 3.0);
+
+    // Base plinth (kiso)
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.18, 0.0)), 0.0, yaw, 0.0), 1.05 * scale, 0.36 * scale, 1.05 * scale, 0.05 * scale, stone);
+    // Pedestal shaft (sao)
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 0.0)), 0.0, yaw, 0.0), 0.22 * scale, 1.05 * scale, stone);
+    // Middle platform (chūdai)
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.46, 0.0)), 0.0, yaw, 0.0), 0.88 * scale, 0.22 * scale, 0.88 * scale, 0.04 * scale, stone);
+    // Firebox (hibukuro) with glowing core
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.88, 0.0)), 0.0, yaw, 0.0), 0.58 * scale, 0.62 * scale, 0.58 * scale, 0.04 * scale, glow);
+    // Corner stone mullions
+    let mut i = 0;
+    while i < 4 {
+        let sx = if i == 0 || i == 1 { -0.28 } else { 0.28 };
+        let sz = if i == 0 || i == 2 { -0.28 } else { 0.28 };
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 1.88, sz)), 0.0, yaw, 0.0), 0.12 * scale, 0.66 * scale, 0.12 * scale, stone);
+        i = i + 1;
+    }
+    // Wide pagoda roof cap (kasa) & moss tuft
+    add_cone(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 2.46, 0.0)), 0.0, yaw, 0.0), 0.78 * scale, 0.58 * scale, stone);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.26, 2.42, 0.22)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 1.0, 1.0), moss);
+    // Jewel finial (hōju)
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 2.86, 0.0)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 1.0, 1.0), stone);
+}
+
+/// 4. Traditional Wooden Tea House (engawa deck, shoji screens, dark tiled gable roof)
+pub fn lego_tea_house(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.42, 0.28, 0.18), 0.62, 0.0, 2);
+    let plaster = pbr(Color::new(0.90, 0.87, 0.79), 0.66, 0.0, 2);
+    let roof = pbr(Color::new(0.20, 0.24, 0.28), 0.44, 0.10, 0);
+    let stone = pbr(Color::new(0.55, 0.55, 0.52), 0.72, 0.0, 4);
+    let shoji = PBRMaterial::new(Color::new(1.0, 0.90, 0.68)).with_emissive(Color::new(1.0, 0.78, 0.44), 1.6);
+
+    // Raised stone foundation & wooden engawa deck
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.24, 0.0)), 0.0, yaw, 0.0), 6.20 * scale, 0.48 * scale, 4.80 * scale, 0.05 * scale, stone);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.58, 0.0)), 0.0, yaw, 0.0), 6.50 * scale, 0.22 * scale, 5.10 * scale, 0.04 * scale, wood);
+
+    // Main plaster walls
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.82, -0.25)), 0.0, yaw, 0.0), 5.20 * scale, 2.26 * scale, 3.60 * scale, 0.05 * scale, plaster);
+    // Warm glowing shoji sliding screens on front
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.72, 1.57)), 0.0, yaw, 0.0), 3.60 * scale, 1.75 * scale, 0.06 * scale, shoji);
+    // Wooden mullions across shoji
+    let mut m = 0;
+    while m < 3 {
+        let mx = -1.2 + (m as f64) * 1.2;
+        add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(mx, 1.72, 1.60)), 0.0, yaw, 0.0), 0.10 * scale, 1.82 * scale, 0.08 * scale, wood);
+        m = m + 1;
+    }
+
+    // Porch posts
+    let mut p = 0;
+    while p < 2 {
+        let px = if p == 0 { -2.85 } else { 2.85 };
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(px, 1.78, 2.25)), 0.0, yaw, 0.0), 0.14 * scale, 2.20 * scale, wood);
+        p = p + 1;
+    }
+
+    // Wide overhanging tiled roof
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.12, 0.15)), 0.0, yaw, 0.0), 7.20 * scale, 0.34 * scale, 5.80 * scale, 0.08 * scale, roof);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.60, 0.15)), 0.0, yaw, 0.0), 5.80 * scale, 0.62 * scale, 3.80 * scale, 0.10 * scale, roof);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.02, 0.15)), 0.0, yaw, 0.0), 4.60 * scale, 0.28 * scale, 0.56 * scale, 0.06 * scale, roof);
+}
+
+/// 5. Arched Moon Bridge (taiko-bashi) with curved planks and painted handrails
+pub fn lego_arched_moon_bridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color) {
+    let rail = pbr(paint, 0.36, 0.06, 0);
+    let deck = pbr(Color::new(0.46, 0.32, 0.20), 0.64, 0.0, 2);
+    let gold = pbr(Color::new(0.95, 0.78, 0.24), 0.18, 0.90, 0);
+
+    let segs = 11;
+    let span = 6.6;
+    let mut i = 0;
+    while i < segs {
+        let t = (i as f64) / ((segs - 1) as f64);
+        let x = (t - 0.5) * span;
+        let arch = 1.65 * (1.0 - (2.0 * t - 1.0) * (2.0 * t - 1.0));
+        let slope = -1.65 * 2.0 * (2.0 * t - 1.0) * (2.0 / span);
+
+        // Deck plank
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 0.14, 0.0)), 0.0, yaw, slope), 0.68 * scale, 0.22 * scale, 2.20 * scale, 0.04 * scale, deck);
+
+        // Side rail posts & golden finials
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 0.68, 1.02)), 0.0, yaw, 0.0), 0.10 * scale, 1.05 * scale, rail);
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 0.68, -1.02)), 0.0, yaw, 0.0), 0.10 * scale, 1.05 * scale, rail);
+        if i == 0 || i == segs / 2 || i == segs - 1 {
+            add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 1.24, 1.02)), 0.0, yaw, 0.0), 0.13 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+            add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 1.24, -1.02)), 0.0, yaw, 0.0), 0.13 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+        }
+
+        // Top rail segment
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 1.12, 1.02)), 0.0, yaw, slope), 0.72 * scale, 0.14 * scale, 0.16 * scale, 0.03 * scale, rail);
+        add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(x, arch + 1.12, -1.02)), 0.0, yaw, slope), 0.72 * scale, 0.14 * scale, 0.16 * scale, 0.03 * scale, rail);
+
+        i = i + 1;
+    }
+}
+
+/// 6. Sculpted Bonsai Tree on a carved stone display pedestal
+pub fn lego_bonsai_pedestal(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.54, 0.54, 0.52), 0.70, 0.0, 4);
+    let pot = pbr(Color::new(0.24, 0.30, 0.38), 0.36, 0.12, 0);
+    let soil = pbr(Color::new(0.26, 0.20, 0.14), 0.88, 0.0, 4);
+    let trunk = pbr(Color::new(0.38, 0.26, 0.18), 0.78, 0.0, 2);
+    let leaf = pbr(Color::new(0.22, 0.48, 0.24), 0.62, 0.0, 0);
+    let leaf_hi = pbr(Color::new(0.30, 0.58, 0.28), 0.58, 0.0, 0);
+
+    // Stone pedestal
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.45, 0.0)), 0.0, yaw, 0.0), 1.40 * scale, 0.90 * scale, 1.40 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.96, 0.0)), 0.0, yaw, 0.0), 1.62 * scale, 0.18 * scale, 1.62 * scale, 0.04 * scale, stone);
+
+    // Glazed ceramic bonsai pot & soil
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.24, 0.0)), 0.0, yaw, 0.0), 1.28 * scale, 0.38 * scale, 0.96 * scale, 0.06 * scale, pot);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.44, 0.0)), 0.0, yaw, 0.0), 1.12 * scale, 0.06 * scale, 0.80 * scale, soil);
+
+    // Winding trunk segments
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-0.10, 1.72, 0.0)), 0.0, yaw, -0.35), 0.13 * scale, 0.62 * scale, trunk);
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.10, 2.18, 0.0)), 0.0, yaw, 0.42), 0.10 * scale, 0.56 * scale, trunk);
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-0.08, 2.58, 0.05)), 0.0, yaw, -0.25), 0.08 * scale, 0.46 * scale, trunk);
+
+    // Layered foliage pads
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-0.46, 2.28, 0.08)), 0.0, yaw, 0.0), 0.34 * scale, Vec3::new(1.0, 1.0, 1.0), leaf);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.46, 2.46, -0.06)), 0.0, yaw, 0.0), 0.32 * scale, Vec3::new(1.0, 1.0, 1.0), leaf_hi);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-0.12, 2.86, 0.06)), 0.0, yaw, 0.0), 0.40 * scale, Vec3::new(1.0, 1.0, 1.0), leaf);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.08, 2.98, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, Vec3::new(1.0, 1.0, 1.0), leaf_hi);
+}
+
+/// 7. Animated Diwali Clay Diya Lamp with flickering flame
+pub fn lego_diwali_diya_lamp(scene: &mut Scene, pos: Vec3, scale: f64, time: f64) {
+    let clay = pbr(Color::new(0.72, 0.34, 0.20), 0.62, 0.0, 4);
+    let gold = pbr(Color::new(0.96, 0.78, 0.22), 0.16, 0.90, 0);
+    let oil = pbr(Color::new(0.88, 0.62, 0.16), 0.10, 0.05, 0);
+    let pulse = 1.0 + 0.12 * (time * 9.0).sin() + 0.06 * (time * 17.3).cos();
+    let flame = PBRMaterial::new(Color::new(1.0, 0.86, 0.30)).with_emissive(Color::new(1.0, 0.68, 0.16), 4.2 * pulse);
+
+    // Base saucer & rim
+    add_cylinder(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(0.0, 0.10, 0.0)), 0.0, 0.0, 0.0), 0.56 * scale, 0.20 * scale, clay);
+    add_cylinder(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(0.0, 0.22, 0.0)), 0.0, 0.0, 0.0), 0.64 * scale, 0.08 * scale, gold);
+    add_cylinder(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(0.0, 0.24, 0.0)), 0.0, 0.0, 0.0), 0.50 * scale, 0.06 * scale, oil);
+
+    // Front wick spout
+    add_round_box(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(0.0, 0.22, 0.56)), 0.0, 0.0, 0.0), 0.28 * scale, 0.14 * scale, 0.42 * scale, 0.05 * scale, clay);
+
+    // Flickering flame droplet
+    let sway = 0.04 * (time * 11.2).sin();
+    add_cone(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(sway, 0.48 + 0.03 * pulse, 0.64)), 0.0, 0.0, sway * 1.4), 0.12 * scale * pulse, 0.36 * scale * pulse, flame);
+    add_sphere(scene, xf_at(a_pos(pos, 0.0, scale, Vec3::new(sway * 0.5, 0.36, 0.64)), 0.0, 0.0, 0.0), 0.10 * scale, Vec3::new(1.0, 1.0, 1.0), flame);
+}
+
+/// 8. Temple Bell Pavilion (Shōrō) with stone dais, 4 canted pillars, hanging bronze bell & hipped roof
+pub fn lego_temple_bell_pavilion(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.56, 0.56, 0.54), 0.72, 0.0, 4);
+    let timber = pbr(Color::new(0.46, 0.22, 0.14), 0.48, 0.02, 2);
+    let roof = pbr(Color::new(0.22, 0.24, 0.27), 0.40, 0.12, 0);
+    let bronze = pbr(Color::new(0.26, 0.34, 0.28), 0.28, 0.85, 0);
+    let gold = pbr(Color::new(0.94, 0.78, 0.26), 0.18, 0.90, 0);
+
+    // Raised stone platform
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 0.35, 0.0)), 0.0, yaw, 0.0), 4.80 * scale, 0.70 * scale, 4.80 * scale, 0.06 * scale, stone);
+
+    // Four corner pillars
+    let mut i = 0;
+    while i < 4 {
+        let sx = if i == 0 || i == 1 { -1.65 } else { 1.65 };
+        let sz = if i == 0 || i == 2 { -1.65 } else { 1.65 };
+        add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(sx, 2.25, sz)), 0.0, yaw, 0.0), 0.20 * scale, 3.10 * scale, timber);
+        i = i + 1;
+    }
+
+    // Upper tie beams
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.65, 1.65)), 0.0, yaw, 0.0), 3.70 * scale, 0.24 * scale, 0.24 * scale, timber);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.65, -1.65)), 0.0, yaw, 0.0), 3.70 * scale, 0.24 * scale, 0.24 * scale, timber);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(1.65, 3.65, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.24 * scale, 3.70 * scale, timber);
+    add_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(-1.65, 3.65, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.24 * scale, 3.70 * scale, timber);
+
+    // Hanging bronze temple bell (bonshō)
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.30, 0.0)), 0.0, yaw, 0.0), 0.08 * scale, 0.80 * scale, gold);
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 2.28, 0.0)), 0.0, yaw, 0.0), 0.62 * scale, 1.48 * scale, bronze);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 2.96, 0.0)), 0.0, yaw, 0.0), 0.60 * scale, Vec3::new(1.0, 1.0, 1.0), bronze);
+    add_cylinder(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 1.56, 0.0)), 0.0, yaw, 0.0), 0.68 * scale, 0.14 * scale, gold);
+
+    // Hipped roof tiers & finial
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 3.96, 0.0)), 0.0, yaw, 0.0), 5.60 * scale, 0.34 * scale, 5.60 * scale, 0.08 * scale, roof);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.44, 0.0)), 0.0, yaw, 0.0), 4.20 * scale, 0.60 * scale, 4.20 * scale, 0.10 * scale, roof);
+    add_round_box(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 4.92, 0.0)), 0.0, yaw, 0.0), 2.40 * scale, 0.38 * scale, 2.40 * scale, 0.08 * scale, roof);
+    add_sphere(scene, xf_at(a_pos(pos, yaw, scale, Vec3::new(0.0, 5.26, 0.0)), 0.0, yaw, 0.0), 0.22 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+}

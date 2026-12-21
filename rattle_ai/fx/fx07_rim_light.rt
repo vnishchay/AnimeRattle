@@ -1,0 +1,131 @@
+// AnimeRattle AI-Native Module: fx07_rim_light (fx)
+// Verified compiling with real bin/rattle
+
+/// Fresnel rim-light accent for popping 2D characters & foreground heroes.
+///
+/// The rim effect simulates edge glow using a Fresnel-like falloff:
+/// surfaces facing away from the viewer glow brighter at grazing angles.
+
+/// Compute a Fresnel rim-light color.
+///
+/// - `n`: Surface normal (should be normalized)
+/// - `v`: View direction from surface to camera (should be normalized)
+/// - `rim_col`: Base rim light color
+/// - `power`: Fresnel exponent — higher values produce tighter, sharper rims
+///
+/// Returns the rim contribution as a `Color`.
+fn compute_rim(n: Vec3, v: Vec3, rim_col: Color, power: f64) -> Color {
+    let ndotv = n.dot(v);
+    // Fresnel term: 1 at grazing angles, 0 when facing camera
+    let fresnel = 1.0 - clamp01(ndotv);
+    // Apply power exponent via repeated squaring for efficiency
+    let mut f = fresnel;
+    let mut p = power;
+    while p > 0.0 {
+        if p >= 1.0 {
+            f = f * f;
+            p = p - 1.0;
+        } else {
+            // For fractional powers, use approximation
+            f = f * fresnel;
+            p = p - 1.0;
+        }
+    }
+    // Scale rim color by intensity
+    rim_col.scale(f)
+}
+
+/// Compute rim light with custom intensity multiplier.
+fn compute_rim_scaled(n: Vec3, v: Vec3, rim_col: Color, power: f64, intensity: f64) -> Color {
+    let rim = compute_rim(n, v, rim_col, power);
+    rim.scale(intensity)
+}
+
+/// Compute dual-tone rim light (inner + outer rim colors).
+fn compute_dual_rim(n: Vec3, v: Vec3, inner_col: Color, outer_col: Color, power: f64) -> Color {
+    let ndotv = n.dot(v);
+    let fresnel = 1.0 - clamp01(ndotv);
+    
+    // Inner rim: tighter falloff (higher power)
+    let inner_f = fresnel * fresnel * fresnel * fresnel;
+    // Outer rim: softer falloff (lower power)
+    let outer_f = fresnel * fresnel;
+    
+    let inner = inner_col.scale(inner_f);
+    let outer = outer_col.scale(outer_f);
+    
+    inner.add(outer)
+}
+
+/// Compute rim light with back-face detection.
+/// Only applies rim when surface faces away from viewer.
+fn compute_back_rim(n: Vec3, v: Vec3, rim_col: Color, power: f64) -> Color {
+    let ndotv = n.dot(v);
+    // Only rim on back-facing surfaces
+    if ndotv < 0.0 {
+        let fresnel = -ndotv; // 0 to 1 for back faces
+        let mut f = fresnel;
+        let mut p = power;
+        while p > 0.0 {
+            f = f * f;
+            p = p - 1.0;
+        }
+        rim_col.scale(f)
+    } else {
+        Color::new(0.0, 0.0, 0.0)
+    }
+}
+
+/// Compute rim light with thickness control.
+/// `thickness` controls how wide the rim appears (0.0 = thin, 1.0 = wide).
+fn compute_thick_rim(n: Vec3, v: Vec3, rim_col: Color, power: f64, thickness: f64) -> Color {
+    let ndotv = n.dot(v);
+    let fresnel = 1.0 - clamp01(ndotv);
+    
+    // Adjust power based on thickness
+    let adjusted_power = power * (1.0 - thickness * 0.5);
+    
+    let mut f = fresnel;
+    let mut p = adjusted_power;
+    while p > 0.0 {
+        f = f * f;
+        p = p - 1.0;
+    }
+    
+    rim_col.scale(f)
+}
+
+/// Compute rim light for 2D sprite with normal map approximation.
+/// Uses UV coordinates to simulate normal variation.
+fn compute_sprite_rim(uv: Vec3, view_dir: Vec3, rim_col: Color, power: f64) -> Color {
+    // Approximate normal from UV (flat sprite facing camera)
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    compute_rim(normal, view_dir, rim_col, power)
+}
+
+/// Compute animated rim light with time-based variation.
+fn compute_animated_rim(n: Vec3, v: Vec3, rim_col: Color, power: f64, time: f64) -> Color {
+    let base_rim = compute_rim(n, v, rim_col, power);
+    // Subtle pulsing effect
+    let pulse = 0.9 + 0.1 * (time * 2.0).sin();
+    base_rim.scale(pulse)
+}
+
+/// Compute rim light with color gradient based on angle.
+fn compute_gradient_rim(n: Vec3, v: Vec3, col_a: Color, col_b: Color, power: f64) -> Color {
+    let ndotv = n.dot(v);
+    let fresnel = 1.0 - clamp01(ndotv);
+    
+    let mut f = fresnel;
+    let mut p = power;
+    while p > 0.0 {
+        f = f * f;
+        p = p - 1.0;
+    }
+    
+    // Blend between two colors based on fresnel
+    let blend = clamp01(fresnel * 2.0);
+    let color = col_a.scale(1.0 - blend).add(col_b.scale(blend));
+    
+    color.scale(f)
+}

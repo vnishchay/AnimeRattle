@@ -1,0 +1,10421 @@
+{
+  "version": 1,
+  "render": {
+    "width": 360,
+    "height": 640,
+    "fps": 24,
+    "frames": 240,
+    "spp": 8,
+    "bounces": 3,
+    "denoise": true,
+    "exposure": 1.15
+  },
+  "camera": {
+    "type": "perspective",
+    "fov": 46.0,
+    "position": [
+      0.0,
+      1.42,
+      6.0
+    ],
+    "target": [
+      0.05,
+      0.95,
+      0.5
+    ],
+    "aperture": 0.0,
+    "focus_dist": 5.520271732442163
+  },
+  "environment": {
+    "sky_top": [
+      0.16,
+      0.46,
+      0.88
+    ],
+    "sky_bottom": [
+      0.68,
+      0.84,
+      0.96
+    ]
+  },
+  "lights": [
+    {
+      "type": "directional",
+      "position": [
+        -4.5,
+        8.0,
+        5.2
+      ],
+      "target": [
+        0.0,
+        0.9,
+        0.2
+      ],
+      "color": [
+        1.0,
+        0.8901960784313725,
+        0.7372549019607844
+      ],
+      "intensity": 2.9,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.0
+    },
+    {
+      "type": "rect_area",
+      "position": [
+        3.2,
+        4.2,
+        -1.4
+      ],
+      "target": [
+        0.35,
+        1.15,
+        0.85
+      ],
+      "color": [
+        1.0,
+        0.8156862745098039,
+        0.6274509803921569
+      ],
+      "intensity": 14.0,
+      "width": 3.2,
+      "height": 2.6,
+      "radius": 0.25
+    },
+    {
+      "type": "rect_area",
+      "position": [
+        2.2,
+        2.8,
+        4.8
+      ],
+      "target": [
+        0.45,
+        1.35,
+        0.85
+      ],
+      "color": [
+        1.0,
+        0.9411764705882353,
+        0.8862745098039215
+      ],
+      "intensity": 4.5,
+      "width": 3.0,
+      "height": 2.4,
+      "radius": 0.3
+    }
+  ],
+  "materials": [
+    {
+      "name": "a3_ground_dust",
+      "color": [
+        0.58,
+        0.3,
+        0.17
+      ],
+      "roughness": 0.95,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.3
+    },
+    {
+      "name": "a3_sand_red",
+      "color": [
+        0.72,
+        0.22,
+        0.12
+      ],
+      "roughness": 0.85,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.24
+    },
+    {
+      "name": "a3_sand_ochre",
+      "color": [
+        0.86,
+        0.38,
+        0.16
+      ],
+      "roughness": 0.82,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.18
+    },
+    {
+      "name": "a3_sand_deep",
+      "color": [
+        0.48,
+        0.11,
+        0.08
+      ],
+      "roughness": 0.88,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.26
+    },
+    {
+      "name": "a3_sand_rust",
+      "color": [
+        0.62,
+        0.18,
+        0.1
+      ],
+      "roughness": 0.86,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.22
+    },
+    {
+      "name": "a3_sand_pale",
+      "color": [
+        0.92,
+        0.56,
+        0.3
+      ],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.16
+    },
+    {
+      "name": "a3_ballast",
+      "color": [
+        0.42,
+        0.34,
+        0.27
+      ],
+      "roughness": 0.95,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.5
+    },
+    {
+      "name": "a3_tie_wood",
+      "color": [
+        0.24,
+        0.12,
+        0.055
+      ],
+      "roughness": 0.88,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.26
+    },
+    {
+      "name": "a3_rail_brass",
+      "color": [
+        0.96,
+        0.68,
+        0.22
+      ],
+      "roughness": 0.22,
+      "metalness": 0.92,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.04
+    },
+    {
+      "name": "a3_rail_steel",
+      "color": [
+        0.82,
+        0.86,
+        0.92
+      ],
+      "roughness": 0.14,
+      "metalness": 0.96,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.02
+    },
+    {
+      "name": "a3_gap_void",
+      "color": [
+        0.012,
+        0.01,
+        0.008
+      ],
+      "roughness": 1.0,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_pebble_warm",
+      "color": [
+        0.58,
+        0.37,
+        0.23
+      ],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.24
+    },
+    {
+      "name": "a3_pebble_dark",
+      "color": [
+        0.22,
+        0.17,
+        0.14
+      ],
+      "roughness": 0.92,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.28
+    },
+    {
+      "name": "a3_skin",
+      "color": [
+        0.97,
+        0.92,
+        0.85
+      ],
+      "roughness": 0.48,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_hair",
+      "color": [
+        0.28,
+        0.16,
+        0.07
+      ],
+      "roughness": 0.8,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.08
+    },
+    {
+      "name": "a3_ink",
+      "color": [
+        0.022,
+        0.02,
+        0.026
+      ],
+      "roughness": 0.55,
+      "metalness": 0.1,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_cap_navy",
+      "color": [
+        0.045,
+        0.085,
+        0.19
+      ],
+      "roughness": 0.42,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_cap_blue",
+      "color": [
+        0.1,
+        0.28,
+        0.62
+      ],
+      "roughness": 0.55,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.04
+    },
+    {
+      "name": "a3_cap_white",
+      "color": [
+        0.95,
+        0.96,
+        0.98
+      ],
+      "roughness": 0.52,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_vest_turquoise",
+      "color": [
+        0.06,
+        0.68,
+        0.56
+      ],
+      "roughness": 0.62,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.05
+    },
+    {
+      "name": "a3_shirt_white",
+      "color": [
+        0.93,
+        0.93,
+        0.9
+      ],
+      "roughness": 0.55,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_vest_trim",
+      "color": [
+        0.03,
+        0.32,
+        0.29
+      ],
+      "roughness": 0.65,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_boss_gold_metal",
+      "color": [
+        0.96,
+        0.74,
+        0.24
+      ],
+      "roughness": 0.2,
+      "metalness": 0.92,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.03
+    },
+    {
+      "name": "a3_boot_brown",
+      "color": [
+        0.15,
+        0.08,
+        0.042
+      ],
+      "roughness": 0.78,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.06
+    },
+    {
+      "name": "a3_boss_suit",
+      "color": [
+        0.08,
+        0.085,
+        0.105
+      ],
+      "roughness": 0.7,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.04
+    },
+    {
+      "name": "a3_shoe_black",
+      "color": [
+        0.028,
+        0.026,
+        0.03
+      ],
+      "roughness": 0.42,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_brow_black",
+      "color": [
+        0.01,
+        0.01,
+        0.014
+      ],
+      "roughness": 0.6,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_boss_gold",
+      "color": [
+        0.94,
+        0.71,
+        0.18
+      ],
+      "roughness": 0.36,
+      "metalness": 0.45,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.03
+    },
+    {
+      "name": "a3_boss_lapel",
+      "color": [
+        0.045,
+        0.05,
+        0.062
+      ],
+      "roughness": 0.55,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_boss_purple_head",
+      "color": [
+        0.55,
+        0.14,
+        0.72
+      ],
+      "roughness": 0.42,
+      "metalness": 0.0,
+      "emissive": [
+        0.1925,
+        0.049,
+        0.252
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_eye_white",
+      "color": [
+        0.95,
+        0.95,
+        0.93
+      ],
+      "roughness": 0.35,
+      "metalness": 0.0,
+      "emissive": [
+        0.1275,
+        0.1275,
+        0.123
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_teeth_white",
+      "color": [
+        0.97,
+        0.97,
+        0.94
+      ],
+      "roughness": 0.28,
+      "metalness": 0.0,
+      "emissive": [
+        0.2024,
+        0.2024,
+        0.1936
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_bowler_black",
+      "color": [
+        0.025,
+        0.025,
+        0.032
+      ],
+      "roughness": 0.34,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.02
+    },
+    {
+      "name": "a3_hat_band",
+      "color": [
+        0.58,
+        0.06,
+        0.07
+      ],
+      "roughness": 0.45,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "a3_cane_wood",
+      "color": [
+        0.18,
+        0.09,
+        0.04
+      ],
+      "roughness": 0.48,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.06
+    },
+    {
+      "name": "a3_steam_white",
+      "color": [
+        0.96,
+        0.97,
+        1.0
+      ],
+      "roughness": 0.95,
+      "metalness": 0.0,
+      "emissive": [
+        0.4675,
+        0.495,
+        0.55
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    }
+  ],
+  "objects": [
+    {
+      "name": "a3_ground",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_ground_slab",
+      "parent": "a3_ground",
+      "geometry": {
+        "type": "box",
+        "width": 14.0,
+        "height": 0.24,
+        "depth": 11.0
+      },
+      "material": "a3_ground_dust",
+      "position": [
+        0.0,
+        -0.24,
+        -1.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_ground_front",
+      "parent": "a3_ground",
+      "geometry": {
+        "type": "box",
+        "width": 14.0,
+        "height": 0.2,
+        "depth": 6.0
+      },
+      "material": "a3_ground_dust",
+      "position": [
+        0.0,
+        -0.2,
+        2.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_sandstone_wall",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_00",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.6,
+        "height": 0.62,
+        "depth": 1.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.0,
+        0.16,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_00",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.408,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        0.0,
+        0.43999999999999995,
+        -1.31
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_01",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.0,
+        "height": 0.48,
+        "depth": 1.6
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        0.28,
+        0.71,
+        -2.3200000000000003
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_01",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 8.82,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        0.28,
+        0.9199999999999999,
+        -1.4300000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_02",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.6,
+        "height": 0.66,
+        "depth": 1.6
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -0.22,
+        1.28,
+        -2.14
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_02",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.408,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -0.22,
+        1.5799999999999998,
+        -1.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_03",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.1,
+        "height": 0.52,
+        "depth": 1.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.16,
+        1.8699999999999999,
+        -2.2600000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_03",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 8.918,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.16,
+        2.1,
+        -1.37
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_04",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.6,
+        "height": 0.58,
+        "depth": 1.6
+      },
+      "material": "a3_sand_rust",
+      "position": [
+        -0.1,
+        2.42,
+        -2.12
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_04",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.408,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -0.1,
+        2.68,
+        -1.23
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_05",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.0,
+        "height": 0.46,
+        "depth": 1.6
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        0.22,
+        2.94,
+        -2.2800000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_05",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 8.82,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        0.22,
+        3.14,
+        -1.3900000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_06",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.6,
+        "height": 0.64,
+        "depth": 1.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.02,
+        3.4899999999999998,
+        -2.16
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_06",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.408,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        0.02,
+        3.7800000000000002,
+        -1.27
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_07",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.2,
+        "height": 0.54,
+        "depth": 1.6
+      },
+      "material": "a3_sand_pale",
+      "position": [
+        -0.16,
+        4.08,
+        -2.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_07",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.016,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_pale",
+      "position": [
+        -0.16,
+        4.319999999999999,
+        -1.3599999999999999
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_layer_08",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.6,
+        "height": 0.6,
+        "depth": 1.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.1,
+        4.6499999999999995,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_lip_08",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 9.408,
+        "height": 0.06,
+        "depth": 0.18
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        0.1,
+        4.919999999999999,
+        -1.31
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_0",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.55,
+        "height": 1.35,
+        "depth": 0.42
+      },
+      "material": "a3_sand_rust",
+      "position": [
+        -2.25,
+        1.025,
+        -1.3
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_cap_0",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.649,
+        "height": 0.1,
+        "depth": 0.5
+      },
+      "material": "a3_sand_red",
+      "position": [
+        -2.25,
+        1.7200000000000002,
+        -1.3
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_1",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.48,
+        "height": 0.95,
+        "depth": 0.42
+      },
+      "material": "a3_sand_pale",
+      "position": [
+        -1.05,
+        0.825,
+        -1.316
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_cap_1",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.5663999999999999,
+        "height": 0.1,
+        "depth": 0.5
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -1.05,
+        1.3199999999999998,
+        -1.316
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_2",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.52,
+        "height": 1.2,
+        "depth": 0.42
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        0.7,
+        0.95,
+        -1.308
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_cap_2",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.6136,
+        "height": 0.1,
+        "depth": 0.5
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.7,
+        1.5699999999999998,
+        -1.308
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_3",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.6,
+        "height": 1.55,
+        "depth": 0.42
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        1.95,
+        1.125,
+        -1.296
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wall_buttress_cap_3",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "box",
+        "width": 0.708,
+        "height": 0.1,
+        "depth": 0.5
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        1.95,
+        1.92,
+        -1.296
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boulder_0",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 10,
+        "height_segments": 7
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        -1.7,
+        0.15300000000000002,
+        -0.55
+      ],
+      "rotation": [
+        0.2,
+        0.0,
+        0.1
+      ],
+      "scale": [
+        0.34,
+        0.24480000000000002,
+        0.391
+      ]
+    },
+    {
+      "name": "a3_boulder_1",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 10,
+        "height_segments": 7
+      },
+      "material": "a3_sand_rust",
+      "position": [
+        1.55,
+        0.18000000000000002,
+        -0.72
+      ],
+      "rotation": [
+        0.2,
+        0.9,
+        0.1
+      ],
+      "scale": [
+        0.4,
+        0.288,
+        0.45999999999999996
+      ]
+    },
+    {
+      "name": "a3_boulder_2",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 10,
+        "height_segments": 7
+      },
+      "material": "a3_sand_red",
+      "position": [
+        0.1,
+        0.14400000000000002,
+        -0.95
+      ],
+      "rotation": [
+        0.2,
+        1.8,
+        0.1
+      ],
+      "scale": [
+        0.32,
+        0.2304,
+        0.368
+      ]
+    },
+    {
+      "name": "a3_boulder_3",
+      "parent": "a3_sandstone_wall",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 10,
+        "height_segments": 7
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -0.65,
+        0.117,
+        -0.85
+      ],
+      "rotation": [
+        0.2,
+        2.7,
+        0.1
+      ],
+      "scale": [
+        0.26,
+        0.1872,
+        0.299
+      ]
+    },
+    {
+      "name": "a3_canyon_wing_l",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_l_0",
+      "parent": "a3_canyon_wing_l",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.2,
+        "depth": 4.6
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        -3.05,
+        0.6,
+        0.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_l_1",
+      "parent": "a3_canyon_wing_l",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.0,
+        "depth": 4.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        -3.21,
+        1.55,
+        0.8200000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_l_2",
+      "parent": "a3_canyon_wing_l",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.1,
+        "depth": 4.6
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        -3.3699999999999997,
+        2.45,
+        0.74
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_l_3",
+      "parent": "a3_canyon_wing_l",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 0.9,
+        "depth": 4.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        -3.53,
+        3.3000000000000003,
+        0.66
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_canyon_wing_r",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_r_0",
+      "parent": "a3_canyon_wing_r",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.2,
+        "depth": 4.6
+      },
+      "material": "a3_sand_deep",
+      "position": [
+        3.05,
+        0.6,
+        0.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_r_1",
+      "parent": "a3_canyon_wing_r",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.0,
+        "depth": 4.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        3.21,
+        1.55,
+        0.8200000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_r_2",
+      "parent": "a3_canyon_wing_r",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 1.1,
+        "depth": 4.6
+      },
+      "material": "a3_sand_ochre",
+      "position": [
+        3.3699999999999997,
+        2.45,
+        0.74
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_wing_r_3",
+      "parent": "a3_canyon_wing_r",
+      "geometry": {
+        "type": "box",
+        "width": 1.4,
+        "height": 0.9,
+        "depth": 4.6
+      },
+      "material": "a3_sand_red",
+      "position": [
+        3.53,
+        3.3000000000000003,
+        0.66
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_track_root",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_ballast_bed",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 4.6,
+        "height": 0.36,
+        "depth": 13.4
+      },
+      "material": "a3_ballast",
+      "position": [
+        0.0,
+        -0.18,
+        -0.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_00",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        5.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_00_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        5.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_00_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        5.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_01",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        4.608
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_01_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        4.608
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_01_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        4.608
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_02",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        4.1659999999999995
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_02_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        4.1659999999999995
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_02_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        4.1659999999999995
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_03",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        3.7239999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_03_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        3.7239999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_03_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        3.7239999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_04",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        3.282
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_04_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        3.282
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_04_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        3.282
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_05",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        2.84
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_05_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        2.84
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_05_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        2.84
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_06",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        2.3979999999999997
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_06_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        2.3979999999999997
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_06_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        2.3979999999999997
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_07",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        1.956
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_07_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        1.956
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_07_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        1.956
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_08",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        1.5139999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_08_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        1.5139999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_08_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        1.5139999999999998
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_09",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        1.0719999999999996
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_09_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        1.0719999999999996
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_09_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        1.0719999999999996
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_10",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        0.6299999999999999
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_10_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        0.6299999999999999
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_10_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        0.6299999999999999
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_11",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        0.18799999999999972
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_11_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        0.18799999999999972
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_11_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        0.18799999999999972
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_12",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -0.25400000000000045
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_12_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -0.25400000000000045
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_12_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -0.25400000000000045
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_13",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -0.6960000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_13_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -0.6960000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_13_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -0.6960000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_14",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -1.138
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_14_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -1.138
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_14_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -1.138
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_15",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -1.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_15_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -1.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_15_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -1.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_16",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -2.0220000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_16_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -2.0220000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_16_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -2.0220000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_17",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -2.4640000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_17_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -2.4640000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_17_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -2.4640000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_18",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -2.9060000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_18_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -2.9060000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_18_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -2.9060000000000006
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_19",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -3.348
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_19_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -3.348
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_19_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -3.348
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_20",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -3.79
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_20_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -3.79
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_20_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -3.79
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_21",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -4.232
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_21_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -4.232
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_21_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -4.232
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_22",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -4.674
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_22_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -4.674
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_22_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -4.674
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_23",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -5.1160000000000005
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_23_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -5.1160000000000005
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_23_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -5.1160000000000005
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_24",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -5.558000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_24_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -5.558000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_24_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -5.558000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_25",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 2.06,
+        "height": 0.105,
+        "depth": 0.24
+      },
+      "material": "a3_tie_wood",
+      "position": [
+        0.0,
+        0.0525,
+        -6.000000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_25_l",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        -0.58,
+        0.118,
+        -6.000000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_tie_plate_25_r",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.026,
+        "depth": 0.18
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.118,
+        -6.000000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_rail_left",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.095,
+        "height": 0.18,
+        "depth": 13.2
+      },
+      "material": "a3_rail_steel",
+      "position": [
+        -0.58,
+        0.19,
+        -0.35
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_rail_right_front",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.095,
+        "height": 0.18,
+        "depth": 4.47
+      },
+      "material": "a3_rail_steel",
+      "position": [
+        0.58,
+        0.19,
+        4.015
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_rail_right_back",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.095,
+        "height": 0.18,
+        "depth": 8.45
+      },
+      "material": "a3_rail_steel",
+      "position": [
+        0.58,
+        0.19,
+        -2.7250000000000005
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_void",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 0.06,
+        "depth": 0.32
+      },
+      "material": "a3_gap_void",
+      "position": [
+        0.58,
+        0.098,
+        1.6400000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_cap_front",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.125,
+        "height": 0.205,
+        "depth": 0.065
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.19,
+        1.83
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_cap_back",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.125,
+        "height": 0.205,
+        "depth": 0.065
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.19,
+        1.45
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_lip_front",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.135,
+        "height": 0.032,
+        "depth": 0.17
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.288,
+        1.76
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_lip_back",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.135,
+        "height": 0.032,
+        "depth": 0.17
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.288,
+        1.52
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_expansion_gap_floor",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.03,
+        "depth": 0.42
+      },
+      "material": "a3_rail_brass",
+      "position": [
+        0.58,
+        0.058,
+        1.6400000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_pebble_00",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -0.6600999999999999,
+        0.025827899999999997,
+        -1.6079999999999997
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.061494999999999994,
+        0.0381269,
+        0.05649238175
+      ]
+    },
+    {
+      "name": "a3_pebble_01",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        1.7138,
+        0.030701999999999997,
+        0.7746000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "scale": [
+        0.0731,
+        0.045322,
+        0.08196703
+      ]
+    },
+    {
+      "name": "a3_pebble_02",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        1.1193,
+        0.0292005,
+        -1.6212
+      ],
+      "rotation": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "scale": [
+        0.069525,
+        0.043105500000000005,
+        0.07442998875000001
+      ]
+    },
+    {
+      "name": "a3_pebble_03",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -2.0172,
+        0.03352019999999999,
+        3.2958000000000003
+      ],
+      "rotation": [
+        0.0,
+        2.0999999999999996,
+        0.0
+      ],
+      "scale": [
+        0.07980999999999999,
+        0.0494822,
+        0.06407146799999999
+      ]
+    },
+    {
+      "name": "a3_pebble_04",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -1.9885,
+        0.0242571,
+        2.5896000000000003
+      ],
+      "rotation": [
+        0.0,
+        2.8,
+        0.0
+      ],
+      "scale": [
+        0.057755,
+        0.0358081,
+        0.046507213750000005
+      ]
+    },
+    {
+      "name": "a3_pebble_05",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -1.2218,
+        0.013238399999999999,
+        0.8010000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.03152,
+        0.019542399999999998,
+        0.027444464000000002
+      ]
+    },
+    {
+      "name": "a3_pebble_06",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        1.2996999999999996,
+        0.0344673,
+        -0.9083999999999994
+      ],
+      "rotation": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "scale": [
+        0.082065,
+        0.050880299999999996,
+        0.08911848675
+      ]
+    },
+    {
+      "name": "a3_pebble_07",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        1.3775999999999997,
+        0.030655799999999997,
+        3.7446
+      ],
+      "rotation": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "scale": [
+        0.07299,
+        0.0452538,
+        0.079748874
+      ]
+    },
+    {
+      "name": "a3_pebble_08",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -1.3161,
+        0.0243495,
+        -2.2943999999999996
+      ],
+      "rotation": [
+        0.0,
+        2.0999999999999996,
+        0.0
+      ],
+      "scale": [
+        0.057975,
+        0.0359445,
+        0.05001213375
+      ]
+    },
+    {
+      "name": "a3_pebble_09",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -1.6318,
+        0.028299599999999998,
+        -0.7037999999999993
+      ],
+      "rotation": [
+        0.0,
+        2.8,
+        0.0
+      ],
+      "scale": [
+        0.06738,
+        0.041775599999999996,
+        0.056309465999999996
+      ]
+    },
+    {
+      "name": "a3_pebble_10",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        0.26649999999999974,
+        0.016818899999999998,
+        1.8108000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.040045,
+        0.024827899999999996,
+        0.039954898749999995
+      ]
+    },
+    {
+      "name": "a3_pebble_11",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -0.6396000000000002,
+        0.018736199999999998,
+        -1.7201999999999993
+      ],
+      "rotation": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "scale": [
+        0.04461,
+        0.027658199999999997,
+        0.041059043999999996
+      ]
+    },
+    {
+      "name": "a3_pebble_12",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        1.1930999999999998,
+        0.0320187,
+        1.7976000000000005
+      ],
+      "rotation": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "scale": [
+        0.076235,
+        0.0472657,
+        0.08209365975
+      ]
+    },
+    {
+      "name": "a3_pebble_13",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -1.0905999999999998,
+        0.0147168,
+        0.2730000000000006
+      ],
+      "rotation": [
+        0.0,
+        2.0999999999999996,
+        0.0
+      ],
+      "scale": [
+        0.03504,
+        0.021724800000000002,
+        0.030901776000000002
+      ]
+    },
+    {
+      "name": "a3_pebble_14",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        0.15169999999999995,
+        0.0254121,
+        1.4148000000000005
+      ],
+      "rotation": [
+        0.0,
+        2.8,
+        0.0
+      ],
+      "scale": [
+        0.060505,
+        0.0375131,
+        0.05977591475000001
+      ]
+    },
+    {
+      "name": "a3_pebble_15",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        1.5088,
+        0.0241878,
+        1.1574
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.05759,
+        0.0357058,
+        0.06356784200000001
+      ]
+    },
+    {
+      "name": "a3_pebble_16",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        1.3078999999999996,
+        0.028969499999999995,
+        -1.8719999999999999
+      ],
+      "rotation": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "scale": [
+        0.068975,
+        0.0427645,
+        0.07495168375
+      ]
+    },
+    {
+      "name": "a3_pebble_17",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -1.9926,
+        0.013146,
+        -0.5981999999999994
+      ],
+      "rotation": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "scale": [
+        0.0313,
+        0.019406,
+        0.025193370000000003
+      ]
+    },
+    {
+      "name": "a3_pebble_18",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -1.2751,
+        0.0273525,
+        -2.2547999999999995
+      ],
+      "rotation": [
+        0.0,
+        2.0999999999999996,
+        0.0
+      ],
+      "scale": [
+        0.065125,
+        0.040377500000000004,
+        0.05640801875000001
+      ]
+    },
+    {
+      "name": "a3_pebble_19",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        1.2955999999999999,
+        0.013931399999999998,
+        -1.0865999999999998
+      ],
+      "rotation": [
+        0.0,
+        2.8,
+        0.0
+      ],
+      "scale": [
+        0.03317,
+        0.020565399999999998,
+        0.036009351999999994
+      ]
+    },
+    {
+      "name": "a3_pebble_20",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -1.7260999999999997,
+        0.0129843,
+        2.1144000000000003
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.030915,
+        0.0191673,
+        0.02558679975
+      ]
+    },
+    {
+      "name": "a3_pebble_21",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        0.3525999999999998,
+        0.0211848,
+        3.3354
+      ],
+      "rotation": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "scale": [
+        0.05044,
+        0.031272799999999996,
+        0.050697244
+      ]
+    },
+    {
+      "name": "a3_pebble_22",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        0.6436999999999999,
+        0.0200529,
+        0.35880000000000045
+      ],
+      "rotation": [
+        0.0,
+        1.4,
+        0.0
+      ],
+      "scale": [
+        0.047744999999999996,
+        0.029601899999999997,
+        0.049174962749999995
+      ]
+    },
+    {
+      "name": "a3_pebble_23",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        1.6728,
+        0.0118062,
+        4.167
+      ],
+      "rotation": [
+        0.0,
+        2.0999999999999996,
+        0.0
+      ],
+      "scale": [
+        0.02811,
+        0.0174282,
+        0.031421357999999996
+      ]
+    },
+    {
+      "name": "a3_pebble_24",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_warm",
+      "position": [
+        -0.9224999999999999,
+        0.0143703,
+        -0.6047999999999991
+      ],
+      "rotation": [
+        0.0,
+        2.8,
+        0.0
+      ],
+      "scale": [
+        0.034215,
+        0.0212133,
+        0.030665193750000003
+      ]
+    },
+    {
+      "name": "a3_pebble_25",
+      "parent": "a3_track_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 1.0,
+        "width_segments": 9,
+        "height_segments": 6
+      },
+      "material": "a3_pebble_dark",
+      "position": [
+        -1.3037999999999998,
+        0.0173964,
+        3.6786000000000003
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.04142,
+        0.0256804,
+        0.035774454
+      ]
+    },
+    {
+      "name": "a3_worker_root",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.82,
+        0.0,
+        0.65
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_head",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.245,
+        "width_segments": 32,
+        "height_segments": 24
+      },
+      "material": "a3_skin",
+      "position": [
+        0.0,
+        1.48,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_hair_back",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.225,
+        "width_segments": 24,
+        "height_segments": 16
+      },
+      "material": "a3_hair",
+      "position": [
+        0.0,
+        1.55,
+        -0.075
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.04,
+        0.8,
+        0.7
+      ]
+    },
+    {
+      "name": "a3_worker_hair_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.086,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_hair",
+      "position": [
+        -0.205,
+        1.535,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.72,
+        1.05,
+        0.92
+      ]
+    },
+    {
+      "name": "a3_worker_ear_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.052,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_skin",
+      "position": [
+        -0.245,
+        1.475,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_eye_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_ink",
+      "position": [
+        -0.078,
+        1.5,
+        0.268
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.05,
+        0.62,
+        0.5
+      ]
+    },
+    {
+      "name": "a3_worker_brow_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.105,
+        "height": 0.028,
+        "depth": 0.03
+      },
+      "material": "a3_ink",
+      "position": [
+        -0.08,
+        1.56,
+        0.272
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.05
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_hair_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.086,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_hair",
+      "position": [
+        0.205,
+        1.535,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.72,
+        1.05,
+        0.92
+      ]
+    },
+    {
+      "name": "a3_worker_ear_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.052,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_skin",
+      "position": [
+        0.245,
+        1.475,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_eye_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_ink",
+      "position": [
+        0.078,
+        1.5,
+        0.268
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.05,
+        0.62,
+        0.5
+      ]
+    },
+    {
+      "name": "a3_worker_brow_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.105,
+        "height": 0.028,
+        "depth": 0.03
+      },
+      "material": "a3_ink",
+      "position": [
+        0.08,
+        1.56,
+        0.272
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.05
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_nose",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.036,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_skin",
+      "position": [
+        0.0,
+        1.445,
+        0.292
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_mouth",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.082,
+        "height": 0.02,
+        "depth": 0.026
+      },
+      "material": "a3_ink",
+      "position": [
+        0.0,
+        1.378,
+        0.278
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_smile_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.016,
+        "depth": 0.024
+      },
+      "material": "a3_ink",
+      "position": [
+        -0.052,
+        1.386,
+        0.276
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.45
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_smile_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.016,
+        "depth": 0.024
+      },
+      "material": "a3_ink",
+      "position": [
+        0.052,
+        1.386,
+        0.276
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.45
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_band",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.262,
+        "radius_bottom": 0.262,
+        "height": 0.05,
+        "radial_segments": 24
+      },
+      "material": "a3_cap_navy",
+      "position": [
+        0.0,
+        1.672,
+        0.03
+      ],
+      "rotation": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_crown",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.238,
+        "radius_bottom": 0.258,
+        "height": 0.15,
+        "radial_segments": 24
+      },
+      "material": "a3_cap_blue",
+      "position": [
+        0.0,
+        1.742,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_0",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        -0.23392532113922915,
+        1.732,
+        0.1263739805648211
+      ],
+      "rotation": [
+        0.0,
+        -1.18,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_1",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        -0.17912480436460534,
+        1.732,
+        0.208670939050932
+      ],
+      "rotation": [
+        0.0,
+        -0.7866666666666666,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_2",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        -0.09696713984673933,
+        1.732,
+        0.26368006716436665
+      ],
+      "rotation": [
+        0.0,
+        -0.3933333333333333,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_3",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        0.0,
+        1.732,
+        0.28300000000000003
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_4",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        0.09696713984673933,
+        1.732,
+        0.26368006716436665
+      ],
+      "rotation": [
+        0.0,
+        0.3933333333333333,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_5",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        0.17912480436460534,
+        1.732,
+        0.208670939050932
+      ],
+      "rotation": [
+        0.0,
+        0.7866666666666666,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_stripe_6",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.046,
+        "height": 0.128,
+        "depth": 0.022
+      },
+      "material": "a3_cap_white",
+      "position": [
+        0.23392532113922915,
+        1.732,
+        0.1263739805648211
+      ],
+      "rotation": [
+        0.0,
+        1.18,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_button",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.043,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_cap_white",
+      "position": [
+        0.0,
+        1.83,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_cap_visor",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.42,
+        "height": 0.034,
+        "depth": 0.24
+      },
+      "material": "a3_cap_navy",
+      "position": [
+        0.022,
+        1.644,
+        0.3
+      ],
+      "rotation": [
+        0.16,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_torso",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.192,
+        "radius_bottom": 0.232,
+        "height": 0.58,
+        "radial_segments": 22
+      },
+      "material": "a3_vest_turquoise",
+      "position": [
+        0.0,
+        1.03,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_shirt_collar",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.15,
+        "height": 0.1,
+        "depth": 0.05
+      },
+      "material": "a3_shirt_white",
+      "position": [
+        0.0,
+        1.295,
+        0.155
+      ],
+      "rotation": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_vest_placket",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.44,
+        "depth": 0.03
+      },
+      "material": "a3_vest_trim",
+      "position": [
+        0.0,
+        1.02,
+        0.222
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_button_0",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        1.15,
+        0.242
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_button_1",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        1.02,
+        0.242
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_button_2",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        0.89,
+        0.242
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_belt",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.465,
+        "height": 0.072,
+        "depth": 0.35
+      },
+      "material": "a3_ink",
+      "position": [
+        0.0,
+        0.735,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_buckle",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.11,
+        "height": 0.068,
+        "depth": 0.035
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        0.735,
+        0.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_hips",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.39,
+        "height": 0.17,
+        "depth": 0.28
+      },
+      "material": "a3_vest_trim",
+      "position": [
+        0.0,
+        0.625,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_leg_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.056,
+        "length": 0.4,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_ink",
+      "position": [
+        -0.112,
+        0.365,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_leg_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.056,
+        "length": 0.4,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_ink",
+      "position": [
+        0.118,
+        0.365,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_boot_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.155,
+        "height": 0.11,
+        "depth": 0.26
+      },
+      "material": "a3_boot_brown",
+      "position": [
+        -0.116,
+        0.06,
+        0.065
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_boot_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.155,
+        "height": 0.11,
+        "depth": 0.26
+      },
+      "material": "a3_boot_brown",
+      "position": [
+        0.116,
+        0.06,
+        0.065
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_arm_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.05,
+        "length": 0.34,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_ink",
+      "position": [
+        -0.28,
+        0.965,
+        0.035
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_arm_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.05,
+        "length": 0.34,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_ink",
+      "position": [
+        0.282,
+        0.965,
+        0.035
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_hand_l",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_skin",
+      "position": [
+        -0.3,
+        0.742,
+        0.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_worker_hand_r",
+      "parent": "a3_worker_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_skin",
+      "position": [
+        0.302,
+        0.742,
+        0.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_root",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.84,
+        0.0,
+        0.92
+      ],
+      "rotation": [
+        0.0,
+        -0.12,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_leg_l",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.062,
+        "length": 0.4,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        -0.118,
+        0.375,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_leg_r",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.062,
+        "length": 0.4,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        0.118,
+        0.375,
+        0.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_shoe_l",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.165,
+        "height": 0.11,
+        "depth": 0.28
+      },
+      "material": "a3_shoe_black",
+      "position": [
+        -0.12,
+        0.06,
+        0.07
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_shoe_r",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.165,
+        "height": 0.11,
+        "depth": 0.28
+      },
+      "material": "a3_shoe_black",
+      "position": [
+        0.12,
+        0.06,
+        0.07
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_hips",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.4,
+        "height": 0.17,
+        "depth": 0.29
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        0.0,
+        0.63,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_belt",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.46,
+        "height": 0.072,
+        "depth": 0.34
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.0,
+        0.735,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_buckle",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.115,
+        "height": 0.072,
+        "depth": 0.04
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        0.735,
+        0.185
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_torso",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.205,
+        "radius_bottom": 0.255,
+        "height": 0.6,
+        "radial_segments": 24
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        0.0,
+        1.03,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_gold_vest",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.335,
+        "height": 0.44,
+        "depth": 0.125
+      },
+      "material": "a3_boss_gold",
+      "position": [
+        0.0,
+        1.045,
+        0.195
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_shirt",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.115,
+        "height": 0.155,
+        "depth": 0.055
+      },
+      "material": "a3_shirt_white",
+      "position": [
+        0.0,
+        1.285,
+        0.195
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_lapel_l",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.075,
+        "height": 0.35,
+        "depth": 0.048
+      },
+      "material": "a3_boss_lapel",
+      "position": [
+        -0.155,
+        1.115,
+        0.212
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.18
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_lapel_r",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.075,
+        "height": 0.35,
+        "depth": 0.048
+      },
+      "material": "a3_boss_lapel",
+      "position": [
+        0.155,
+        1.115,
+        0.212
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.18
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_vest_button_0",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        1.16,
+        0.264
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_vest_button_1",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        1.05,
+        0.264
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_vest_button_2",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.023,
+        "width_segments": 12,
+        "height_segments": 8
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        0.94,
+        0.264
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_bowtie_l",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.07,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "a3_brow_black",
+      "position": [
+        -0.044,
+        1.228,
+        0.262
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.35
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_bowtie_r",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.07,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.044,
+        1.228,
+        0.262
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.35
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_bowtie_knot",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.038,
+        "depth": 0.036
+      },
+      "material": "a3_boss_lapel",
+      "position": [
+        0.0,
+        1.228,
+        0.272
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_neck",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.088,
+        "radius_bottom": 0.095,
+        "height": 0.13,
+        "radial_segments": 16
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        0.0,
+        1.3,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_arm_cane",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.056,
+        "length": 0.33,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        -0.255,
+        1.08,
+        0.185
+      ],
+      "rotation": [
+        -0.77,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_cuff_cane",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.05,
+        "radius_bottom": 0.05,
+        "height": 0.045,
+        "radial_segments": 12
+      },
+      "material": "a3_shirt_white",
+      "position": [
+        -0.245,
+        0.955,
+        0.292
+      ],
+      "rotation": [
+        -0.77,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_hand_cane",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.064,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_skin",
+      "position": [
+        -0.24,
+        0.92,
+        0.34
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_arm_l",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "capsule",
+        "radius": 0.056,
+        "length": 0.33,
+        "cap_segments": 4,
+        "radial_segments": 10
+      },
+      "material": "a3_boss_suit",
+      "position": [
+        0.325,
+        1.03,
+        0.095
+      ],
+      "rotation": [
+        -0.3,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_fist",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.064,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_skin",
+      "position": [
+        0.335,
+        0.82,
+        0.16
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_head",
+      "parent": "a3_boss_root",
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.0,
+        1.5,
+        0.03
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_head_ball",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.27,
+        "width_segments": 36,
+        "height_segments": 26
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_ear_l",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        -0.265,
+        -0.01,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.72,
+        1.0,
+        0.9
+      ]
+    },
+    {
+      "name": "a3_boss_ear_r",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        0.265,
+        -0.01,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.72,
+        1.0,
+        0.9
+      ]
+    },
+    {
+      "name": "a3_boss_nose",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.048,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        0.0,
+        -0.045,
+        0.275
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        0.86,
+        0.9
+      ]
+    },
+    {
+      "name": "a3_boss_eye_l",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.046,
+        "width_segments": 18,
+        "height_segments": 14
+      },
+      "material": "a3_eye_white",
+      "position": [
+        -0.095,
+        0.018,
+        0.245
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        0.82,
+        0.5
+      ]
+    },
+    {
+      "name": "a3_boss_pupil_l",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.022,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_brow_black",
+      "position": [
+        -0.082,
+        0.012,
+        0.272
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "a3_boss_brow_l",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.165,
+        "height": 0.05,
+        "depth": 0.048
+      },
+      "material": "a3_brow_black",
+      "position": [
+        -0.095,
+        0.085,
+        0.258
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.58
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_eye_r",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.046,
+        "width_segments": 18,
+        "height_segments": 14
+      },
+      "material": "a3_eye_white",
+      "position": [
+        0.095,
+        0.018,
+        0.245
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        0.82,
+        0.5
+      ]
+    },
+    {
+      "name": "a3_boss_pupil_r",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.022,
+        "width_segments": 14,
+        "height_segments": 10
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.082,
+        0.012,
+        0.272
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "a3_boss_brow_r",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.165,
+        "height": 0.05,
+        "depth": 0.048
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.095,
+        0.085,
+        0.258
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.58
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_mouth_void",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.11,
+        "depth": 0.04
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.0,
+        -0.125,
+        0.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_teeth",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.208,
+        "height": 0.08,
+        "depth": 0.032
+      },
+      "material": "a3_teeth_white",
+      "position": [
+        0.0,
+        -0.125,
+        0.266
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_teeth_gap_0",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.012,
+        "height": 0.08,
+        "depth": 0.014
+      },
+      "material": "a3_brow_black",
+      "position": [
+        -0.0625,
+        -0.125,
+        0.284
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_teeth_gap_1",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.012,
+        "height": 0.08,
+        "depth": 0.014
+      },
+      "material": "a3_brow_black",
+      "position": [
+        -0.0208,
+        -0.125,
+        0.284
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_teeth_gap_2",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.012,
+        "height": 0.08,
+        "depth": 0.014
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.0208,
+        -0.125,
+        0.284
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_teeth_gap_3",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.012,
+        "height": 0.08,
+        "depth": 0.014
+      },
+      "material": "a3_brow_black",
+      "position": [
+        0.0625,
+        -0.125,
+        0.284
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_mouth_lip",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "box",
+        "width": 0.215,
+        "height": 0.018,
+        "depth": 0.026
+      },
+      "material": "a3_boss_purple_head",
+      "position": [
+        0.0,
+        -0.19,
+        0.245
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_bowler_brim",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.375,
+        "radius_bottom": 0.375,
+        "height": 0.045,
+        "radial_segments": 30
+      },
+      "material": "a3_bowler_black",
+      "position": [
+        0.0,
+        0.225,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_bowler_crown",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.226,
+        "radius_bottom": 0.252,
+        "height": 0.225,
+        "radial_segments": 30
+      },
+      "material": "a3_bowler_black",
+      "position": [
+        0.0,
+        0.35,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_bowler_top",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.228,
+        "width_segments": 24,
+        "height_segments": 14
+      },
+      "material": "a3_bowler_black",
+      "position": [
+        0.0,
+        0.462,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        0.36,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_bowler_band",
+      "parent": "a3_boss_head",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.256,
+        "radius_bottom": 0.256,
+        "height": 0.055,
+        "radial_segments": 28
+      },
+      "material": "a3_hat_band",
+      "position": [
+        0.0,
+        0.272,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_boss_cane",
+      "parent": "a3_boss_root",
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.24,
+        0.92,
+        0.34
+      ],
+      "rotation": [
+        -0.62,
+        0.16,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_cane_shaft",
+      "parent": "a3_boss_cane",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.022,
+        "radius_bottom": 0.031,
+        "height": 0.72,
+        "radial_segments": 14
+      },
+      "material": "a3_cane_wood",
+      "position": [
+        0.0,
+        -0.34,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_cane_ferrule",
+      "parent": "a3_boss_cane",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.033,
+        "radius_bottom": 0.03,
+        "height": 0.09,
+        "radial_segments": 14
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        -0.735,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_cane_handle",
+      "parent": "a3_boss_cane",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.03,
+        "radius_bottom": 0.03,
+        "height": 0.17,
+        "radial_segments": 16
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.0,
+        0.058,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_cane_knob_l",
+      "parent": "a3_boss_cane",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        -0.09,
+        0.058,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_cane_knob_r",
+      "parent": "a3_boss_cane",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04,
+        "width_segments": 16,
+        "height_segments": 12
+      },
+      "material": "a3_boss_gold_metal",
+      "position": [
+        0.09,
+        0.058,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_steam_l_upper",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.11,
+        "width_segments": 18,
+        "height_segments": 12
+      },
+      "material": "a3_steam_white",
+      "position": [
+        -0.31,
+        1.6,
+        0.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_steam_l_lower",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.11,
+        "width_segments": 18,
+        "height_segments": 12
+      },
+      "material": "a3_steam_white",
+      "position": [
+        -0.32,
+        1.4,
+        0.09
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_steam_r_upper",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.11,
+        "width_segments": 18,
+        "height_segments": 12
+      },
+      "material": "a3_steam_white",
+      "position": [
+        0.31,
+        1.6,
+        0.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "a3_steam_r_lower",
+      "parent": "a3_boss_root",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.11,
+        "width_segments": 18,
+        "height_segments": 12
+      },
+      "material": "a3_steam_white",
+      "position": [
+        0.32,
+        1.4,
+        0.09
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "target": "a3_camera",
+      "property": "camera_pos",
+      "easing": "linear",
+      "times": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0
+      ],
+      "values": [
+        [
+          0.0,
+          1.42,
+          6.0
+        ],
+        [
+          0.014010645070964264,
+          1.4235342580283856,
+          5.95575
+        ],
+        [
+          0.04664344650402309,
+          1.4317573786016091,
+          5.8525
+        ],
+        [
+          0.12031478906347806,
+          1.4501859156253911,
+          5.6165
+        ],
+        [
+          0.242411106963046,
+          1.4797044427852184,
+          5.2035
+        ],
+        [
+          0.3777688340595138,
+          1.5090075336238056,
+          4.672499999999999
+        ],
+        [
+          0.48728270524660194,
+          1.5265930820986406,
+          4.112
+        ],
+        [
+          0.5547785252292473,
+          1.5315114100916989,
+          3.6399999999999997
+        ],
+        [
+          0.592099110603923,
+          1.5312596442415691,
+          3.3154999999999997
+        ],
+        [
+          0.6123459095727846,
+          1.5303883638291138,
+          3.12375
+        ],
+        [
+          0.62,
+          1.53,
+          3.05
+        ]
+      ]
+    },
+    {
+      "target": "a3_camera",
+      "property": "camera_target",
+      "easing": "linear",
+      "times": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0
+      ],
+      "values": [
+        [
+          0.05,
+          0.95,
+          0.5
+        ],
+        [
+          0.06185,
+          0.9633027740851571,
+          0.50675
+        ],
+        [
+          0.0895,
+          0.9942721358048277,
+          0.5225
+        ],
+        [
+          0.1527,
+          1.0639577468761736,
+          0.5585
+        ],
+        [
+          0.2633,
+          1.1777133283556551,
+          0.6214999999999999
+        ],
+        [
+          0.40549999999999997,
+          1.2980226008714166,
+          0.7025
+        ],
+        [
+          0.5556,
+          1.3849792462959223,
+          0.788
+        ],
+        [
+          0.682,
+          1.428534230275097,
+          0.86
+        ],
+        [
+          0.7689,
+          1.4475789327247075,
+          0.9095
+        ],
+        [
+          0.8202499999999999,
+          1.4566650914873414,
+          0.93875
+        ],
+        [
+          0.84,
+          1.46,
+          0.95
+        ]
+      ]
+    },
+    {
+      "target": "a3_boss_root",
+      "property": "rotation",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.25,
+        1.5,
+        1.75,
+        2.0,
+        2.25,
+        2.5,
+        2.75,
+        3.0,
+        3.25,
+        3.5,
+        3.75,
+        4.0,
+        4.25,
+        4.5,
+        4.75,
+        5.0,
+        5.25,
+        5.5,
+        5.75,
+        6.0,
+        6.25,
+        6.5,
+        6.75,
+        7.0,
+        7.25,
+        7.5,
+        7.75,
+        8.0,
+        8.25,
+        8.5,
+        8.75,
+        9.0,
+        9.25,
+        9.5,
+        9.75,
+        10.0
+      ],
+      "values": [
+        [
+          0.02,
+          -0.12,
+          0.028414709848078964
+        ],
+        [
+          0.01707361976079562,
+          -0.09153046141933241,
+          0.01152128006573408
+        ],
+        [
+          0.0037493681413869754,
+          -0.1020458356768813,
+          0.01968348879538191
+        ],
+        [
+          0.016507989729100996,
+          -0.1371468395622703,
+          0.030221699428086272
+        ],
+        [
+          0.038039162543290816,
+          -0.14876772823989415,
+          0.01417012753228324
+        ],
+        [
+          0.027603128114896243,
+          -0.1209953764964267,
+          0.020018420889306672
+        ],
+        [
+          0.015464613834431396,
+          -0.09186000069675783,
+          0.033438576431039174
+        ],
+        [
+          0.017705385338157735,
+          -0.10125828138737422,
+          0.01869149525589104
+        ],
+        [
+          0.00878933219282066,
+          -0.1363206333266811,
+          0.02195817330503849
+        ],
+        [
+          0.011194390525866424,
+          -0.14903423992533785,
+          0.037743643389311465
+        ],
+        [
+          0.03529393359703475,
+          -0.12198965692053601,
+          0.024736844840161726
+        ],
+        [
+          0.033979876562131084,
+          -0.09222052671574119,
+          0.025256902596854463
+        ],
+        [
+          0.014014613730142853,
+          -0.10049136479528649,
+          0.04282627592040486
+        ],
+        [
+          0.014244005211686648,
+          -0.13547645540454328,
+          0.03195065288288495
+        ],
+        [
+          0.01402549387116004,
+          -0.1492687801640447,
+          0.029663924081325496
+        ],
+        [
+          0.009962083424036056,
+          -0.12298174640696544,
+          0.04838715387878849
+        ],
+        [
+          0.02922295253804797,
+          -0.09261164247817116,
+          0.03997215186216813
+        ],
+        [
+          0.038721233187029344,
+          -0.09974593040121596,
+          0.03492192751042679
+        ],
+        [
+          0.017010116303573432,
+          -0.13461523537381528,
+          0.05413811240157329
+        ],
+        [
+          0.00896285520080408,
+          -0.1494710906888527,
+          0.048437247356648554
+        ],
+        [
+          0.016335954833149306,
+          -0.12397055250293318,
+          0.04076541552995941
+        ],
+        [
+          0.012950844346096068,
+          -0.09303291730162598,
+          0.059801617856626056
+        ],
+        [
+          0.022852894541192756,
+          -0.09902279905034707,
+          0.056980547133052444
+        ],
+        [
+          0.03936065286343832,
+          -0.13373792157860434,
+          0.0469194174302841
+        ],
+        [
+          0.023323261174771116,
+          -0.14964094872278585,
+          0.06510988631442349
+        ],
+        [
+          0.0051861078049733845,
+          -0.12495498637120736,
+          0.06523743387281698
+        ],
+        [
+          0.014275289992623974,
+          -0.09348388729362508,
+          0.0530985214396351
+        ],
+        [
+          0.017955242156415425,
+          -0.09832276702856595,
+          0.06980367418512348
+        ],
+        [
+          0.019343054744534682,
+          -0.13284548008488453,
+          0.07284611184212313
+        ],
+        [
+          0.035675270171009674,
+          -0.14977816722436837,
+          0.05900625809925361
+        ],
+        [
+          0.029963610172448148,
+          -0.12593396398909387,
+          0.07363078168581001
+        ],
+        [
+          0.0054314952476522006,
+          -0.09396405586245067,
+          0.07944955868584272
+        ],
+        [
+          0.008882060424847953,
+          -0.09764660518561953,
+          0.0643348554544175
+        ],
+        [
+          0.021658857298372695,
+          -0.13193889361670014,
+          0.07634431945898443
+        ],
+        [
+          0.02022555323934505,
+          -0.1498825950935878,
+          0.08469731671612121
+        ],
+        [
+          0.029809291159465606,
+          -0.1269064073421226,
+          0.06876537429309479
+        ],
+        [
+          0.033742767884218094,
+          -0.09447289426397644,
+          0.07770079662743942
+        ],
+        [
+          0.01000275631748255,
+          -0.09699505808628385,
+          0.08824706346332861
+        ],
+        [
+          0.003100181078508681,
+          -0.13101916047402573,
+          0.07196821888480688
+        ],
+        [
+          0.02148822930448142,
+          -0.14995411733828087,
+          0.07745809457487338
+        ],
+        [
+          0.024553569186469493,
+          -0.12787124561111785,
+          0.08976590867943565
+        ]
+      ]
+    },
+    {
+      "target": "a3_boss_head",
+      "property": "rotation",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.25,
+        1.5,
+        1.75,
+        2.0,
+        2.25,
+        2.5,
+        2.75,
+        3.0,
+        3.25,
+        3.5,
+        3.75,
+        4.0,
+        4.25,
+        4.5,
+        4.75,
+        5.0,
+        5.25,
+        5.5,
+        5.75,
+        6.0,
+        6.25,
+        6.5,
+        6.75,
+        7.0,
+        7.25,
+        7.5,
+        7.75,
+        8.0,
+        8.25,
+        8.5,
+        8.75,
+        9.0,
+        9.25,
+        9.5,
+        9.75,
+        10.0
+      ],
+      "values": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          -0.0021639026906021676,
+          0.02613436144653296,
+          0.01945182992219803
+        ],
+        [
+          0.00430239976175631,
+          0.044560368003071775,
+          -0.024438252941627426
+        ],
+        [
+          -0.006390383872445473,
+          0.049843251422695946,
+          0.011251101844515441
+        ],
+        [
+          0.008403340736532818,
+          0.04042482019097951,
+          0.010302962131043916
+        ],
+        [
+          -0.010317636936362187,
+          0.019083049602616586,
+          -0.024195199937781537
+        ],
+        [
+          0.012110797394392022,
+          -0.007887284707162432,
+          0.020094610663790525
+        ],
+        [
+          -0.013761769245165938,
+          -0.03253125685325838,
+          -0.0010506088179710199
+        ],
+        [
+          0.015251169009592055,
+          -0.0475801036944758,
+          -0.0187746811692919
+        ],
+        [
+          -0.01656151016954489,
+          -0.048595153470091045,
+          0.024638127789127995
+        ],
+        [
+          0.017677408470916613,
+          -0.0352770162785196,
+          -0.012179362811512738
+        ],
+        [
+          -0.01858576254472678,
+          -0.01155388941496957,
+          -0.009336618869602869
+        ],
+        [
+          0.019275907725681756,
+          0.015577068175668935,
+          0.02390939821011258
+        ],
+        [
+          -0.019739741262254223,
+          0.03811355461807056,
+          -0.020701887711931113
+        ],
+        [
+          0.01997181744823541,
+          0.049408411693850025,
+          0.0020993613922936707
+        ],
+        [
+          -0.019969411558853914,
+          0.046130210511967015,
+          0.018064360809528376
+        ],
+        [
+          0.019732551840809708,
+          0.029245859644588087,
+          -0.024794471336077897
+        ],
+        [
+          -0.019264019180639566,
+          0.0037354145194766508,
+          0.013086104955829951
+        ],
+        [
+          0.018569314455307573,
+          -0.022876794688766067,
+          0.008353779421210515
+        ],
+        [
+          -0.01765659394834588,
+          -0.04274147143606419,
+          -0.0235813527207269
+        ],
+        [
+          0.016536573589802067,
+          -0.04999951032753518,
+          0.02127258811335296
+        ],
+        [
+          -0.015222403144278217,
+          -0.04251014585431832,
+          -0.0031444047589803126
+        ],
+        [
+          0.01372951182417551,
+          -0.022482373226729996,
+          -0.017322123855842392
+        ],
+        [
+          -0.012075427140745046,
+          0.004176596874555409,
+          0.02490700735053331
+        ],
+        [
+          0.010279569119750705,
+          0.029603675735361226,
+          -0.013969726221290408
+        ],
+        [
+          -0.008363022297785662,
+          0.046299122140431394,
+          -0.007356180292787637
+        ],
+        [
+          0.0063482881761533876,
+          0.04933859821373067,
+          0.023211643069134466
+        ],
+        [
+          -0.004259021038664994,
+          0.03782560758206205,
+          -0.021805703539383076
+        ],
+        [
+          0.002119750235023137,
+          0.015155917837285031,
+          0.004183892507570173
+        ],
+        [
+          4.4407809634568085e-05,
+          -0.011984024360852857,
+          0.01654928171225731
+        ],
+        [
+          -0.0022080444778380566,
+          -0.035589267118456155,
+          -0.024975537000865876
+        ],
+        [
+          0.004345757273414604,
+          -0.04869742152036704,
+          0.014828665402302148
+        ],
+        [
+          -0.006432448063250619,
+          -0.0474422248959062,
+          0.006345584069050907
+        ],
+        [
+          0.008443617745633946,
+          -0.03219389868927697,
+          -0.022800922468196965
+        ],
+        [
+          -0.010355653885579434,
+          -0.007449951290709765,
+          0.022300292067484264
+        ],
+        [
+          0.012146107940112718,
+          0.01949136636231893,
+          -0.005215988043416536
+        ],
+        [
+          -0.01379395881870778,
+          0.04068368687535527,
+          -0.015747199856861346
+        ],
+        [
+          0.015279859684508004,
+          0.04987631505574272,
+          0.02499993920706372
+        ],
+        [
+          -0.016586365098724493,
+          0.04435787643461747,
+          -0.015661404902237566
+        ],
+        [
+          0.017698135841389316,
+          0.025756039758250998,
+          -0.005323776298331243
+        ],
+        [
+          -0.018602119003735235,
+          -0.0004425654645201938,
+          0.02234991659001395
+        ]
+      ]
+    },
+    {
+      "target": "a3_boss_cane",
+      "property": "rotation",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.25,
+        1.5,
+        1.75,
+        2.0,
+        2.25,
+        2.5,
+        2.75,
+        3.0,
+        3.25,
+        3.5,
+        3.75,
+        4.0,
+        4.25,
+        4.5,
+        4.75,
+        5.0,
+        5.25,
+        5.5,
+        5.75,
+        6.0,
+        6.25,
+        6.5,
+        6.75,
+        7.0,
+        7.25,
+        7.5,
+        7.75,
+        8.0,
+        8.25,
+        8.5,
+        8.75,
+        9.0,
+        9.25,
+        9.5,
+        9.75,
+        10.0
+      ],
+      "values": [
+        [
+          -0.62,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6279943423118031,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6206012089636944,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6120508711909379,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6402295537512679,
+          0.20285714285714287,
+          0.0
+        ],
+        [
+          -0.6707161003741702,
+          0.24571428571428572,
+          0.0
+        ],
+        [
+          -0.6289329022643515,
+          0.17428571428571427,
+          0.0
+        ],
+        [
+          -0.6122756615836422,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6176290513703249,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6275460328706326,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6443670142216449,
+          0.20285714285714282,
+          0.0
+        ],
+        [
+          -0.6555320935368257,
+          0.24571428571428577,
+          0.0
+        ],
+        [
+          -0.6236535391008745,
+          0.17428571428571435,
+          0.0
+        ],
+        [
+          -0.6270626375793383,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6240204587980839,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6132397182334723,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6368997103333859,
+          0.20285714285714282,
+          0.0
+        ],
+        [
+          -0.6692768347690514,
+          0.24571428571428577,
+          0.0
+        ],
+        [
+          -0.6321545067115731,
+          0.17428571428571435,
+          0.0
+        ],
+        [
+          -0.6139572057146991,
+          0.16,
+          0.0
+        ],
+        [
+          -0.614533906282111,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6256317205019407,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6473181947771329,
+          0.20285714285714282,
+          0.0
+        ],
+        [
+          -0.6576683473904127,
+          0.24571428571428577,
+          0.0
+        ],
+        [
+          -0.6208630140334066,
+          0.17428571428571435,
+          0.0
+        ],
+        [
+          -0.6247165242253021,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6266345460394898,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6157824222037362,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6344768453788575,
+          0.20285714285714282,
+          0.0
+        ],
+        [
+          -0.6665519209218933,
+          0.24571428571428577,
+          0.0
+        ],
+        [
+          -0.6343724464119268,
+          0.17428571428571435,
+          0.0
+        ],
+        [
+          -0.6168489181772753,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6125334358100091,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6225895640462848,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6490898819849257,
+          0.20285714285714307,
+          0.0
+        ],
+        [
+          -0.6608437423525826,
+          0.24571428571428552,
+          0.0
+        ],
+        [
+          -0.6193301301993085,
+          0.17428571428571407,
+          0.0
+        ],
+        [
+          -0.6214258497985536,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6279199569877896,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6191697650684885,
+          0.16,
+          0.0
+        ],
+        [
+          -0.6120176057705552,
+          0.16,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_l_upper",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.3,
+        0.62,
+        0.88,
+        1.25,
+        1.55,
+        1.87,
+        2.13,
+        2.5,
+        2.8,
+        3.12,
+        3.38,
+        3.75,
+        4.05,
+        4.37,
+        4.63,
+        5.0,
+        5.3,
+        5.62,
+        5.88,
+        6.25,
+        6.55,
+        6.87,
+        7.13,
+        7.5,
+        7.8,
+        8.12,
+        8.38,
+        8.75,
+        9.05,
+        9.37,
+        9.63,
+        10.0
+      ],
+      "values": [
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ],
+        [
+          -0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          -0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          -0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          -0.31,
+          1.6,
+          0.05
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_l_upper",
+      "property": "scale",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.3,
+        0.62,
+        0.88,
+        1.25,
+        1.55,
+        1.87,
+        2.13,
+        2.5,
+        2.8,
+        3.12,
+        3.38,
+        3.75,
+        4.05,
+        4.37,
+        4.63,
+        5.0,
+        5.3,
+        5.62,
+        5.88,
+        6.25,
+        6.55,
+        6.87,
+        7.13,
+        7.5,
+        7.8,
+        8.12,
+        8.38,
+        8.75,
+        9.05,
+        9.37,
+        9.63,
+        10.0
+      ],
+      "values": [
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_l_lower",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.22,
+        0.52,
+        0.84,
+        1.1,
+        1.47,
+        1.77,
+        2.09,
+        2.35,
+        2.72,
+        3.02,
+        3.3400000000000003,
+        3.6,
+        3.97,
+        4.2700000000000005,
+        4.59,
+        4.8500000000000005,
+        5.22,
+        5.52,
+        5.84,
+        6.1,
+        6.47,
+        6.77,
+        7.09,
+        7.35,
+        7.72,
+        8.02,
+        8.34,
+        8.6,
+        8.97,
+        9.270000000000001,
+        9.59,
+        9.850000000000001,
+        10.0
+      ],
+      "values": [
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.32,
+          1.4,
+          0.09
+        ],
+        [
+          -0.518,
+          1.355,
+          0.126
+        ],
+        [
+          -0.694,
+          1.315,
+          0.158
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          -0.804,
+          1.2899999999999998,
+          0.178
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_l_lower",
+      "property": "scale",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.22,
+        0.52,
+        0.84,
+        1.1,
+        1.47,
+        1.77,
+        2.09,
+        2.35,
+        2.72,
+        3.02,
+        3.3400000000000003,
+        3.6,
+        3.97,
+        4.2700000000000005,
+        4.59,
+        4.8500000000000005,
+        5.22,
+        5.52,
+        5.84,
+        6.1,
+        6.47,
+        6.77,
+        7.09,
+        7.35,
+        7.72,
+        8.02,
+        8.34,
+        8.6,
+        8.97,
+        9.270000000000001,
+        9.59,
+        9.850000000000001,
+        10.0
+      ],
+      "values": [
+        [
+          0.06,
+          0.06,
+          0.06
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.04,
+          0.04,
+          0.04
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_r_upper",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.11,
+        0.41,
+        0.73,
+        0.99,
+        1.36,
+        1.6600000000000001,
+        1.98,
+        2.24,
+        2.61,
+        2.9099999999999997,
+        3.23,
+        3.4899999999999998,
+        3.86,
+        4.16,
+        4.4799999999999995,
+        4.74,
+        5.11,
+        5.41,
+        5.73,
+        5.99,
+        6.36,
+        6.66,
+        6.98,
+        7.24,
+        7.61,
+        7.91,
+        8.23,
+        8.49,
+        8.86,
+        9.16,
+        9.479999999999999,
+        9.74,
+        10.0
+      ],
+      "values": [
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.31,
+          1.6,
+          0.05
+        ],
+        [
+          0.499,
+          1.6720000000000002,
+          0.07250000000000001
+        ],
+        [
+          0.667,
+          1.7360000000000002,
+          0.0925
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ],
+        [
+          0.772,
+          1.776,
+          0.10500000000000001
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_r_upper",
+      "property": "scale",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.11,
+        0.41,
+        0.73,
+        0.99,
+        1.36,
+        1.6600000000000001,
+        1.98,
+        2.24,
+        2.61,
+        2.9099999999999997,
+        3.23,
+        3.4899999999999998,
+        3.86,
+        4.16,
+        4.4799999999999995,
+        4.74,
+        5.11,
+        5.41,
+        5.73,
+        5.99,
+        6.36,
+        6.66,
+        6.98,
+        7.24,
+        7.61,
+        7.91,
+        8.23,
+        8.49,
+        8.86,
+        9.16,
+        9.479999999999999,
+        9.74,
+        10.0
+      ],
+      "values": [
+        [
+          0.06,
+          0.06,
+          0.06
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.04,
+          0.04,
+          0.04
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_r_lower",
+      "property": "position",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.34,
+        0.64,
+        0.96,
+        1.22,
+        1.59,
+        1.8900000000000001,
+        2.21,
+        2.47,
+        2.84,
+        3.1399999999999997,
+        3.46,
+        3.7199999999999998,
+        4.09,
+        4.39,
+        4.71,
+        4.97,
+        5.34,
+        5.64,
+        5.96,
+        6.22,
+        6.59,
+        6.89,
+        7.21,
+        7.47,
+        7.84,
+        8.14,
+        8.459999999999999,
+        8.72,
+        9.09,
+        9.39,
+        9.709999999999999,
+        9.97,
+        10.0
+      ],
+      "values": [
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.32,
+          1.4,
+          0.09
+        ],
+        [
+          0.518,
+          1.355,
+          0.126
+        ],
+        [
+          0.694,
+          1.315,
+          0.158
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ],
+        [
+          0.804,
+          1.2899999999999998,
+          0.178
+        ]
+      ]
+    },
+    {
+      "target": "a3_steam_r_lower",
+      "property": "scale",
+      "easing": "linear",
+      "times": [
+        0.0,
+        0.34,
+        0.64,
+        0.96,
+        1.22,
+        1.59,
+        1.8900000000000001,
+        2.21,
+        2.47,
+        2.84,
+        3.1399999999999997,
+        3.46,
+        3.7199999999999998,
+        4.09,
+        4.39,
+        4.71,
+        4.97,
+        5.34,
+        5.64,
+        5.96,
+        6.22,
+        6.59,
+        6.89,
+        7.21,
+        7.47,
+        7.84,
+        8.14,
+        8.459999999999999,
+        8.72,
+        9.09,
+        9.39,
+        9.709999999999999,
+        9.97,
+        10.0
+      ],
+      "values": [
+        [
+          0.06,
+          0.06,
+          0.06
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.08,
+          0.08,
+          0.08
+        ],
+        [
+          0.95,
+          0.95,
+          0.95
+        ],
+        [
+          1.28,
+          1.28,
+          1.28
+        ],
+        [
+          0.05,
+          0.05,
+          0.05
+        ],
+        [
+          0.04,
+          0.04,
+          0.04
+        ]
+      ]
+    },
+    {
+      "target": "a3_worker_root",
+      "property": "position",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.0,
+        4.0,
+        6.0,
+        8.0,
+        10.0
+      ],
+      "values": [
+        [
+          -0.82,
+          0.0,
+          0.65
+        ],
+        [
+          -0.82,
+          0.012,
+          0.65
+        ],
+        [
+          -0.82,
+          0.002,
+          0.65
+        ],
+        [
+          -0.82,
+          0.01,
+          0.65
+        ],
+        [
+          -0.82,
+          0.0,
+          0.65
+        ],
+        [
+          -0.82,
+          0.006,
+          0.65
+        ]
+      ]
+    },
+    {
+      "target": "a3_worker_root",
+      "property": "rotation",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.0,
+        4.0,
+        6.0,
+        8.0,
+        10.0
+      ],
+      "values": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.008
+        ],
+        [
+          0.0,
+          0.0,
+          -0.004
+        ],
+        [
+          0.0,
+          0.0,
+          0.009
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.005
+        ]
+      ]
+    }
+  ]
+}

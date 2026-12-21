@@ -1,0 +1,84 @@
+// AnimeRattle AI-Native Module: st17_particle_burst (story)
+// Verified compiling with real bin/rattle
+
+fn add_sparkle_burst(scene: &mut Scene, origin: Vec3, t: f64, hit_t: f64) {
+    let dt = t - hit_t;
+    if dt < 0.0 || dt > 2.5 {
+        return;
+    }
+
+    let count = 60;
+    let max_radius = 3.5;
+    let expansion = 1.0 - (-dt * 3.0).exp();
+    let fade = clamp01(1.0 - dt / 2.0);
+    let sparkle_flicker = 0.5 + 0.5 * (dt * 18.0).sin();
+
+    let gold = Color::new(1.0, 0.85, 0.2);
+    let bright_gold = Color::new(1.0, 0.95, 0.5);
+    let warm_white = Color::new(1.0, 0.97, 0.85);
+
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+        let theta = rand_unit(i, 0, 0) * 2.0 * PI;
+        let phi = rand_unit(i, 0, 1) * PI;
+        let speed = 0.5 + rand_unit(i, 0, 2) * 1.5;
+        let r = max_radius * expansion * speed;
+
+        let sx = theta.cos() * phi.sin();
+        let sy = phi.cos();
+        let sz = theta.sin() * phi.sin();
+
+        let gravity = -0.8 * dt * dt;
+        let pos = origin.add(Vec3::new(sx * r, sy * r + gravity, sz * r));
+
+        let size = (0.02 + rand_unit(i, 0, 3) * 0.04) * fade;
+        if size > 0.005 {
+            let flicker = 0.4 + 0.6 * ((dt * 22.0 + fi * 1.7).sin() * 0.5 + 0.5);
+            let intensity = fade * flicker * 3.0;
+
+            let color_choice = rand_unit(i, 0, 4);
+            let base_color = if color_choice < 0.4 {
+                gold
+            } else if color_choice < 0.7 {
+                bright_gold
+            } else {
+                warm_white
+            };
+
+            let mat = PBRMaterial::new(base_color)
+                .with_roughness(0.1)
+                .with_metalness(0.9)
+                .with_emissive(base_color, intensity);
+
+            let xf = xf_at(pos, 0.0, 0.0, 0.0);
+            add_sphere(scene, xf, size, Vec3::new(1.0, 1.0, 1.0), mat);
+        }
+
+        if i < 12 && fade > 0.3 {
+            let trail_t = dt * 0.6;
+            let trail_r = max_radius * (1.0 - (-trail_t * 3.0).exp()) * speed * 0.7;
+            let trail_pos = origin.add(Vec3::new(sx * trail_r, sy * trail_r + gravity * 0.3, sz * trail_r));
+            let trail_size = 0.015 * fade;
+            let trail_mat = PBRMaterial::new(gold)
+                .with_roughness(0.2)
+                .with_metalness(0.8)
+                .with_emissive(gold, fade * 1.5 * sparkle_flicker);
+            let xf = xf_at(trail_pos, 0.0, 0.0, 0.0);
+            add_sphere(scene, xf, trail_size, Vec3::new(1.0, 1.0, 1.0), trail_mat);
+        }
+
+        i += 1;
+    }
+
+    if dt < 0.15 {
+        let flash_intensity = (1.0 - dt / 0.15) * 8.0;
+        let flash_mat = PBRMaterial::new(warm_white)
+            .with_roughness(0.0)
+            .with_metalness(0.0)
+            .with_emissive(warm_white, flash_intensity);
+        let flash_size = 0.15 * (1.0 - dt / 0.15);
+        let xf = xf_at(origin, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, flash_size, Vec3::new(1.0, 1.0, 1.0), flash_mat);
+    }
+}

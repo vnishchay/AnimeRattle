@@ -1,0 +1,124 @@
+// AnimeRattle AI-Native Module: bio06_city_skyline (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_city_skyline(scene: &mut Scene, z_far: f64) {
+    let _ = z_far;
+
+    // Sunset sky gradient
+    scene.ambient_sky = Color::new(0.85, 0.45, 0.25);
+    scene.ambient_ground = Color::new(0.12, 0.08, 0.15);
+
+    // Warm sunset sun from the side
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.6, -0.3, -0.4).normalize(),
+        color: Color::new(1.0, 0.65, 0.3),
+        intensity: 1.8,
+    };
+
+    // Cool rim from opposite side
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, -0.2, 0.3).normalize(),
+        color: Color::new(0.3, 0.35, 0.6),
+        intensity: 0.6,
+    };
+
+    // Ground plane
+    let ground_mat = pbr(Color::new(0.08, 0.07, 0.09), 0.9, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.5, -60.0), 0.0, 0.0, 0.0), 200.0, 1.0, 200.0, ground_mat);
+
+    // Building materials palette
+    let dark_glass = pbr(Color::new(0.04, 0.06, 0.10), 0.15, 0.8, 0);
+    let mid_glass = pbr(Color::new(0.06, 0.08, 0.14), 0.2, 0.7, 0);
+    let warm_glass = pbr(Color::new(0.10, 0.08, 0.06), 0.25, 0.6, 0);
+    let concrete = pbr(Color::new(0.18, 0.16, 0.15), 0.85, 0.0, 0);
+
+    let mats = [dark_glass, mid_glass, warm_glass, concrete];
+
+    // Deterministic pseudo-random for building placement
+    let mut seed: u64 = 42;
+    let mut next_rand = || -> f64 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 33) as f64) / (9223372036854775807.0 as f64)
+    };
+
+    // Generate skyline rows
+    let mut i: usize = 0;
+    while i < 60 {
+        let x = (next_rand() - 0.5) * 120.0;
+        let z = -8.0 - next_rand() * 100.0;
+        let w = 2.0 + next_rand() * 6.0;
+        let d = 2.0 + next_rand() * 6.0;
+        let h = 8.0 + next_rand() * 55.0;
+
+        let mi = (next_rand() * 4.0) as usize;
+        if mi >= mats.len() {
+            i += 1;
+            continue;
+        }
+
+        // Main building body
+        let bxf = xf_at(Vec3::new(x, h * 0.5, z), 0.0, 0.0, 0.0);
+        add_box(scene, bxf, w, h, d, mats[mi]);
+
+        // Lit window bands (emissive strips)
+        let band_count = (h / 4.0) as usize;
+        let mut b: usize = 0;
+        while b < band_count {
+            let by = 2.0 + (b as f64) * 4.0;
+            if by > h - 1.0 {
+                break;
+            }
+            // Randomly light some bands
+            let lit = next_rand();
+            if lit > 0.45 {
+                let warm = Color::new(1.0, 0.85, 0.4);
+                let cool = Color::new(0.7, 0.85, 1.0);
+                let wc = if next_rand() > 0.4 { warm } else { cool };
+                let intensity = 0.3 + next_rand() * 0.7;
+                let win_mat = PBRMaterial::new(Color::zero())
+                    .with_emissive(wc, intensity)
+                    .with_roughness(0.1)
+                    .with_metalness(0.0);
+
+                // Front face window band
+                let wxf = xf_at(Vec3::new(x, by, z + d * 0.5 + 0.05), 0.0, 0.0, 0.0);
+                add_box(scene, wxf, w * 0.85, 1.2, 0.1, win_mat);
+
+                // Back face
+                let wxf2 = xf_at(Vec3::new(x, by, z - d * 0.5 - 0.05), 0.0, 0.0, 0.0);
+                add_box(scene, wxf2, w * 0.85, 1.2, 0.1, win_mat);
+            }
+            b += 1;
+        }
+
+        // Rooftop accent for tall buildings
+        if h > 30.0 {
+            let spire_mat = pbr(Color::new(0.5, 0.5, 0.5), 0.3, 0.9, 0);
+            let spire_h = 3.0 + next_rand() * 5.0;
+            let sxf = xf_at(Vec3::new(x, h + spire_h * 0.5, z), 0.0, 0.0, 0.0);
+            add_box(scene, sxf, 0.3, spire_h, 0.3, spire_mat);
+
+            // Red aviation light on top
+            let light_mat = PBRMaterial::new(Color::zero())
+                .with_emissive(Color::new(1.0, 0.1, 0.05), 2.0);
+            let lxf = xf_at(Vec3::new(x, h + spire_h + 0.2, z), 0.0, 0.0, 0.0);
+            add_sphere(scene, lxf, 0.25, Vec3::new(1.0, 1.0, 1.0), light_mat);
+        }
+
+        i += 1;
+    }
+
+    // A few point lights for street-level glow
+    let mut j: usize = 0;
+    while j < 8 {
+        let lx = (next_rand() - 0.5) * 80.0;
+        let lz = -5.0 - next_rand() * 30.0;
+        let warm_orange = Color::new(1.0, 0.7, 0.3);
+        scene.add_point_light(PointLight {
+            position: Vec3::new(lx, 1.5, lz),
+            color: warm_orange,
+            intensity: 3.0 + next_rand() * 4.0,
+        });
+        j += 1;
+    }
+}

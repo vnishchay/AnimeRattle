@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "rattle_geometry",
+    deps = [
+        "//math:rattle_math",
+        "//materials:rattle_materials",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,589 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_circuit_tower(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let s = scale;
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Dark silicon base platform
+    let base_mat = PBRMaterial::new(Color::new(0.06, 0.06, 0.08)).with_roughness(0.25).with_metalness(0.9).with_bump(0.4);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.15 * s, 0.0), 0.0, 0.0, 0.0), 3.2 * s, 0.3 * s, 3.2 * s, 0.06 * s, base_mat);
+
+    // Main chip body — tall dark silicon tower
+    let chip_mat = PBRMaterial::new(Color::new(0.04, 0.04, 0.06)).with_roughness(0.2).with_metalness(0.95).with_bump(0.5);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 1.8 * s, 0.0), 0.0, 0.0, 0.0), 2.4 * s, 3.0 * s, 2.4 * s, 0.1 * s, chip_mat);
+
+    // Upper tier — slightly narrower
+    let upper_mat = PBRMaterial::new(Color::new(0.05, 0.05, 0.07)).with_roughness(0.22).with_metalness(0.92).with_bump(0.45);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 3.8 * s, 0.0), 0.0, 0.0, 0.0), 1.8 * s, 1.2 * s, 1.8 * s, 0.08 * s, upper_mat);
+
+    // Crown / antenna housing
+    let crown_mat = PBRMaterial::new(Color::new(0.08, 0.08, 0.1)).with_roughness(0.18).with_metalness(0.95).with_bump(0.3);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 4.7 * s, 0.0), 0.0, 0.0, 0.0), 1.0 * s, 0.6 * s, 1.0 * s, 0.06 * s, crown_mat);
+
+    // Antenna spire
+    let spire_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14)).with_roughness(0.15).with_metalness(0.98);
+    add_cylinder(scene, xf_child(root, Vec3::new(0.0, 5.5 * s, 0.0), 0.0, 0.0, 0.0), 0.04 * s, 1.0 * s, spire_mat);
+
+    // Glowing gold circuit traces — horizontal bands on main body
+    let gold_glow = PBRMaterial::new(Color::new(0.9, 0.7, 0.1))
+        .with_roughness(0.3).with_metalness(0.85)
+        .with_emissive(Color::new(1.0, 0.75, 0.1), 0.8 + 0.3 * (time * 1.5).sin());
+    let mut trace_y = 0.6;
+    while trace_y < 3.2 {
+        let pulse = 0.5 + 0.5 * (time * 2.0 + trace_y * 1.7).sin();
+        let t_mat = PBRMaterial::new(Color::new(0.85, 0.65, 0.05))
+            .with_roughness(0.25).with_metalness(0.9)
+            .with_emissive(Color::new(1.0, 0.8, 0.15), 0.6 + 0.6 * pulse);
+        add_box(scene, xf_child(root, Vec3::new(0.0, trace_y * s, 1.22 * s), 0.0, 0.0, 0.0), 2.0 * s, 0.04 * s, 0.02 * s, t_mat);
+        add_box(scene, xf_child(root, Vec3::new(0.0, trace_y * s, -1.22 * s), 0.0, 0.0, 0.0), 2.0 * s, 0.04 * s, 0.02 * s, t_mat);
+        add_box(scene, xf_child(root, Vec3::new(1.22 * s, trace_y * s, 0.0), 0.0, 0.0, 0.0), 0.02 * s, 0.04 * s, 2.0 * s, t_mat);
+        add_box(scene, xf_child(root, Vec3::new(-1.22 * s, trace_y * s, 0.0), 0.0, 0.0, 0.0), 0.02 * s, 0.04 * s, 2.0 * s, t_mat);
+        trace_y += 0.45;
+    }
+
+    // Cyan status rings — orbiting the upper tier
+    let ring_count = 3usize;
+    let mut ri = 0usize;
+    while ri < ring_count {
+        let angle = (time * 0.8 + ri as f64 * 2.094) % (2.0 * PI);
+        let ring_y = 3.5 * s + ri as f64 * 0.35 * s;
+        let ring_r = 1.1 * s;
+        let rx_pos = angle.cos() * ring_r;
+        let rz_pos = angle.sin() * ring_r;
+        let cyan_pulse = 0.6 + 0.4 * (time * 3.0 + ri as f64 * 1.2).sin();
+        let cyan_mat = PBRMaterial::new(Color::new(0.0, 0.8, 0.9))
+            .with_roughness(0.1).with_metalness(0.3)
+            .with_emissive(Color::new(0.0, 0.9, 1.0), cyan_pulse);
+        add_ellipsoid(scene, xf_child(root, Vec3::new(rx_pos, ring_y, rz_pos), 0.0, 0.0, 0.0), 0.08 * s, 0.08 * s, 0.08 * s, cyan_mat);
+        ri += 1;
+    }
+
+    // Gold pin connectors at base (chip legs)
+    let pin_mat = PBRMaterial::new(Color::new(0.85, 0.7, 0.15))
+        .with_roughness(0.2).with_metalness(0.95)
+        .with_emissive(Color::new(0.9, 0.7, 0.1), 0.3);
+    let mut pi = 0i32;
+    while pi < 4 {
+        let px = (pi as f64 - 1.5) * 0.55 * s;
+        add_box(scene, xf_child(root, Vec3::new(px, 0.05 * s, 1.3 * s), 0.0, 0.0, 0.0), 0.12 * s, 0.1 * s, 0.3 * s, pin_mat);
+        add_box(scene, xf_child(root, Vec3::new(px, 0.05 * s, -1.3 * s), 0.0, 0.0, 0.0), 0.12 * s, 0.1 * s, 0.3 * s, pin_mat);
+        pi += 1;
+    }
+
+    // Top beacon light
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 6.1 * s, 0.0)),
+        color: Color::new(0.0, 0.9, 1.0),
+        intensity: 2.5 + 1.0 * (time * 2.5).sin(),
+    });
+}
+
+pub fn lego_ev_charger(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Base platform
+    let base_mat = PBRMaterial::new(Color::new(0.25, 0.25, 0.28))
+        .with_roughness(0.4).with_metalness(0.7);
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 0.9 * scale, 0.08 * scale, 0.9 * scale, 0.02 * scale, base_mat);
+
+    // Main pillar shell
+    let shell_mat = PBRMaterial::new(Color::new(0.92, 0.92, 0.94))
+        .with_roughness(0.15).with_metalness(0.05);
+    let pillar_xf = xf_child(root, Vec3::new(0.0, 0.08 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, pillar_xf, 0.55 * scale, 1.8 * scale, 0.4 * scale, 0.06 * scale, shell_mat);
+
+    // Top cap with slight overhang
+    let cap_mat = PBRMaterial::new(Color::new(0.85, 0.85, 0.88))
+        .with_roughness(0.2).with_metalness(0.3);
+    let cap_xf = xf_child(root, Vec3::new(0.0, 1.92 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, cap_xf, 0.62 * scale, 0.1 * scale, 0.47 * scale, 0.03 * scale, cap_mat);
+
+    // Glowing emerald charge status bar (vertical strip on front face)
+    let pulse = 0.5 + 0.5 * (time * 2.0).sin();
+    let bar_mat = PBRMaterial::new(Color::new(0.05, 0.9, 0.4))
+        .with_roughness(0.1).with_metalness(0.0)
+        .with_emissive(Color::new(0.1, 1.0, 0.45), 0.6 + 0.4 * pulse);
+    let bar_xf = xf_child(root, Vec3::new(0.0, 0.5 * scale, 0.21 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, bar_xf, 0.08 * scale, 1.2 * scale, 0.02 * scale, 0.01 * scale, bar_mat);
+
+    // Secondary accent bar (thinner, flanking)
+    let accent_mat = PBRMaterial::new(Color::new(0.05, 0.7, 0.35))
+        .with_roughness(0.15).with_metalness(0.0)
+        .with_emissive(Color::new(0.05, 0.8, 0.35), 0.3 + 0.2 * pulse);
+    let acc_l_xf = xf_child(root, Vec3::new(-0.12 * scale, 0.6 * scale, 0.21 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, acc_l_xf, 0.03 * scale, 0.9 * scale, 0.015 * scale, 0.005 * scale, accent_mat);
+    let acc_r_xf = xf_child(root, Vec3::new(0.12 * scale, 0.6 * scale, 0.21 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, acc_r_xf, 0.03 * scale, 0.9 * scale, 0.015 * scale, 0.005 * scale, accent_mat);
+
+    // Screen/display panel (dark recessed area)
+    let screen_mat = PBRMaterial::new(Color::new(0.02, 0.02, 0.04))
+        .with_roughness(0.05).with_metalness(0.2)
+        .with_emissive(Color::new(0.0, 0.15, 0.08), 0.3);
+    let screen_xf = xf_child(root, Vec3::new(0.0, 1.4 * scale, 0.21 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, screen_xf, 0.35 * scale, 0.3 * scale, 0.015 * scale, 0.01 * scale, screen_mat);
+
+    // Coiled charging cable (series of small dark cylinders on side)
+    let cable_mat = PBRMaterial::new(Color::new(0.08, 0.08, 0.1))
+        .with_roughness(0.6).with_metalness(0.1);
+    let mut i = 0.0f64;
+    while i < 5.0 {
+        let angle = i * 1.3 + time * 0.3;
+        let cx = 0.32 * scale + (angle * 0.02).sin() * 0.04 * scale;
+        let cy = (0.4 + i * 0.18) * scale;
+        let cz = -0.15 * scale + (angle * 0.03).cos() * 0.03 * scale;
+        let seg_xf = xf_child(root, Vec3::new(cx, cy, cz), 0.3 * i, angle, 0.0);
+        add_cylinder(scene, seg_xf, 0.025 * scale, 0.12 * scale, cable_mat);
+        i += 1.0;
+    }
+
+    // Cable holster hook on side
+    let hook_mat = PBRMaterial::new(Color::new(0.4, 0.4, 0.45))
+        .with_roughness(0.3).with_metalness(0.8);
+    let hook_xf = xf_child(root, Vec3::new(0.3 * scale, 1.1 * scale, -0.1 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, hook_xf, 0.06 * scale, 0.06 * scale, 0.15 * scale, 0.02 * scale, hook_mat);
+
+    // Connector plug at cable end
+    let plug_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.18))
+        .with_roughness(0.3).with_metalness(0.6);
+    let plug_xf = xf_child(root, Vec3::new(0.32 * scale, 0.35 * scale, -0.15 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, plug_xf, 0.08 * scale, 0.15 * scale, 0.08 * scale, 0.02 * scale, plug_mat);
+
+    // Subtle point light for glow ambiance
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.0 * scale, 0.3 * scale)),
+        color: Color::new(0.1, 0.9, 0.4),
+        intensity: 0.4 + 0.2 * pulse,
+    });
+}
+
+pub fn lego_fiber_bundle(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    let housing_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14))
+        .with_roughness(0.3).with_metalness(0.85).with_bump(0.02);
+    let cap_mat = PBRMaterial::new(Color::new(0.22, 0.22, 0.26))
+        .with_roughness(0.25).with_metalness(0.9);
+    let ring_mat = PBRMaterial::new(Color::new(0.0, 0.8, 0.9))
+        .with_roughness(0.3).with_metalness(0.5)
+        .with_emissive(Color::new(0.0, 0.7, 0.85), 0.6);
+
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0),
+        0.45 * s, 0.12 * s, 0.22 * s, 0.02 * s, housing_mat);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.12 * s, 0.0), 0.0, 0.0, 0.0),
+        0.42 * s, 0.04 * s, 0.20 * s, 0.01 * s, cap_mat);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.06 * s, 0.0), 0.0, 0.0, 0.0),
+        0.46 * s, 0.02 * s, 0.23 * s, 0.005 * s, ring_mat);
+
+    let n_strands = 8usize;
+    let strand_len = 0.70 * s;
+    let base_y = 0.14 * s;
+
+    let mut i = 0usize;
+    while i < n_strands {
+        let fi = i as f64;
+        let frac = fi / (n_strands as f64 - 1.0);
+        let sx = (frac - 0.5) * 0.30 * s;
+        let sz = ((i as f64 * 2.39996) % 1.0 - 0.5) * 0.10 * s;
+
+        let is_cyan = i % 2 == 0;
+        let fiber_color = if is_cyan {
+            Color::new(0.0, 0.85, 1.0)
+        } else {
+            Color::new(1.0, 0.0, 0.85)
+        };
+
+        let fiber_mat = PBRMaterial::glass(fiber_color, 1.45)
+            .with_emissive(fiber_color.scale(0.15), 0.4);
+
+        let phase = fi * 0.7853981634;
+        let sway = 0.06 * s * (1.0 + 0.3 * (time * 1.5 + phase).sin());
+        let mid_y = base_y + strand_len * 0.5;
+        let mid_xf = xf_child(root, Vec3::new(sx + sway, mid_y, sz), 0.0, 0.0, 0.0);
+        add_capsule(scene, mid_xf, 0.012 * s, strand_len, fiber_mat);
+
+        let packet_t = fract(time * 0.5 + fi * 0.125);
+        let py = base_y + packet_t * strand_len;
+        let px = sx + sway * (packet_t * PI).sin();
+        let packet_mat = PBRMaterial::new(fiber_color)
+            .with_emissive(fiber_color, 2.5);
+        add_ellipsoid(scene, xf_child(root, Vec3::new(px, py, sz), 0.0, 0.0, 0.0),
+            0.022 * s, 0.022 * s, 0.022 * s, packet_mat);
+
+        i += 1;
+    }
+
+    let glow_col = Color::new(0.3, 0.4, 1.0);
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.5 * s, 0.0)),
+        color: glow_col,
+        intensity: 2.0 + 0.8 * (time * 3.0).sin(),
+    });
+}
+
+pub fn lego_gpu_chip(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Emerald PCB substrate
+    let pcb_mat = PBRMaterial::new(Color::new(0.04, 0.28, 0.14))
+        .with_roughness(0.55).with_metalness(0.15).with_bump(0.3);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.05 * scale, 0.0), 0.0, 0.0, 0.0),
+        1.0 * scale, 0.1 * scale, 1.0 * scale, 0.012 * scale, pcb_mat);
+
+    // Mirror silicon die (center)
+    let die_mat = PBRMaterial::mirror(Color::new(0.72, 0.76, 0.82), 0.04);
+    add_round_box(scene, xf_child(root, Vec3::new(0.0, 0.115 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.52 * scale, 0.03 * scale, 0.52 * scale, 0.006 * scale, die_mat);
+
+    // Die surface die-color overlay (subtle iridescence)
+    let die_top = PBRMaterial::new(Color::new(0.18, 0.22, 0.32))
+        .with_roughness(0.08).with_metalness(0.92);
+    add_box(scene, xf_child(root, Vec3::new(0.0, 0.132 * scale, 0.0), 0.0, 0.0, 0.0),
+        0.48 * scale, 0.004 * scale, 0.48 * scale, die_top);
+
+    // Gold perimeter pins — 4 sides, 7 pins each
+    let pin_mat = PBRMaterial::new(Color::new(0.92, 0.78, 0.22))
+        .with_roughness(0.18).with_metalness(0.95);
+    let pin_w = 0.04 * scale;
+    let pin_h = 0.025 * scale;
+    let pin_d = 0.1 * scale;
+    let edge = 0.5 * scale;
+    let mut i = 0.0f64;
+    while i < 7.0 {
+        let t = (i - 3.0) / 3.5;
+        // Front & back
+        add_box(scene, xf_child(root, Vec3::new(t * 0.42 * scale, pin_h * 0.5, edge + pin_d * 0.5), 0.0, 0.0, 0.0),
+            pin_w, pin_h, pin_d, pin_mat);
+        add_box(scene, xf_child(root, Vec3::new(t * 0.42 * scale, pin_h * 0.5, -(edge + pin_d * 0.5)), 0.0, 0.0, 0.0),
+            pin_w, pin_h, pin_d, pin_mat);
+        // Left & right
+        add_box(scene, xf_child(root, Vec3::new(edge + pin_d * 0.5, pin_h * 0.5, t * 0.42 * scale), 0.0, 0.0, 0.0),
+            pin_d, pin_h, pin_w, pin_mat);
+        add_box(scene, xf_child(root, Vec3::new(-(edge + pin_d * 0.5), pin_h * 0.5, t * 0.42 * scale), 0.0, 0.0, 0.0),
+            pin_d, pin_h, pin_w, pin_mat);
+        i += 1.0;
+    }
+
+    // Glowing cyan data trace lines (radial from die to edges)
+    let pulse = 0.6 + 0.4 * (time * 2.5).sin();
+    let trace_mat = PBRMaterial::new(Color::new(0.0, 0.85, 0.95))
+        .with_roughness(0.3).with_metalness(0.4)
+        .with_emissive(Color::new(0.0, 0.7 * pulse, 0.9 * pulse), 1.8 * pulse);
+    let mut j = 0.0f64;
+    while j < 4.0 {
+        let angle = j * PI * 0.5;
+        let ca = angle.cos();
+        let sa = angle.sin();
+        let trace_len = 0.22 * scale;
+        let trace_cx = (0.26 + 0.11) * scale * ca;
+        let trace_cz = (0.26 + 0.11) * scale * sa;
+        add_box(scene, xf_child(root, Vec3::new(trace_cx, 0.105 * scale, trace_cz), 0.0, angle, 0.0),
+            trace_len, 0.006 * scale, 0.018 * scale, trace_mat);
+        j += 1.0;
+    }
+
+    // Secondary diagonal traces
+    let mut k = 0.0f64;
+    while k < 4.0 {
+        let angle = k * PI * 0.5 + PI * 0.25;
+        let ca = angle.cos();
+        let sa = angle.sin();
+        let tcx = 0.34 * scale * ca;
+        let tcz = 0.34 * scale * sa;
+        add_box(scene, xf_child(root, Vec3::new(tcx, 0.103 * scale, tcz), 0.0, angle, 0.0),
+            0.16 * scale, 0.005 * scale, 0.012 * scale, trace_mat);
+        k += 1.0;
+    }
+
+    // Corner mounting pads (dark)
+    let pad_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.12)).with_roughness(0.6).with_metalness(0.3);
+    let mut c = 0.0f64;
+    while c < 4.0 {
+        let sx = if c < 2.0 { 1.0 } else { -1.0 };
+        let sz = if c % 2.0 < 1.0 { 1.0 } else { -1.0 };
+        add_cylinder(scene, xf_child(root, Vec3::new(sx * 0.42 * scale, 0.105 * scale, sz * 0.42 * scale), 0.0, 0.0, 0.0),
+            0.03 * scale, 0.008 * scale, pad_mat);
+        c += 1.0;
+    }
+
+    // Central point light for glow ambiance
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.16 * scale, 0.0)),
+        color: Color::new(0.0, 0.6 * pulse, 0.8 * pulse),
+        intensity: 2.5 * scale,
+    });
+}
+
+pub fn lego_quantum_fridge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let gold = PBRMaterial::mirror(Color::new(1.0, 0.85, 0.2), 0.05);
+    let brass = PBRMaterial::new(Color::new(0.8, 0.6, 0.1)).with_roughness(0.2).with_metalness(1.0);
+    let cyan_glow = PBRMaterial::glow_volume(Color::new(0.0, 1.0, 1.0), 5.0, 2.0);
+
+    let stage_heights = [2.0, 1.5, 1.0, 0.5];
+    let stage_radii = [1.5, 1.2, 0.9, 0.6];
+    let mut i = 0;
+    while i < 4 {
+        let h = stage_heights[i] * scale;
+        let r = stage_radii[i] * scale;
+        let xf = xf_child(root, Vec3::new(0.0, h, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, xf, r, 0.05 * scale, gold);
+        i += 1;
+    }
+
+    let rod_angles = [0.0, PI / 2.0, PI, 3.0 * PI / 2.0];
+    i = 0;
+    while i < 4 {
+        let a = rod_angles[i];
+        let r_off = 0.8 * scale;
+        let lx = r_off * a.cos();
+        let lz = r_off * a.sin();
+        let xf = xf_child(root, Vec3::new(lx, 1.25 * scale, lz), 0.0, 0.0, 0.0);
+        add_capsule(scene, xf, 0.02 * scale, 2.0 * scale, brass);
+        i += 1;
+    }
+
+    let core_xf = xf_child(root, Vec3::new(0.0, 1.25 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, core_xf, 0.3 * scale, 0.3 * scale, 0.3 * scale, cyan_glow);
+
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.25 * scale, 0.0)),
+        color: Color::new(0.0, 1.0, 1.0),
+        intensity: 10.0,
+    });
+}
+
+pub fn lego_robotic_arm(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let orange = Color::new(0.92, 0.42, 0.04);
+    let steel = Color::new(0.55, 0.57, 0.60);
+    let dark_steel = Color::new(0.25, 0.27, 0.30);
+    let joint_mat = PBRMaterial::new(dark_steel).with_roughness(0.35).with_metalness(0.85);
+    let base_mat = PBRMaterial::new(orange).with_roughness(0.45).with_metalness(0.15).with_bump(0.02);
+    let boom_mat = PBRMaterial::new(orange).with_roughness(0.40).with_metalness(0.20).with_bump(0.015);
+    let claw_mat = PBRMaterial::new(steel).with_roughness(0.30).with_metalness(0.90);
+
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Rotating base cylinder
+    let base_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, base_xf, 0.55 * scale, 0.30 * scale, base_mat);
+
+    // Shoulder joint sphere
+    let shoulder_xf = xf_child(root, Vec3::new(0.0, 0.30 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, shoulder_xf, 0.22 * scale, 0.22 * scale, 0.22 * scale, joint_mat);
+
+    // Animated shoulder angle (slow oscillation)
+    let shoulder_angle = 0.4 + 0.35 * (time * 0.7).sin();
+
+    // Lower boom segment
+    let lower_len = 1.20 * scale;
+    let lower_xf = xf_child(root, Vec3::new(0.0, 0.30 * scale, 0.0), shoulder_angle, 0.0, 0.0);
+    add_capsule(scene, xf_child(lower_xf, Vec3::new(0.0, lower_len * 0.5, 0.0), 0.0, 0.0, 0.0), 0.14 * scale, lower_len, boom_mat);
+
+    // Elbow joint position (end of lower boom)
+    let elbow_y = lower_len;
+    let elbow_xf = xf_child(lower_xf, Vec3::new(0.0, elbow_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, elbow_xf, 0.18 * scale, 0.18 * scale, 0.18 * scale, joint_mat);
+
+    // Animated elbow angle
+    let elbow_angle = -0.8 + 0.5 * (time * 0.9 + 1.2).sin();
+
+    // Upper boom segment
+    let upper_len = 1.00 * scale;
+    let upper_xf = xf_child(elbow_xf, Vec3::new(0.0, 0.0, 0.0), elbow_angle, 0.0, 0.0);
+    add_capsule(scene, xf_child(upper_xf, Vec3::new(0.0, upper_len * 0.5, 0.0), 0.0, 0.0, 0.0), 0.11 * scale, upper_len, boom_mat);
+
+    // Wrist joint
+    let wrist_xf = xf_child(upper_xf, Vec3::new(0.0, upper_len, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, wrist_xf, 0.13 * scale, 0.13 * scale, 0.13 * scale, joint_mat);
+
+    // Claw housing
+    let claw_base_xf = xf_child(wrist_xf, Vec3::new(0.0, 0.12 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, claw_base_xf, 0.20 * scale, 0.14 * scale, 0.22 * scale, claw_mat);
+
+    // Animated pincer open/close
+    let pincer_angle = 0.25 + 0.20 * (time * 1.4).sin();
+
+    // Left pincer finger
+    let l_pincer_xf = xf_child(wrist_xf, Vec3::new(-0.08 * scale, 0.22 * scale, 0.0), 0.0, 0.0, pincer_angle);
+    add_capsule(scene, xf_child(l_pincer_xf, Vec3::new(0.0, 0.18 * scale, 0.0), 0.0, 0.0, 0.0), 0.04 * scale, 0.30 * scale, claw_mat);
+
+    // Right pincer finger
+    let r_pincer_xf = xf_child(wrist_xf, Vec3::new(0.08 * scale, 0.22 * scale, 0.0), 0.0, 0.0, -pincer_angle);
+    add_capsule(scene, xf_child(r_pincer_xf, Vec3::new(0.0, 0.18 * scale, 0.0), 0.0, 0.0, 0.0), 0.04 * scale, 0.30 * scale, claw_mat);
+}
+
+pub fn lego_smartphone_kiosk(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Metallic pedestal base
+    let ped_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14))
+        .with_roughness(0.15).with_metalness(0.95).with_bump(0.02);
+    let ped_xf = xf_child(root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, ped_xf, 1.8 * s, 0.25 * s, 1.0 * s, 0.06 * s, ped_mat);
+
+    // Pedestal neck
+    let neck_mat = PBRMaterial::new(Color::new(0.08, 0.08, 0.10))
+        .with_roughness(0.10).with_metalness(0.98);
+    let neck_xf = xf_child(root, Vec3::new(0.0, 0.25 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, neck_xf, 0.18 * s, 0.6 * s, neck_mat);
+
+    // Phone body — dark titanium bezel
+    let phone_y = 0.85 * s + 2.8 * s * 0.5;
+    let bezel_mat = PBRMaterial::new(Color::new(0.04, 0.04, 0.05))
+        .with_roughness(0.08).with_metalness(0.97).with_bump(0.01);
+    let phone_xf = xf_child(root, Vec3::new(0.0, phone_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, phone_xf, 1.4 * s, 2.8 * s, 0.12 * s, 0.08 * s, bezel_mat);
+
+    // Screen background — deep dark blue emissive
+    let screen_bg = PBRMaterial::new(Color::new(0.01, 0.02, 0.06))
+        .with_roughness(0.05).with_metalness(0.0)
+        .with_emissive(Color::new(0.01, 0.03, 0.10), 0.6);
+    let scr_xf = xf_child(root, Vec3::new(0.0, phone_y, 0.065 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, scr_xf, 1.24 * s, 2.6 * s, 0.01 * s, 0.04 * s, screen_bg);
+
+    // App tiles — 3 columns × 4 rows of glowing cyan/blue squares
+    let tile_size = 0.28 * s;
+    let gap = 0.10 * s;
+    let cols = 3.0_f64;
+    let rows = 4.0_f64;
+    let grid_w = cols * tile_size + (cols - 1.0) * gap;
+    let grid_h = rows * tile_size + (rows - 1.0) * gap;
+    let start_y = phone_y + grid_h * 0.5 - tile_size * 0.5;
+    let start_x = -grid_w * 0.5 + tile_size * 0.5;
+
+    let mut r = 0.0_f64;
+    while r < rows {
+        let mut c = 0.0_f64;
+        while c < cols {
+            let idx = r * cols + c;
+            let phase = fract(time * 0.4 + idx * 0.17);
+            let pulse = 0.5 + 0.5 * (phase * 2.0 * PI).cos();
+            let hue_shift = fract(idx * 0.13 + time * 0.05);
+            let cr = 0.05 + 0.10 * hue_shift;
+            let cg = 0.45 + 0.35 * pulse;
+            let cb = 0.70 + 0.30 * pulse;
+            let em_str = 1.2 + 1.8 * pulse;
+            let tile_mat = PBRMaterial::new(Color::new(cr, cg, cb))
+                .with_roughness(0.05).with_metalness(0.0)
+                .with_emissive(Color::new(cr * 0.8, cg * 0.9, cb), em_str);
+            let tx = start_x + c * (tile_size + gap);
+            let ty = start_y - r * (tile_size + gap);
+            let tile_xf = xf_child(root, Vec3::new(tx, ty, 0.075 * s), 0.0, 0.0, 0.0);
+            add_round_box(scene, tile_xf, tile_size, tile_size, 0.015 * s, 0.04 * s, tile_mat);
+            c += 1.0;
+        }
+        r += 1.0;
+    }
+
+    // Status bar at top of screen
+    let bar_mat = PBRMaterial::new(Color::new(0.02, 0.06, 0.15))
+        .with_roughness(0.05).with_metalness(0.0)
+        .with_emissive(Color::new(0.05, 0.15, 0.40), 0.8);
+    let bar_y = phone_y + 1.2 * s;
+    let bar_xf = xf_child(root, Vec3::new(0.0, bar_y, 0.07 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, bar_xf, 1.1 * s, 0.08 * s, 0.01 * s, 0.02 * s, bar_mat);
+
+    // Home indicator bar at bottom
+    let home_mat = PBRMaterial::new(Color::new(0.3, 0.7, 1.0))
+        .with_roughness(0.05).with_metalness(0.0)
+        .with_emissive(Color::new(0.3, 0.7, 1.0), 1.5);
+    let home_y = phone_y - 1.25 * s;
+    let home_xf = xf_child(root, Vec3::new(0.0, home_y, 0.07 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, home_xf, 0.35 * s, 0.04 * s, 0.01 * s, 0.015 * s, home_mat);
+
+    // Camera bump on back (subtle detail)
+    let cam_mat = PBRMaterial::new(Color::new(0.03, 0.03, 0.04))
+        .with_roughness(0.05).with_metalness(0.99);
+    let cam_xf = xf_child(root, Vec3::new(-0.42 * s, phone_y + 1.0 * s, -0.07 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, cam_xf, 0.35 * s, 0.35 * s, 0.03 * s, 0.06 * s, cam_mat);
+
+    // Cyan accent light from the screen
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, phone_y, 0.3 * s)),
+        color: Color::new(0.2, 0.6, 1.0),
+        intensity: 3.5 * scale,
+    });
+}
+
+pub fn lego_vr_stand(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // --- Pedestal base ---
+    let pedestal_mat = PBRMaterial::new(Color::new(0.06, 0.06, 0.08))
+        .with_roughness(0.15).with_metalness(0.6);
+    let base_h = 0.12 * scale;
+    let base_xf = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 0.55 * scale, base_h, 0.40 * scale, 0.02 * scale, pedestal_mat);
+
+    // --- Pedestal column ---
+    let col_h = 0.30 * scale;
+    let col_xf = xf_child(root, Vec3::new(0.0, base_h + col_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, col_xf, 0.14 * scale, col_h, 0.10 * scale, 0.015 * scale, pedestal_mat);
+
+    // --- Pedestal top cradle (slight tilt for display) ---
+    let cradle_y = base_h + col_h;
+    let cradle_mat = PBRMaterial::new(Color::new(0.04, 0.04, 0.05))
+        .with_roughness(0.10).with_metalness(0.7);
+    let cradle_xf = xf_child(root, Vec3::new(0.0, cradle_y + 0.02 * scale, 0.0), -0.15, 0.0, 0.0);
+    add_round_box(scene, cradle_xf, 0.30 * scale, 0.04 * scale, 0.18 * scale, 0.01 * scale, cradle_mat);
+
+    // --- VR Headset body (visor) ---
+    let headset_y = cradle_y + 0.04 * scale;
+    let visor_mat = PBRMaterial::new(Color::new(0.03, 0.03, 0.04))
+        .with_roughness(0.08).with_metalness(0.8);
+    let visor_xf = xf_child(root, Vec3::new(0.0, headset_y + 0.06 * scale, 0.0), -0.15, 0.0, 0.0);
+    add_round_box(scene, visor_xf, 0.36 * scale, 0.10 * scale, 0.20 * scale, 0.03 * scale, visor_mat);
+
+    // --- Curved front glass ---
+    let glass_mat = PBRMaterial::glass(Color::new(0.15, 0.35, 0.55), 1.52);
+    let glass_xf = xf_child(root, Vec3::new(0.0, headset_y + 0.06 * scale, -0.09 * scale), -0.15, 0.0, 0.0);
+    add_round_box(scene, glass_xf, 0.32 * scale, 0.08 * scale, 0.03 * scale, 0.02 * scale, glass_mat);
+
+    // --- Cyan LED strip (pulsing) ---
+    let pulse = 0.6 + 0.4 * (time * 2.0).sin();
+    let led_mat = PBRMaterial::new(Color::new(0.0, 0.85, 1.0))
+        .with_roughness(0.3).with_metalness(0.2)
+        .with_emissive(Color::new(0.0, 0.9 * pulse, 1.0 * pulse), 3.5 * pulse);
+    let led_xf = xf_child(root, Vec3::new(0.0, headset_y + 0.10 * scale, -0.095 * scale), -0.15, 0.0, 0.0);
+    add_box(scene, led_xf, 0.34 * scale, 0.012 * scale, 0.015 * scale, led_mat);
+
+    // --- Side LED accents ---
+    let led_side_l = xf_child(root, Vec3::new(-0.175 * scale, headset_y + 0.06 * scale, -0.02 * scale), -0.15, 0.0, 0.0);
+    add_box(scene, led_side_l, 0.012 * scale, 0.06 * scale, 0.14 * scale, led_mat);
+    let led_side_r = xf_child(root, Vec3::new(0.175 * scale, headset_y + 0.06 * scale, -0.02 * scale), -0.15, 0.0, 0.0);
+    add_box(scene, led_side_r, 0.012 * scale, 0.06 * scale, 0.14 * scale, led_mat);
+
+    // --- Headstrap (padded band) ---
+    let strap_mat = PBRMaterial::new(Color::new(0.12, 0.12, 0.14))
+        .with_roughness(0.75).with_metalness(0.05);
+    let strap_xf = xf_child(root, Vec3::new(0.0, headset_y + 0.06 * scale, 0.10 * scale), -0.15, 0.0, 0.0);
+    add_capsule(scene, strap_xf, 0.02 * scale, 0.28 * scale, strap_mat);
+
+    // --- Top strap ---
+    let top_strap_xf = xf_child(root, Vec3::new(0.0, headset_y + 0.12 * scale, 0.02 * scale), 0.3, 0.0, 0.0);
+    add_capsule(scene, top_strap_xf, 0.015 * scale, 0.20 * scale, strap_mat);
+
+    // --- Pedestal accent ring (glowing) ---
+    let ring_mat = PBRMaterial::new(Color::new(0.0, 0.6, 0.9))
+        .with_roughness(0.2).with_metalness(0.3)
+        .with_emissive(Color::new(0.0, 0.5 * pulse, 0.8 * pulse), 2.0 * pulse);
+    let ring_xf = xf_child(root, Vec3::new(0.0, base_h + 0.005 * scale, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, ring_xf, 0.28 * scale, 0.01 * scale, ring_mat);
+
+    // --- Point light for ambient glow ---
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, (headset_y + 0.10 * scale), 0.0)),
+        color: Color::new(0.0, 0.7 * pulse, 1.0 * pulse),
+        intensity: 1.8 * pulse,
+    });
+}

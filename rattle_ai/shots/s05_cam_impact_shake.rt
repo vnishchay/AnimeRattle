@@ -1,0 +1,22 @@
+// AnimeRattle AI-Native Module: s05_cam_impact_shake (shots)
+// Verified compiling with real bin/rattle
+
+fn cam_impact_shake(base_cam: Camera, t: f64, hit_t: f64, intensity: f64) -> Camera {
+    let dt = t - hit_t;
+    if dt < 0.0 || dt > 1.5 {
+        return base_cam;
+    }
+    let decay = (-dt * 6.0).exp();
+    let amp = intensity * decay;
+    let sx = (dt * 47.0).sin() * amp * 0.12;
+    let sy = (dt * 53.0).sin() * amp * 0.10;
+    let sz = (dt * 41.0).sin() * amp * 0.08;
+    let rrx = (dt * 37.0).sin() * amp * 0.04;
+    let rry = (dt * 43.0).sin() * amp * 0.03;
+    let rrz = (dt * 31.0).sin() * amp * 0.05;
+    let eye = base_cam.position.add(Vec3::new(sx, sy, sz));
+    let target = base_cam.target.add(Vec3::new(rrx, rry, rrz));
+    Camera::perspective(60.0, 16.0 / 9.0)
+        .with_position(eye)
+        .with_target(target)
+}

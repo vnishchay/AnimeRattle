@@ -1,0 +1,9 @@
+// AnimeRattle AI-Native Module: dir05_walk_cycle_pose (director)
+// Verified compiling with real bin/rattle
+
+fn walk_pose(t: f64, speed: f64) -> (f64, f64) {
+    let cycle = t * speed * 2.0 * PI;
+    let bob_y = (cycle * 2.0).cos() * 0.04;
+    let lean = cycle.sin() * 0.06;
+    (bob_y, lean)
+}

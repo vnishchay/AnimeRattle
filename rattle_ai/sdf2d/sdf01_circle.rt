@@ -1,0 +1,72 @@
+// AnimeRattle AI-Native Module: sdf01_circle (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_circle(px: f64, py: f64, r: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    d - r
+}
+
+fn sd2_circle_fill(px: f64, py: f64, r: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    if d < 0.0 { 1.0 } else { 0.0 }
+}
+
+fn sd2_circle_stroke(px: f64, py: f64, r: f64, thickness: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    let half = thickness * 0.5;
+    if d.abs() < half { 1.0 } else { 0.0 }
+}
+
+fn sd2_circle_inked(px: f64, py: f64, r: f64, stroke_w: f64, aa: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    let half = stroke_w * 0.5;
+    let fill_mask = clamp01(0.5 - d / aa);
+    let stroke_mask = clamp01(0.5 - (d.abs() - half) / aa);
+    fmax(fill_mask, stroke_mask)
+}
+
+fn sd2_circle_ring(px: f64, py: f64, r_outer: f64, r_inner: f64) -> f64 {
+    let d_outer = sd2_circle(px, py, r_outer);
+    let d_inner = sd2_circle(px, py, r_inner);
+    fmax(d_outer, -d_inner)
+}
+
+fn sd2_circle_annulus_fill(px: f64, py: f64, r_outer: f64, r_inner: f64) -> f64 {
+    let d = sd2_circle_ring(px, py, r_outer, r_inner);
+    if d < 0.0 { 1.0 } else { 0.0 }
+}
+
+fn sd2_circle_arc(px: f64, py: f64, r: f64, angle_start: f64, angle_end: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    let angle = py.atan2(px);
+    let lo = fmin(angle_start, angle_end);
+    let hi = fmax(angle_start, angle_end);
+    if angle >= lo && angle <= hi {
+        d
+    } else {
+        let dx1 = px - r * angle_start.cos();
+        let dy1 = py - r * angle_start.sin();
+        let dx2 = px - r * angle_end.cos();
+        let dy2 = py - r * angle_end.sin();
+        let d1 = (dx1 * dx1 + dy1 * dy1).sqrt();
+        let d2 = (dx2 * dx2 + dy2 * dy2).sqrt();
+        fmin(d1, d2)
+    }
+}
+
+fn sd2_circle_inked_arc(px: f64, py: f64, r: f64, angle_start: f64, angle_end: f64, stroke_w: f64, aa: f64) -> f64 {
+    let d = sd2_circle_arc(px, py, r, angle_start, angle_end);
+    let half = stroke_w * 0.5;
+    let stroke_mask = clamp01(0.5 - (d.abs() - half) / aa);
+    stroke_mask
+}
+
+fn sd2_circle_gradient(px: f64, py: f64, r: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    clamp01(1.0 - d / r)
+}
+
+fn sd2_circle_soft_edge(px: f64, py: f64, r: f64, softness: f64) -> f64 {
+    let d = sd2_circle(px, py, r);
+    clamp01(0.5 - d / softness)
+}

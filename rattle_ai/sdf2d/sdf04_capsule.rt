@@ -1,0 +1,15 @@
+// AnimeRattle AI-Native Module: sdf04_capsule (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    let h = fmax(0.0, fmin(1.0, (pax * bax + pay * bay) / denom));
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    let dist = (dx * dx + dy * dy).sqrt();
+    dist - r
+}

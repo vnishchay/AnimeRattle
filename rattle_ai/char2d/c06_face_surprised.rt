@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: c06_face_surprised (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_face_surprised(scene: &mut Scene, head_xf: Xform) {
+    let skin = pbr(Color::new(1.0, 0.85, 0.7), 0.7, 0.0, 0);
+    let white = pbr(Color::new(1.0, 1.0, 1.0), 0.3, 0.0, 0);
+    let dark = pbr(Color::new(0.05, 0.05, 0.05), 0.5, 0.0, 0);
+    let mouth_mat = pbr(Color::new(0.15, 0.05, 0.05), 0.6, 0.0, 0);
+    let brow_mat = pbr(Color::new(0.25, 0.15, 0.05), 0.8, 0.0, 0);
+
+    // Head sphere
+    add_sphere(scene, head_xf, 1.0, Vec3::new(1.0, 1.15, 0.9), skin);
+
+    // Left eye sclera (wide open)
+    let left_eye = xf_child(head_xf, Vec3::new(-0.35, 0.15, 0.75), 0.0, 0.0, 0.0);
+    add_sphere(scene, left_eye, 0.22, Vec3::new(1.0, 1.1, 0.5), white);
+
+    // Left pupil (small, surprised)
+    let left_pupil = xf_child(head_xf, Vec3::new(-0.35, 0.15, 0.95), 0.0, 0.0, 0.0);
+    add_sphere(scene, left_pupil, 0.08, Vec3::new(1.0, 1.0, 0.4), dark);
+
+    // Right eye sclera
+    let right_eye = xf_child(head_xf, Vec3::new(0.35, 0.15, 0.75), 0.0, 0.0, 0.0);
+    add_sphere(scene, right_eye, 0.22, Vec3::new(1.0, 1.1, 0.5), white);
+
+    // Right pupil
+    let right_pupil = xf_child(head_xf, Vec3::new(0.35, 0.15, 0.95), 0.0, 0.0, 0.0);
+    add_sphere(scene, right_pupil, 0.08, Vec3::new(1.0, 1.0, 0.4), dark);
+
+    // Left raised arched brow (3 segments forming an arch)
+    let brow_base_y = 0.52;
+    let lb1 = xf_child(head_xf, Vec3::new(-0.55, brow_base_y, 0.78), 0.0, 0.0, 0.3);
+    add_box(scene, lb1, 0.14, 0.04, 0.06, brow_mat);
+    let lb2 = xf_child(head_xf, Vec3::new(-0.38, brow_base_y + 0.08, 0.80), 0.0, 0.0, 0.0);
+    add_box(scene, lb2, 0.14, 0.04, 0.06, brow_mat);
+    let lb3 = xf_child(head_xf, Vec3::new(-0.20, brow_base_y, 0.78), 0.0, 0.0, -0.3);
+    add_box(scene, lb3, 0.14, 0.04, 0.06, brow_mat);
+
+    // Right raised arched brow
+    let rb1 = xf_child(head_xf, Vec3::new(0.20, brow_base_y, 0.78), 0.0, 0.0, 0.3);
+    add_box(scene, rb1, 0.14, 0.04, 0.06, brow_mat);
+    let rb2 = xf_child(head_xf, Vec3::new(0.38, brow_base_y + 0.08, 0.80), 0.0, 0.0, 0.0);
+    add_box(scene, rb2, 0.14, 0.04, 0.06, brow_mat);
+    let rb3 = xf_child(head_xf, Vec3::new(0.55, brow_base_y, 0.78), 0.0, 0.0, -0.3);
+    add_box(scene, rb3, 0.14, 0.04, 0.06, brow_mat);
+
+    // O-shaped mouth (ring of small boxes)
+    let mouth_cy = -0.40;
+    let mouth_cz = 0.82;
+    let n_seg = 10;
+    let radius = 0.16;
+    let mut i = 0;
+    while i < n_seg {
+        let a = (i as f64) / (n_seg as f64) * 2.0 * PI;
+        let mx = radius * f64::cos(a);
+        let my = mouth_cy + radius * f64::sin(a);
+        let seg_xf = xf_child(head_xf, Vec3::new(mx, my, mouth_cz), 0.0, 0.0, a);
+        add_box(scene, seg_xf, 0.06, 0.06, 0.05, mouth_mat);
+        i += 1;
+    }
+
+    // Dark interior of O-mouth
+    let mouth_inner = xf_child(head_xf, Vec3::new(0.0, mouth_cy, mouth_cz - 0.02), 0.0, 0.0, 0.0);
+    add_sphere(scene, mouth_inner, 0.12, Vec3::new(1.0, 1.0, 0.3), dark);
+}

@@ -1,0 +1,79 @@
+// AnimeRattle AI-Native Module: c25_char_boss_full (char2d)
+// Verified compiling with real bin/rattle
+
+fn spawn_boss_2d(scene: &mut Scene, pos: Vec3, yaw: f64, purple_amt: f64, t: f64) {
+    let base = xf_at(pos, 0.0, yaw, 0.0);
+    let bob = (t * 3.5).sin() * 0.04;
+    let lean = (t * 2.1).sin() * 0.06;
+    let body = xf_child(base, Vec3::new(0.0, 0.55 + bob, 0.0), lean, 0.0, 0.0);
+    let head = xf_child(body, Vec3::new(0.0, 0.55, 0.0), 0.0, 0.0, 0.0);
+    let base_col = Color::new(0.85, 0.65, 0.55);
+    let purple_col = Color::new(0.6, 0.15, 0.75);
+    let skin = base_col.mix(purple_col, clamp01(purple_amt));
+    let skin_mat = pbr(skin, 0.55, 0.0, 0);
+    add_ellipsoid(scene, body, 0.38, 0.45, 0.30, skin_mat);
+    add_ellipsoid(scene, head, 0.30, 0.32, 0.28, skin_mat);
+    let eye_col = Color::new(0.95, 0.15, 0.1).mix(Color::new(1.0, 0.9, 0.0), clamp01(purple_amt * 0.5));
+    let eye_mat = PBRMaterial::new(eye_col).with_roughness(0.2).with_metalness(0.0).with_emissive(eye_col, 0.6 + purple_amt * 1.5);
+    let le = xf_child(head, Vec3::new(-0.12, 0.06, 0.24), 0.0, 0.0, 0.0);
+    let re = xf_child(head, Vec3::new(0.12, 0.06, 0.24), 0.0, 0.0, 0.0);
+    add_sphere(scene, le, 0.06, Vec3::new(1.0, 0.7, 0.5), eye_mat);
+    add_sphere(scene, re, 0.06, Vec3::new(1.0, 0.7, 0.5), eye_mat);
+    let brow_col = Color::new(0.15, 0.08, 0.05);
+    let brow_mat = pbr(brow_col, 0.8, 0.0, 0);
+    let lb = xf_child(head, Vec3::new(-0.12, 0.14, 0.25), 0.0, 0.0, 0.35);
+    let rb = xf_child(head, Vec3::new(0.12, 0.14, 0.25), 0.0, 0.0, -0.35);
+    add_box(scene, lb, 0.14, 0.04, 0.04, brow_mat);
+    add_box(scene, rb, 0.14, 0.04, 0.04, brow_mat);
+    let mouth_mat = pbr(Color::new(0.3, 0.05, 0.05), 0.7, 0.0, 0);
+    let mouth = xf_child(head, Vec3::new(0.0, -0.10, 0.26), 0.0, 0.0, 0.0);
+    add_box(scene, mouth, 0.18, 0.04, 0.03, mouth_mat);
+    let hat_col = Color::new(0.12, 0.10, 0.10);
+    let hat_mat = pbr(hat_col, 0.4, 0.1, 0);
+    let brim = xf_child(head, Vec3::new(0.0, 0.30, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, brim, 0.55, 0.04, 0.50, hat_mat);
+    let crown = xf_child(head, Vec3::new(0.0, 0.50, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, crown, 0.32, 0.38, 0.30, hat_mat);
+    let band_col = Color::new(0.6, 0.1, 0.7).mix(Color::new(0.9, 0.3, 1.0), clamp01(purple_amt));
+    let band_mat = PBRMaterial::new(band_col).with_roughness(0.3).with_metalness(0.2).with_emissive(band_col, purple_amt * 0.8);
+    let band = xf_child(head, Vec3::new(0.0, 0.34, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, band, 0.34, 0.06, 0.32, band_mat);
+    let ear_l = xf_child(head, Vec3::new(-0.32, 0.05, 0.0), 0.0, 0.0, 0.0);
+    let ear_r = xf_child(head, Vec3::new(0.32, 0.05, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ear_l, 0.08, 0.12, 0.06, skin_mat);
+    add_ellipsoid(scene, ear_r, 0.08, 0.12, 0.06, skin_mat);
+    let steam_col = Color::new(0.85, 0.80, 0.90);
+    let steam_mat = PBRMaterial::new(steam_col).with_roughness(0.9).with_metalness(0.0).with_emissive(Color::new(0.7, 0.5, 0.9), purple_amt * 1.2);
+    let mut i = 0usize;
+    while i < 5 {
+        let fi = i as f64;
+        let phase = t * 4.0 + fi * 1.3;
+        let rise = fract(phase * 0.3) * 0.5;
+        let sway = (phase * 1.7).sin() * 0.06;
+        let scale_f = 0.04 + rise * 0.06;
+        let alpha = 1.0 - rise * 1.8;
+        if alpha > 0.0 {
+            let sl = xf_child(ear_l, Vec3::new(-0.05 + sway, 0.15 + rise, 0.0), 0.0, 0.0, 0.0);
+            let sr = xf_child(ear_r, Vec3::new(0.05 - sway, 0.15 + rise, 0.0), 0.0, 0.0, 0.0);
+            add_sphere(scene, sl, scale_f, Vec3::new(1.0, 1.0, 1.0), steam_mat);
+            add_sphere(scene, sr, scale_f, Vec3::new(1.0, 1.0, 1.0), steam_mat);
+        }
+        i += 1;
+    }
+    let arm_l = xf_child(body, Vec3::new(-0.45, 0.10, 0.0), 0.0, 0.0, 0.3 + (t * 2.5).sin() * 0.15);
+    let arm_r = xf_child(body, Vec3::new(0.45, 0.10, 0.0), 0.0, 0.0, -0.3 - (t * 2.5).cos() * 0.15);
+    add_box(scene, arm_l, 0.12, 0.35, 0.12, skin_mat);
+    add_box(scene, arm_r, 0.12, 0.35, 0.12, skin_mat);
+    let leg_l = xf_child(body, Vec3::new(-0.15, -0.50, 0.0), 0.0, 0.0, 0.0);
+    let leg_r = xf_child(body, Vec3::new(0.15, -0.50, 0.0), 0.0, 0.0, 0.0);
+    let leg_mat = pbr(Color::new(0.2, 0.15, 0.12), 0.7, 0.0, 0);
+    add_box(scene, leg_l, 0.14, 0.30, 0.14, leg_mat);
+    add_box(scene, leg_r, 0.14, 0.30, 0.14, leg_mat);
+    if purple_amt > 0.3 {
+        let aura_col = Color::new(0.7, 0.2, 0.9);
+        let aura_mat = PBRMaterial::new(aura_col).with_roughness(0.9).with_metalness(0.0).with_emissive(aura_col, purple_amt * 2.0);
+        let pulse = 0.5 + (t * 5.0).sin() * 0.15;
+        let aura = xf_child(body, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, aura, 0.50 * pulse, 0.60 * pulse, 0.42 * pulse, aura_mat);
+    }
+}

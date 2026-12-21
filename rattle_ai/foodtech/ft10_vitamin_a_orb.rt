@@ -1,0 +1,57 @@
+// AnimeRattle AI-Native Module: ft10_vitamin_a_orb (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_vitamin_orbs(scene: &mut Scene, center: Vec3, t: f64) {
+    let orb_mat = PBRMaterial::new(Color::new(1.0, 0.72, 0.18))
+        .with_roughness(0.15)
+        .with_metalness(0.05)
+        .with_emissive(Color::new(1.0, 0.65, 0.1), 2.5)
+        .with_pattern(0);
+
+    let oil_mat = PBRMaterial::new(Color::new(0.95, 0.88, 0.55))
+        .with_roughness(0.08)
+        .with_metalness(0.0)
+        .with_pattern(1);
+
+    let n_orbs = 12;
+    let mut i = 0;
+    while i < n_orbs {
+        let fi = i as f64;
+        let phase = fi * 0.5236 + t * 1.2;
+        let orbit_r = 0.35 + 0.15 * fi.sin();
+        let orb_pos = center.add(Vec3::new(orbit_r * phase.cos(), 0.2 * (phase * 0.7).sin(), orbit_r * phase.sin()));
+
+        let pulse = 0.06 + 0.02 * (t * 3.0 + fi).sin();
+        let orb_xf = xf_at(orb_pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, orb_xf, pulse, Vec3::zero(), orb_mat);
+
+        // Oil droplet bonding to each vitamin orb
+        let bond_angle = fi * 1.047 + t * 0.8;
+        let bond_dist = pulse + 0.04;
+        let drop_pos = orb_pos.add(Vec3::new(bond_dist * bond_angle.cos(), bond_dist * 0.5 * bond_angle.sin(), bond_dist * bond_angle.sin()));
+        let drop_xf = xf_at(drop_pos, 0.0, 0.0, 0.0);
+        let drop_r = 0.025 + 0.008 * (t * 2.0 + fi * 0.5).sin();
+        add_ellipsoid(scene, drop_xf, drop_r, drop_r * 0.7, drop_r * 1.1, oil_mat);
+
+        // Secondary smaller oil satellite
+        let s2_angle = bond_angle + 2.094;
+        let sat_pos = orb_pos.add(Vec3::new((bond_dist * 0.8) * s2_angle.cos(), -(bond_dist * 0.4), (bond_dist * 0.8) * s2_angle.sin()));
+        let sat_xf = xf_at(sat_pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, sat_xf, 0.015, Vec3::zero(), oil_mat);
+
+        i += 1;
+    }
+
+    // Central larger vitamin-A orb
+    let core_pulse = 0.1 + 0.03 * (t * 2.5).sin();
+    let core_xf = xf_at(center, 0.0, t * 0.5, 0.0);
+    add_sphere(scene, core_xf, core_pulse, Vec3::zero(), orb_mat);
+
+    // Point light at center for glow
+    let glow_intensity = 1.5 + 0.5 * (t * 3.0).sin();
+    scene.add_point_light(PointLight {
+        position: center,
+        color: Color::new(1.0, 0.7, 0.15),
+        intensity: glow_intensity,
+    });
+}

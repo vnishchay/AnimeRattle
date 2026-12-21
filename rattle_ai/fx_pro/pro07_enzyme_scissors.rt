@@ -1,0 +1,42 @@
+// AnimeRattle AI-Native Module: pro07_enzyme_scissors (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_enzyme_clamp(scene: &mut Scene, pos: Vec3, t: f64) {
+    let open_angle = 0.3 + 0.5 * (1.0 + (t * 6.2831853).sin());
+    let body_mat = pbr(Color::new(0.2, 0.7, 0.5), 0.4, 0.1, 0);
+    let jaw_mat = pbr(Color::new(0.15, 0.6, 0.45), 0.35, 0.1, 0);
+    let active_mat = PBRMaterial::new(Color::new(0.9, 0.8, 0.2)).with_roughness(0.3).with_emissive(Color::new(1.0, 0.9, 0.3), 0.6);
+
+    let body_xf = xf_at(pos, 0.0, t * 0.5, 0.0);
+    add_ellipsoid(scene, body_xf, 0.5, 0.45, 0.4, body_mat);
+
+    let upper_jaw = xf_child(body_xf, Vec3::new(0.35, 0.25, 0.0), -open_angle, 0.0, 0.0);
+    add_box(scene, upper_jaw, 0.6, 0.15, 0.35, jaw_mat);
+    let upper_tip = xf_child(upper_jaw, Vec3::new(0.3, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, upper_tip, 0.12, 0.1, 0.18, jaw_mat);
+
+    let lower_jaw = xf_child(body_xf, Vec3::new(0.35, -0.25, 0.0), open_angle, 0.0, 0.0);
+    add_box(scene, lower_jaw, 0.6, 0.15, 0.35, jaw_mat);
+    let lower_tip = xf_child(lower_jaw, Vec3::new(0.3, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, lower_tip, 0.12, 0.1, 0.18, jaw_mat);
+
+    let hinge = xf_child(body_xf, Vec3::new(0.15, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, hinge, 0.12, Vec3::new(1.0, 1.0, 1.4), jaw_mat);
+
+    let active_site = xf_child(body_xf, Vec3::new(0.1, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, active_site, 0.15, Vec3::new(1.0, 1.0, 1.0), active_mat);
+
+    let stalk_base = xf_child(body_xf, Vec3::new(-0.4, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_sphere(scene, stalk_base, 0.18, Vec3::new(1.0, 1.0, 1.0), body_mat);
+    let stalk_mid = xf_child(stalk_base, Vec3::new(-0.3, 0.1, 0.0), 0.0, 0.0, 0.3);
+    add_sphere(scene, stalk_mid, 0.14, Vec3::new(1.0, 1.0, 1.0), body_mat);
+    let stalk_end = xf_child(stalk_mid, Vec3::new(-0.25, 0.05, 0.0), 0.0, 0.0, -0.2);
+    add_sphere(scene, stalk_end, 0.11, Vec3::new(1.0, 1.0, 1.0), body_mat);
+
+    let cleave_glow = PBRMaterial::new(Color::new(1.0, 1.0, 0.6)).with_roughness(0.1).with_emissive(Color::new(1.0, 1.0, 0.5), 1.2);
+    let snap = (t * 3.0).sin();
+    if snap > 0.7 {
+        let spark_pos = xf_child(body_xf, Vec3::new(0.7, 0.0, 0.0), 0.0, 0.0, 0.0);
+        add_sphere(scene, spark_pos, 0.08 + 0.05 * snap, Vec3::new(1.0, 1.0, 1.0), cleave_glow);
+    }
+}

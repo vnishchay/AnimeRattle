@@ -1,0 +1,47 @@
+#![dialect(Rust)]
+//! PBR showcase: mirror chrome sphere, emerald glass sphere (IOR 1.52) with glowing
+//! gold orb behind it, rippling reflective water pond, and a 2D dock worker reflected in water.
+
+use studio_engine::{
+    add_box, add_sphere, ease_in_out, lerp_f64, lerp_vec3, pbr, render_movie, shot_u, xf_at,
+    Camera, Char2D, Color, PBRMaterial, PointLight, Scene, Vec3, FRAMES, HEIGHT, MOOD_HAPPY, WIDTH,
+};
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    scene.bloom_strength = 0.78;
+    scene.fog_density = 0.012;
+
+    let water = PBRMaterial::water(Color::new(0.025, 0.10, 0.13)).with_water(0.055);
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -0.16, -1.4), 0.0, 0.0, 0.0), 16.0, 0.32, 18.0, water);
+
+    let dock = pbr(Color::new(0.24, 0.13, 0.07), 0.55, 0.0, 2);
+    add_box(&mut scene, xf_at(Vec3::new(-0.10, 0.11, 0.95), 0.0, 0.0, 0.0), 1.35, 0.22, 1.15, dock);
+    add_box(&mut scene, xf_at(Vec3::new(-0.10, 0.38, 0.44), 0.0, 0.0, 0.0), 1.35, 0.14, 0.10, dock);
+
+    add_sphere(&mut scene, xf_at(Vec3::new(-1.08, 0.50, -0.10), 0.0, 0.0, 0.0), 0.50,
+        Vec3::new(1.0, 1.0, 1.0), PBRMaterial::mirror(Color::new(0.96, 0.97, 0.99), 0.02));
+    add_sphere(&mut scene, xf_at(Vec3::new(0.98, 0.61, -0.35), 0.0, 0.0, 0.0), 0.59,
+        Vec3::new(1.0, 1.0, 1.0), PBRMaterial::glass(Color::new(0.16, 0.76, 0.38), 1.52));
+
+    let gold = Color::new(1.0, 0.42, 0.08);
+    add_sphere(&mut scene, xf_at(Vec3::new(1.02, 0.58, -1.95), 0.0, 0.0, 0.0), 0.27,
+        Vec3::new(1.0, 1.0, 1.0), pbr(gold, 0.18, 0.85, 0).with_emissive(gold, 3.6));
+    scene.add_point_light(PointLight {
+        position: Vec3::new(1.02, 0.70, -1.95), color: gold, intensity: 2.6,
+    });
+
+    scene.add_char(Char2D::worker(Vec3::new(-0.10, 0.22, 0.95), -0.03, MOOD_HAPPY, t).with_height(1.60));
+
+    let u = ease_in_out(shot_u(t, 0.0, 2.2));
+    let eye = lerp_vec3(Vec3::new(0.20, 1.66, 5.85), Vec3::new(0.05, 1.42, 4.85), u);
+    let cam = Camera::perspective(lerp_f64(52.0, 56.0, u), (WIDTH as f64) / (HEIGHT as f64))
+        .with_position(eye)
+        .with_target(Vec3::new(0.08, 0.78, -0.55));
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(FRAMES, 8, build_frame);
+}

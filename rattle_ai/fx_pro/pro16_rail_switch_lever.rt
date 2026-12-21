@@ -1,0 +1,45 @@
+// AnimeRattle AI-Native Module: pro16_rail_switch_lever (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_rail_switch(scene: &mut Scene, pos: Vec3, flip: bool) {
+    let iron = pbr(Color::new(0.25, 0.25, 0.28), 0.6, 0.8, 0);
+    let red_paint = pbr(Color::new(0.8, 0.1, 0.05), 0.4, 0.0, 0);
+    let white_paint = pbr(Color::new(0.9, 0.9, 0.85), 0.5, 0.0, 0);
+    let wood = pbr(Color::new(0.35, 0.25, 0.15), 0.8, 0.0, 0);
+
+    // Base plate
+    add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), 0.6, 0.05, 0.4, iron);
+
+    // Fulcrum bracket
+    add_box(scene, xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, 0.05, 0.0), 0.0, 0.0, 0.0), 0.15, 0.2, 0.1, iron);
+
+    // Lever arm - angled based on flip
+    let lever_angle = if flip { 0.4 } else { -0.4 };
+    let lever_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.0, 0.15, 0.0), lever_angle, 0.0, 0.0);
+    add_box(scene, lever_xf, 0.06, 1.2, 0.06, iron);
+
+    // Lever handle (wooden grip at top)
+    let handle_offset = Vec3::new(0.0, 0.55, 0.0);
+    let handle_xf = xf_child(lever_xf, handle_offset, 0.0, 0.0, 0.0);
+    add_box(scene, handle_xf, 0.08, 0.2, 0.08, wood);
+
+    // Signal target post
+    let post_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.25, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, post_xf, 0.05, 1.0, 0.05, iron);
+
+    // Signal target disc - rotates with flip state
+    let target_angle = if flip { 0.6 } else { -0.3 };
+    let target_xf = xf_child(post_xf, Vec3::new(0.0, 0.5, 0.0), target_angle, 0.0, 0.0);
+
+    // Red half of target
+    add_ellipsoid(scene, xf_child(target_xf, Vec3::new(0.0, 0.12, 0.0), 0.0, 0.0, 0.0), 0.18, 0.12, 0.03, red_paint);
+    // White half of target
+    add_ellipsoid(scene, xf_child(target_xf, Vec3::new(0.0, -0.12, 0.0), 0.0, 0.0, 0.0), 0.18, 0.12, 0.03, white_paint);
+
+    // Connecting linkage rod
+    let link_xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(0.12, 0.1, 0.0), lever_angle * 0.5, 0.0, 0.0);
+    add_box(scene, link_xf, 0.03, 0.03, 0.3, iron);
+
+    // Small pivot pin
+    add_ellipsoid(scene, xf_at(pos, 0.0, 0.0, 0.0), 0.04, 0.04, 0.04, iron);
+}

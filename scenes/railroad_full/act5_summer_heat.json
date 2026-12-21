@@ -1,0 +1,4274 @@
+{
+  "version": 1,
+  "render": {
+    "width": 360,
+    "height": 640,
+    "fps": 24,
+    "frames": 216,
+    "spp": 8,
+    "bounces": 3,
+    "denoise": true,
+    "exposure": 1.15
+  },
+  "camera": {
+    "type": "perspective",
+    "fov": 36.0,
+    "position": [
+      -0.38,
+      0.56,
+      1.38
+    ],
+    "target": [
+      0.0,
+      0.16,
+      -0.05
+    ],
+    "aperture": 0.022,
+    "focus_dist": 1.45
+  },
+  "environment": {
+    "sky_top": [
+      0.98,
+      0.68,
+      0.36
+    ],
+    "sky_bottom": [
+      0.94,
+      0.42,
+      0.2
+    ]
+  },
+  "lights": [
+    {
+      "type": "directional",
+      "position": [
+        4.5,
+        6.8,
+        3.2
+      ],
+      "target": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.88,
+        0.7
+      ],
+      "intensity": 3.6,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.35
+    },
+    {
+      "type": "rect_area",
+      "position": [
+        -3.0,
+        2.2,
+        2.6
+      ],
+      "target": [
+        0.0,
+        0.18,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.66,
+        0.42
+      ],
+      "intensity": 2.4,
+      "width": 4.0,
+      "height": 2.2,
+      "radius": 0.0
+    },
+    {
+      "type": "point",
+      "position": [
+        0.0,
+        0.26,
+        0.18
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.48,
+        0.28
+      ],
+      "intensity": 3.8,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.08
+    }
+  ],
+  "materials": [
+    {
+      "name": "gravel_ballast",
+      "color": [
+        0.39,
+        0.31,
+        0.25
+      ],
+      "roughness": 0.95,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.5
+    },
+    {
+      "name": "tie_wood",
+      "color": [
+        0.24,
+        0.125,
+        0.062
+      ],
+      "roughness": 0.86,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.24
+    },
+    {
+      "name": "iron_dark",
+      "color": [
+        0.1,
+        0.095,
+        0.11
+      ],
+      "roughness": 0.46,
+      "metalness": 0.82,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.05
+    },
+    {
+      "name": "pebble_dark",
+      "color": [
+        0.21,
+        0.16,
+        0.13
+      ],
+      "roughness": 0.92,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.28
+    },
+    {
+      "name": "pebble_warm",
+      "color": [
+        0.6,
+        0.36,
+        0.21
+      ],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.24
+    },
+    {
+      "name": "pebble_pale",
+      "color": [
+        0.72,
+        0.62,
+        0.5
+      ],
+      "roughness": 0.88,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.2
+    },
+    {
+      "name": "rail_hot_magenta",
+      "color": [
+        0.76,
+        0.22,
+        0.36
+      ],
+      "roughness": 0.26,
+      "metalness": 0.88,
+      "emissive": [
+        1.5675,
+        0.297,
+        0.693
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.04
+    },
+    {
+      "name": "rail_hot_gold",
+      "color": [
+        0.95,
+        0.62,
+        0.22
+      ],
+      "roughness": 0.2,
+      "metalness": 0.86,
+      "emissive": [
+        2.8,
+        1.6239999999999999,
+        0.33599999999999997
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.03
+    },
+    {
+      "name": "rail_end_molten",
+      "color": [
+        1.0,
+        0.8,
+        0.36
+      ],
+      "roughness": 0.14,
+      "metalness": 0.65,
+      "emissive": [
+        4.4,
+        3.168,
+        0.792
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "toolbox_green",
+      "color": [
+        0.14,
+        0.44,
+        0.24
+      ],
+      "roughness": 0.66,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.14
+    },
+    {
+      "name": "toolbox_green_dark",
+      "color": [
+        0.08,
+        0.28,
+        0.15
+      ],
+      "roughness": 0.72,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "wood",
+      "bump": 0.14
+    },
+    {
+      "name": "brass_trim",
+      "color": [
+        0.92,
+        0.68,
+        0.24
+      ],
+      "roughness": 0.24,
+      "metalness": 0.9,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "thermo_red",
+      "color": [
+        0.88,
+        0.1,
+        0.08
+      ],
+      "roughness": 0.2,
+      "metalness": 0.0,
+      "emissive": [
+        1.2,
+        0.144,
+        0.096
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "thermo_white",
+      "color": [
+        0.96,
+        0.95,
+        0.92
+      ],
+      "roughness": 0.38,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "thermo_tick",
+      "color": [
+        0.12,
+        0.1,
+        0.12
+      ],
+      "roughness": 0.6,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "canyon_terracotta",
+      "color": [
+        0.78,
+        0.27,
+        0.14
+      ],
+      "roughness": 0.84,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.22
+    },
+    {
+      "name": "canyon_ochre",
+      "color": [
+        0.9,
+        0.45,
+        0.16
+      ],
+      "roughness": 0.82,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.18
+    },
+    {
+      "name": "canyon_deep",
+      "color": [
+        0.5,
+        0.15,
+        0.11
+      ],
+      "roughness": 0.88,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "marble",
+      "bump": 0.24
+    },
+    {
+      "name": "canyon_sand",
+      "color": [
+        0.94,
+        0.62,
+        0.3
+      ],
+      "roughness": 0.9,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.14
+    }
+  ],
+  "objects": [
+    {
+      "name": "ballast_bed",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 18.0,
+        "height": 0.6,
+        "depth": 14.0
+      },
+      "material": "gravel_ballast",
+      "position": [
+        0.0,
+        -0.34,
+        -2.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        -1.65,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.65,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.65,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_0",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.65,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        -1.1,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.1,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.1,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_1",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -1.1,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        -0.55,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        -0.55,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -0.55,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_2",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        -0.55,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        0.0,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        0.0,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        0.0,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_3",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        0.0,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        0.55,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        0.55,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        0.55,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_4",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        0.55,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        1.1,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        1.1,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        1.1,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_5",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        1.1,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.28,
+        "height": 0.13,
+        "depth": 2.75
+      },
+      "material": "tie_wood",
+      "position": [
+        1.65,
+        -0.065,
+        -0.68
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "tie_plate_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 0.022,
+        "depth": 0.3
+      },
+      "material": "iron_dark",
+      "position": [
+        1.65,
+        0.008,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_f_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        1.65,
+        0.032,
+        0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "spike_b_6",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.032,
+        "height": 0.048,
+        "depth": 0.032
+      },
+      "material": "iron_dark",
+      "position": [
+        1.65,
+        0.032,
+        -0.115
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "pebble_0",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03537855007132098,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -1.261415373350062,
+        -0.004079652467905561,
+        0.669758112273713
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.3209912231726815,
+        0.602860304242454,
+        1.2372570760058965
+      ]
+    },
+    {
+      "name": "pebble_1",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06048829087107073,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        0.5204229627636885,
+        0.007219730891981829,
+        -0.7411138554489903
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.405770298589816,
+        0.6415466219763678,
+        1.0945884232011034
+      ]
+    },
+    {
+      "name": "pebble_2",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.05613808971893415,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        0.7986801472092269,
+        0.005262140373520369,
+        0.4935294777500191
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.480825721703718,
+        0.8264587231711931,
+        0.9370907430860733
+      ]
+    },
+    {
+      "name": "pebble_3",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03288190091039963,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -1.7283041427592307,
+        -0.005203144590320168,
+        -0.34526513771201894
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.3578803275444313,
+        0.7699056629950034,
+        1.3373533705879757
+      ]
+    },
+    {
+      "name": "pebble_4",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.061677569044719,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        1.2853183827774604,
+        0.007754906070123552,
+        0.5486190519307507
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.345171688734871,
+        0.6337175947047591,
+        1.2378272496923186
+      ]
+    },
+    {
+      "name": "pebble_5",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03412470410417249,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        1.1602955333616751,
+        -0.004643883153122381,
+        -0.28857360871409454
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0111263717118613,
+        0.525262115387748,
+        1.2018014743675811
+      ]
+    },
+    {
+      "name": "pebble_6",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04649598109033417,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        1.790135580977754,
+        0.0009231914906503748,
+        0.5976075535165951
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4453132916754339,
+        0.6408785972309295,
+        1.0050632480793793
+      ]
+    },
+    {
+      "name": "pebble_7",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.05007043441141872,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -1.7717342870999517,
+        0.0025316954851384264,
+        -0.5427531235117946
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.1513295645780492,
+        0.8389546835859525,
+        0.8056675280431299
+      ]
+    },
+    {
+      "name": "pebble_8",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.048098942797595814,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        1.3303283241799202,
+        0.0016445242589181175,
+        0.6132289564279224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2718697381742117,
+        0.7238724574323548,
+        0.8378414040889632
+      ]
+    },
+    {
+      "name": "pebble_9",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04371018560295539,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -0.3854017096294977,
+        -0.00033041647867007237,
+        0.8806903450816529
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.9674190872171289,
+        0.6566878109997994,
+        0.845215373866887
+      ]
+    },
+    {
+      "name": "pebble_10",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06128344862840554,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        0.634543474057738,
+        0.007577551882782495,
+        -0.2395466994462857
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4590324903805145,
+        0.6942248812805849,
+        0.877276122248968
+      ]
+    },
+    {
+      "name": "pebble_11",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.02939526440145075,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        -0.005039454770432661,
+        -0.0067721310193471634,
+        0.5526958133980692
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0570050516382956,
+        0.6338905889674643,
+        1.2435305888968773
+      ]
+    },
+    {
+      "name": "pebble_12",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.056064312501130135,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -1.1495003342116141,
+        0.0052289406255085595,
+        -0.34507343128917844
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.065872267309502,
+        0.7531074454936624,
+        0.8392851933929022
+      ]
+    },
+    {
+      "name": "pebble_13",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04518693618115799,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -0.050386846452867395,
+        0.00033412128152109435,
+        -0.6311605384236836
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0047471941737982,
+        0.5391798646398013,
+        1.3028843341584746
+      ]
+    },
+    {
+      "name": "pebble_16",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04346244873182823,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -1.798230199824993,
+        -0.00044189807067729694,
+        0.6250251350317683
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.979591101771177,
+        0.654977186106988,
+        1.2642055057436579
+      ]
+    },
+    {
+      "name": "pebble_18",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.052169725191988814,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        0.5084770526730018,
+        0.003476376336394967,
+        -0.17431393030592202
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.1641764261862753,
+        0.8160841784716377,
+        1.1452825810938978
+      ]
+    },
+    {
+      "name": "pebble_20",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04700796736846016,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        1.3088453470881147,
+        0.0011535853158070736,
+        -0.5850998661267903
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2939932587381513,
+        0.5631025361964954,
+        1.0186224986371772
+      ]
+    },
+    {
+      "name": "pebble_21",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04216374197797875,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -1.1524095737051148,
+        -0.0010263161099095634,
+        -0.7726813846320305
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.9064164874651044,
+        0.5567327106329116,
+        1.0830977251064693
+      ]
+    },
+    {
+      "name": "pebble_22",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03549874973458132,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        0.08574561934402025,
+        -0.004025562619438403,
+        -0.2899757609982595
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.1420084977157554,
+        0.8238874668292442,
+        1.3425340302604818
+      ]
+    },
+    {
+      "name": "pebble_23",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.059062382622283534,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        -1.4354669228973083,
+        0.006578072180027591,
+        0.4122480632030757
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4126156922058088,
+        0.7583358539106341,
+        1.2227073973406226
+      ]
+    },
+    {
+      "name": "pebble_24",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.0287715506724328,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        -0.6085140159309785,
+        -0.00705280219740524,
+        -0.30366590968189966
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.140368928123897,
+        0.8462998247481289,
+        1.2845696111728542
+      ]
+    },
+    {
+      "name": "pebble_25",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.028343480125696065,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -1.6888214793308018,
+        -0.0072454339434367705,
+        -0.4154568755254835
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.22308734178415,
+        0.5660841478495693,
+        0.926357531158464
+      ]
+    },
+    {
+      "name": "pebble_26",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.036889146042343286,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        1.7410951014979557,
+        -0.0033998842809455226,
+        -0.4075819177605361
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4341794668131613,
+        0.744405893966301,
+        0.8616024356266583
+      ]
+    },
+    {
+      "name": "pebble_27",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04398626857726701,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        0.25334102779842405,
+        -0.00020617914022984588,
+        0.7982132998630868
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0536890637105945,
+        0.7101026425129906,
+        1.274811075970758
+      ]
+    },
+    {
+      "name": "pebble_28",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.052856699581323656,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -1.5508294381589067,
+        0.003785514811595645,
+        -0.8301646462944618
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.2287030358607012,
+        0.6714153520010249,
+        0.8797479756744746
+      ]
+    },
+    {
+      "name": "pebble_30",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03430357216074981,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        0.7882036939800339,
+        -0.004563392527662587,
+        -0.27199111019033184
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.311893235608269,
+        0.5216553087688184,
+        1.2679840371547344
+      ]
+    },
+    {
+      "name": "pebble_31",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.06147248637880398,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -0.8658298843665996,
+        0.0076626188704617924,
+        -0.2649411565839518
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.3895329590067071,
+        0.7979292453295316,
+        1.0726983276057014
+      ]
+    },
+    {
+      "name": "pebble_32",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.034538143233262264,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        -0.2321254162369657,
+        -0.004457835545031982,
+        0.5101090691208395
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.084046025355665,
+        0.8460373505263177,
+        1.3271174902876268
+      ]
+    },
+    {
+      "name": "pebble_33",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.05553967143961895,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        1.4987317570304513,
+        0.00499285214782853,
+        0.36628485447307735
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.4017195688140718,
+        0.6295817401202464,
+        1.1892337137336693
+      ]
+    },
+    {
+      "name": "pebble_34",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04345019872710164,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -0.961408153871517,
+        -0.00044741057280426114,
+        0.25680233572212263
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.9884061488765407,
+        0.7524908490536327,
+        1.246291185888044
+      ]
+    },
+    {
+      "name": "pebble_35",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04853353117307538,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        -1.177143895151797,
+        0.0018400890278839205,
+        -0.305478889047164
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.041502229890622,
+        0.8063830599616989,
+        1.0661485622587865
+      ]
+    },
+    {
+      "name": "pebble_36",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04259870245584743,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_dark",
+      "position": [
+        0.9093161754239081,
+        -0.0008305838948686542,
+        0.2863125512689141
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0958018492682513,
+        0.6285176808575755,
+        1.296579006126202
+      ]
+    },
+    {
+      "name": "pebble_37",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04783014314032921,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        1.0192100938568516,
+        0.0015235644131481457,
+        -0.6557300137285755
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.9521153446631133,
+        0.6614608871849823,
+        1.1305898020031584
+      ]
+    },
+    {
+      "name": "pebble_38",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.038843630699567616,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        0.1374939011468721,
+        -0.002520366185194571,
+        -0.4873079104636167
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.1410760482604436,
+        0.5970133378363076,
+        1.278176096506986
+      ]
+    },
+    {
+      "name": "pebble_40",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.030793742366952467,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -1.7873609992265571,
+        -0.00614281593487139,
+        0.9433529289257522
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.1233740358401159,
+        0.7322943224942621,
+        1.1725791135127497
+      ]
+    },
+    {
+      "name": "pebble_41",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.03872979279740194,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_pale",
+      "position": [
+        -1.040010339633222,
+        -0.002571593241169127,
+        -0.6338712148877236
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.474362655471475,
+        0.5215559482746679,
+        1.0546486463066003
+      ]
+    },
+    {
+      "name": "pebble_43",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.04551824904818898,
+        "width_segments": 10,
+        "height_segments": 8
+      },
+      "material": "pebble_warm",
+      "position": [
+        -0.7503079109607427,
+        0.0004832120716850401,
+        0.291809875756888
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.3513948897130943,
+        0.7262741334303544,
+        1.1678485393406426
+      ]
+    },
+    {
+      "name": "hero_rail_left",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.095,
+        0.012,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_flange",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.042,
+        "depth": 0.18
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        -2.1,
+        0.021,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_web",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.12,
+        "depth": 0.052
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        -2.1,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_head",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.056,
+        "depth": 0.115
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -2.1,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_crown",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.056,
+        "radius_bottom": 0.056,
+        "height": 4.2,
+        "radial_segments": 16
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -2.1,
+        0.194,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        0.45,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_tip_head",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.06,
+        "depth": 0.12
+      },
+      "material": "rail_end_molten",
+      "position": [
+        -0.07,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_left_tip_web",
+      "parent": "hero_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.098,
+        "height": 0.122,
+        "depth": 0.056
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -0.049,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.095,
+        0.012,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_flange",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.042,
+        "depth": 0.18
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        2.1,
+        0.021,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_web",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.12,
+        "depth": 0.052
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        2.1,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_head",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.056,
+        "depth": 0.115
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        2.1,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_crown",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.056,
+        "radius_bottom": 0.056,
+        "height": 4.2,
+        "radial_segments": 16
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        2.1,
+        0.194,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        0.45,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_tip_head",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.06,
+        "depth": 0.12
+      },
+      "material": "rail_end_molten",
+      "position": [
+        0.07,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "hero_rail_right_tip_web",
+      "parent": "hero_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.098,
+        "height": 0.122,
+        "depth": 0.056
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        0.049,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.095,
+        0.012,
+        -1.42
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_flange",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.042,
+        "depth": 0.18
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        -2.1,
+        0.021,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_web",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.12,
+        "depth": 0.052
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        -2.1,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_head",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.056,
+        "depth": 0.115
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -2.1,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_crown",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.056,
+        "radius_bottom": 0.056,
+        "height": 4.2,
+        "radial_segments": 16
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -2.1,
+        0.194,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        0.45,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_tip_head",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.06,
+        "depth": 0.12
+      },
+      "material": "rail_end_molten",
+      "position": [
+        -0.07,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_left_tip_web",
+      "parent": "bg_rail_left",
+      "geometry": {
+        "type": "box",
+        "width": 0.098,
+        "height": 0.122,
+        "depth": 0.056
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        -0.049,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.095,
+        0.012,
+        -1.42
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_flange",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.042,
+        "depth": 0.18
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        2.1,
+        0.021,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_web",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.12,
+        "depth": 0.052
+      },
+      "material": "rail_hot_magenta",
+      "position": [
+        2.1,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_head",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 4.2,
+        "height": 0.056,
+        "depth": 0.115
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        2.1,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_crown",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.056,
+        "radius_bottom": 0.056,
+        "height": 4.2,
+        "radial_segments": 16
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        2.1,
+        0.194,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        0.45,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_tip_head",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.14,
+        "height": 0.06,
+        "depth": 0.12
+      },
+      "material": "rail_end_molten",
+      "position": [
+        0.07,
+        0.178,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "bg_rail_right_tip_web",
+      "parent": "bg_rail_right",
+      "geometry": {
+        "type": "box",
+        "width": 0.098,
+        "height": 0.122,
+        "depth": 0.056
+      },
+      "material": "rail_hot_gold",
+      "position": [
+        0.049,
+        0.095,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "green_toolbox",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        -0.82,
+        -0.04,
+        -2.18
+      ],
+      "rotation": [
+        0.0,
+        -0.32,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_body",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.76,
+        "height": 0.3,
+        "depth": 0.36
+      },
+      "material": "toolbox_green",
+      "position": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_trim_band",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.78,
+        "height": 0.04,
+        "depth": 0.38
+      },
+      "material": "toolbox_green_dark",
+      "position": [
+        0.0,
+        0.28,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_lid",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.79,
+        "height": 0.09,
+        "depth": 0.39
+      },
+      "material": "toolbox_green",
+      "position": [
+        0.0,
+        0.335,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_lid_ridge",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.72,
+        "height": 0.05,
+        "depth": 0.24
+      },
+      "material": "toolbox_green_dark",
+      "position": [
+        0.0,
+        0.39,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_latch_l",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.08,
+        "depth": 0.025
+      },
+      "material": "brass_trim",
+      "position": [
+        -0.22,
+        0.27,
+        0.19
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_latch_r",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.08,
+        "depth": 0.025
+      },
+      "material": "brass_trim",
+      "position": [
+        0.22,
+        0.27,
+        0.19
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_handle_post_l",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.035,
+        "height": 0.09,
+        "depth": 0.035
+      },
+      "material": "iron_dark",
+      "position": [
+        -0.12,
+        0.44,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_handle_post_r",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "box",
+        "width": 0.035,
+        "height": 0.09,
+        "depth": 0.035
+      },
+      "material": "iron_dark",
+      "position": [
+        0.12,
+        0.44,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "toolbox_handle_bar",
+      "parent": "green_toolbox",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.022,
+        "radius_bottom": 0.022,
+        "height": 0.28,
+        "radial_segments": 12
+      },
+      "material": "brass_trim",
+      "position": [
+        0.0,
+        0.48,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermometer_prop",
+      "parent": null,
+      "geometry": null,
+      "material": null,
+      "position": [
+        0.74,
+        -0.04,
+        -2.02
+      ],
+      "rotation": [
+        0.0,
+        0.18,
+        -0.04
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_frame",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.24,
+        "height": 1.08,
+        "depth": 0.045
+      },
+      "material": "thermo_red",
+      "position": [
+        0.0,
+        0.54,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_plate",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.18,
+        "height": 0.96,
+        "depth": 0.028
+      },
+      "material": "thermo_white",
+      "position": [
+        0.0,
+        0.55,
+        0.022
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_top_cap",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.12,
+        "radius_bottom": 0.12,
+        "height": 0.046,
+        "radial_segments": 20
+      },
+      "material": "thermo_red",
+      "position": [
+        0.0,
+        1.08,
+        0.0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_bulb",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.088,
+        "width_segments": 18,
+        "height_segments": 12
+      },
+      "material": "thermo_red",
+      "position": [
+        0.0,
+        0.16,
+        0.055
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_column",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "cylinder",
+        "radius_top": 0.026,
+        "radius_bottom": 0.026,
+        "height": 0.78,
+        "radial_segments": 14
+      },
+      "material": "thermo_red",
+      "position": [
+        0.0,
+        0.58,
+        0.048
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_0",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.28,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_0",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.28,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_1",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.36500000000000005,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_1",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.36500000000000005,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_2",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.45000000000000007,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_2",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.45000000000000007,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_3",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.535,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_3",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.535,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_4",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.6200000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_4",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.6200000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_5",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.7050000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_5",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.7050000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_6",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.79,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_6",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.79,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_7",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.8750000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_7",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.036,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.8750000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_l_8",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        -0.055,
+        0.9600000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "thermo_tick_r_8",
+      "parent": "thermometer_prop",
+      "geometry": {
+        "type": "box",
+        "width": 0.055,
+        "height": 0.012,
+        "depth": 0.012
+      },
+      "material": "thermo_tick",
+      "position": [
+        0.055,
+        0.9600000000000001,
+        0.038
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_wall_low",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 24.0,
+        "height": 2.2,
+        "depth": 2.0
+      },
+      "material": "canyon_terracotta",
+      "position": [
+        0.0,
+        0.9,
+        -6.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_wall_mid",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 26.0,
+        "height": 2.8,
+        "depth": 2.4
+      },
+      "material": "canyon_ochre",
+      "position": [
+        -1.5,
+        3.1,
+        -7.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_wall_high",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 28.0,
+        "height": 3.4,
+        "depth": 2.8
+      },
+      "material": "canyon_deep",
+      "position": [
+        2.2,
+        5.6,
+        -8.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_butte_l",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 5.5,
+        "height": 4.8,
+        "depth": 3.2
+      },
+      "material": "canyon_terracotta",
+      "position": [
+        -4.2,
+        2.3,
+        -5.8
+      ],
+      "rotation": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "canyon_butte_r",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 6.0,
+        "height": 5.4,
+        "depth": 3.2
+      },
+      "material": "canyon_sand",
+      "position": [
+        4.6,
+        2.5,
+        -6.1
+      ],
+      "rotation": [
+        0.0,
+        -0.14,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "target": "hero_rail_left",
+      "property": "position",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.2,
+        4.5,
+        6.8,
+        8.5,
+        9.0
+      ],
+      "values": [
+        [
+          -0.095,
+          0.012,
+          0.0
+        ],
+        [
+          -0.072,
+          0.012,
+          0.0
+        ],
+        [
+          -0.044,
+          0.012,
+          0.0
+        ],
+        [
+          -0.019,
+          0.012,
+          0.0
+        ],
+        [
+          -0.005,
+          0.012,
+          0.0
+        ],
+        [
+          -0.004,
+          0.012,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "hero_rail_right",
+      "property": "position",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.2,
+        4.5,
+        6.8,
+        8.5,
+        9.0
+      ],
+      "values": [
+        [
+          0.095,
+          0.012,
+          0.0
+        ],
+        [
+          0.072,
+          0.012,
+          0.0
+        ],
+        [
+          0.044,
+          0.012,
+          0.0
+        ],
+        [
+          0.019,
+          0.012,
+          0.0
+        ],
+        [
+          0.005,
+          0.012,
+          0.0
+        ],
+        [
+          0.004,
+          0.012,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "bg_rail_left",
+      "property": "position",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.2,
+        4.5,
+        6.8,
+        8.5,
+        9.0
+      ],
+      "values": [
+        [
+          -0.095,
+          0.012,
+          -1.42
+        ],
+        [
+          -0.072,
+          0.012,
+          -1.42
+        ],
+        [
+          -0.044,
+          0.012,
+          -1.42
+        ],
+        [
+          -0.019,
+          0.012,
+          -1.42
+        ],
+        [
+          -0.005,
+          0.012,
+          -1.42
+        ],
+        [
+          -0.004,
+          0.012,
+          -1.42
+        ]
+      ]
+    },
+    {
+      "target": "bg_rail_right",
+      "property": "position",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        2.2,
+        4.5,
+        6.8,
+        8.5,
+        9.0
+      ],
+      "values": [
+        [
+          0.095,
+          0.012,
+          -1.42
+        ],
+        [
+          0.072,
+          0.012,
+          -1.42
+        ],
+        [
+          0.044,
+          0.012,
+          -1.42
+        ],
+        [
+          0.019,
+          0.012,
+          -1.42
+        ],
+        [
+          0.005,
+          0.012,
+          -1.42
+        ],
+        [
+          0.004,
+          0.012,
+          -1.42
+        ]
+      ]
+    },
+    {
+      "target": "MacroGapCamera",
+      "property": "camera_pos",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        4.5,
+        9.0
+      ],
+      "values": [
+        [
+          -0.38,
+          0.56,
+          1.38
+        ],
+        [
+          0.04,
+          0.46,
+          1.18
+        ],
+        [
+          0.36,
+          0.38,
+          1.02
+        ]
+      ]
+    },
+    {
+      "target": "MacroGapCamera",
+      "property": "camera_target",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        4.5,
+        9.0
+      ],
+      "values": [
+        [
+          0.0,
+          0.16,
+          -0.05
+        ],
+        [
+          0.0,
+          0.16,
+          -0.02
+        ],
+        [
+          0.0,
+          0.16,
+          0.0
+        ]
+      ]
+    },
+    {
+      "target": "MacroGapCamera",
+      "property": "focus_dist",
+      "easing": "ease_in_out",
+      "times": [
+        0.0,
+        4.5,
+        9.0
+      ],
+      "values": [
+        1.45,
+        1.24,
+        1.08
+      ]
+    }
+  ]
+}

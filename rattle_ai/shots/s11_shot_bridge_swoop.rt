@@ -1,0 +1,143 @@
+// AnimeRattle AI-Native Module: s11_shot_bridge_swoop (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_bridge_swoop(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // Lighting
+    scene.ambient_sky = Color::new(0.35, 0.45, 0.65);
+    scene.ambient_ground = Color::new(0.15, 0.10, 0.08);
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.92, 0.8),
+        intensity: 2.5,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, -0.3, -0.7).normalize(),
+        color: Color::new(0.6, 0.7, 1.0),
+        intensity: 0.8,
+    };
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 8.0, 0.0),
+        color: Color::new(1.0, 0.85, 0.6),
+        intensity: 1.5,
+    });
+
+    // Materials
+    let rock_mat = pbr(Color::new(0.55, 0.35, 0.22), 0.9, 0.0, 1);
+    let rock_dark = pbr(Color::new(0.35, 0.22, 0.15), 0.95, 0.0, 2);
+    let steel_mat = pbr(Color::new(0.45, 0.48, 0.52), 0.4, 0.85, 0);
+    let wood_mat = pbr(Color::new(0.40, 0.28, 0.15), 0.8, 0.0, 3);
+    let rust_mat = pbr(Color::new(0.60, 0.30, 0.15), 0.7, 0.3, 4);
+
+    // Canyon walls - left side
+    let mut i = 0.0;
+    while i < 60.0 {
+        let h = 12.0 + 6.0 * fract(i * 0.17 + 0.3);
+        let z_off = 2.0 * fract(i * 0.31);
+        let xf = xf_at(Vec3::new(-14.0 + z_off, h * 0.5 - 2.0, i - 30.0), 0.0, 0.0, 0.0);
+        add_box(&mut scene, xf, 8.0, h, 4.0, rock_mat);
+        i += 3.5;
+    }
+
+    // Canyon walls - right side
+    i = 0.0;
+    while i < 60.0 {
+        let h = 14.0 + 5.0 * fract(i * 0.19 + 0.7);
+        let z_off = 2.5 * fract(i * 0.27 + 0.5);
+        let xf = xf_at(Vec3::new(14.0 - z_off, h * 0.5 - 2.0, i - 30.0), 0.0, 0.0, 0.0);
+        add_box(&mut scene, xf, 8.0, h, 4.0, rock_dark);
+        i += 3.5;
+    }
+
+    // Canyon floor
+    let floor_mat = pbr(Color::new(0.25, 0.18, 0.12), 0.95, 0.0, 5);
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -4.0, 0.0), 0.0, 0.0, 0.0), 20.0, 2.0, 70.0, floor_mat);
+
+    // River at bottom
+    let water_mat = pbr(Color::new(0.15, 0.30, 0.45), 0.1, 0.2, 0);
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -2.8, 0.0), 0.0, 0.0, 0.0), 4.0, 0.3, 70.0, water_mat);
+
+    // Bridge deck
+    let deck_y = 6.0;
+    add_box(&mut scene, xf_at(Vec3::new(0.0, deck_y, 0.0), 0.0, 0.0, 0.0), 5.0, 0.4, 50.0, wood_mat);
+
+    // Bridge support pillars (trestle legs)
+    let mut z = -22.0;
+    while z <= 22.0 {
+        // Left leg
+        let leg_h = deck_y + 2.0;
+        add_box(&mut scene, xf_at(Vec3::new(-2.0, deck_y * 0.5 - 1.0, z), 0.0, 0.0, 0.0), 0.5, leg_h, 0.5, steel_mat);
+        // Right leg
+        add_box(&mut scene, xf_at(Vec3::new(2.0, deck_y * 0.5 - 1.0, z), 0.0, 0.0, 0.0), 0.5, leg_h, 0.5, steel_mat);
+        // Cross bracing
+        add_box(&mut scene, xf_at(Vec3::new(0.0, deck_y * 0.3, z), 0.0, 0.0, 0.0), 4.5, 0.3, 0.3, rust_mat);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, deck_y * 0.65, z), 0.0, 0.0, 0.0), 4.5, 0.3, 0.3, rust_mat);
+        // Diagonal braces (approximated with rotated boxes)
+        add_box(&mut scene, xf_at(Vec3::new(-1.0, deck_y * 0.45, z), 0.0, 0.0, 0.4), 0.25, 4.0, 0.25, steel_mat);
+        add_box(&mut scene, xf_at(Vec3::new(1.0, deck_y * 0.45, z), 0.0, 0.0, -0.4), 0.25, 4.0, 0.25, steel_mat);
+        z += 4.0;
+    }
+
+    // Side railings
+    let mut rz = -24.0;
+    while rz <= 24.0 {
+        add_box(&mut scene, xf_at(Vec3::new(-2.4, deck_y + 0.8, rz), 0.0, 0.0, 0.0), 0.15, 1.2, 0.15, steel_mat);
+        add_box(&mut scene, xf_at(Vec3::new(2.4, deck_y + 0.8, rz), 0.0, 0.0, 0.0), 0.15, 1.2, 0.15, steel_mat);
+        rz += 2.0;
+    }
+    // Railing bars
+    add_box(&mut scene, xf_at(Vec3::new(-2.4, deck_y + 1.3, 0.0), 0.0, 0.0, 0.0), 0.1, 0.1, 50.0, steel_mat);
+    add_box(&mut scene, xf_at(Vec3::new(2.4, deck_y + 1.3, 0.0), 0.0, 0.0, 0.0), 0.1, 0.1, 50.0, steel_mat);
+
+    // Overhead truss arches
+    let mut az = -20.0;
+    while az <= 20.0 {
+        add_box(&mut scene, xf_at(Vec3::new(0.0, deck_y + 3.5, az), 0.0, 0.0, 0.0), 5.5, 0.3, 0.3, rust_mat);
+        add_box(&mut scene, xf_at(Vec3::new(-2.6, deck_y + 2.0, az), 0.0, 0.0, 0.0), 0.3, 3.0, 0.3, rust_mat);
+        add_box(&mut scene, xf_at(Vec3::new(2.6, deck_y + 2.0, az), 0.0, 0.0, 0.0), 0.3, 3.0, 0.3, rust_mat);
+        az += 5.0;
+    }
+
+    // Camera swoop: starts below bridge looking up, arcs over and along
+    let angle = t * PI * 1.2 - 0.3;
+    let radius = 18.0 - 6.0 * t;
+    let cam_x = radius * angle_sin(angle);
+    let cam_y = 2.0 + 14.0 * t + 3.0 * angle_cos(angle * 0.7);
+    let cam_z = -20.0 + 40.0 * t;
+
+    let eye = Vec3::new(cam_x, cam_y, cam_z);
+    let target = Vec3::new(0.0, deck_y + 1.0, cam_z + 8.0);
+
+    let camera = Camera::perspective(62.0, 1.78)
+        .with_position(eye)
+        .with_target(target);
+
+    (scene, camera)
+}
+
+fn angle_sin(x: f64) -> f64 {
+    // Taylor series sin approximation
+    let mut val = x;
+    let mut term = x;
+    let mut i = 1.0;
+    while i < 20.0 {
+        term = term * (-1.0) * x * x / (2.0 * i * (2.0 * i + 1.0));
+        val = val + term;
+        i += 1.0;
+    }
+    val
+}
+
+fn angle_cos(x: f64) -> f64 {
+    // Taylor series cos approximation
+    let mut val = 1.0;
+    let mut term = 1.0;
+    let mut i = 1.0;
+    while i < 20.0 {
+        term = term * (-1.0) * x * x / ((2.0 * i - 1.0) * (2.0 * i));
+        val = val + term;
+        i += 1.0;
+    }
+    val
+}

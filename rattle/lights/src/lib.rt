@@ -1,0 +1,751 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Analytic light types and a turnkey studio lighting environment.
+//!
+//! Directions are the direction light travels (from the fixture toward the
+//! scene); point and spot intensities use physically based inverse-power falloff
+//! with an optional distance cutoff. `RectAreaLight` is the softbox primitive
+//! used by `StudioEnvironment`.
+
+#![dialect(Rust)]
+
+use rattle_math::{Color, Vec3, clamp};
+
+fn text_from(value: &str) -> String {
+    let mut text = String::new();
+    text.push_str(value);
+    text
+}
+
+fn clamp01(value: f64) -> f64 {
+    clamp(value, 0.0, 1.0)
+}
+
+/// Energy-conserving window for a light with a finite range.
+fn distance_window(distance: f64, range: f64) -> f64 {
+    if range <= 0.0 {
+        1.0
+    } else if distance >= range {
+        0.0
+    } else {
+        let ratio = distance / range;
+        let ratio2 = ratio * ratio;
+        let window = 1.0 - ratio2 * ratio2;
+        window * window
+    }
+}
+
+fn inverse_power(distance: f64, decay: f64) -> f64 {
+    let d = distance.max(1e-4);
+    if decay <= 0.0 { 1.0 } else { 1.0 / d.powf(decay) }
+}
+
+// ---------------------------------------------------------------------------
+// DirectionalLight
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct DirectionalLight {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vec3,
+    /// Direction light travels (from light to scene), not necessarily unit.
+    pub direction: Vec3,
+    pub cast_shadow: bool,
+    pub shadow_bias: f64,
+    pub shadow_normal_bias: f64,
+    /// Angular radius of the sun/softbox in radians for penumbra shading.
+    pub radius: f64,
+}
+
+impl DirectionalLight {
+    pub fn new(color: Color, intensity: f64) -> Self {
+        DirectionalLight {
+            color,
+            intensity,
+            position: Vec3::new(0.0, 5.0, 0.0),
+            direction: Vec3::new(0.0, -1.0, 0.0),
+            cast_shadow: true,
+            shadow_bias: 0.001,
+            shadow_normal_bias: 0.02,
+            radius: 0.02,
+        }
+    }
+
+    pub fn with_direction(mut self, direction: Vec3) -> Self {
+        self.direction = direction.normalize_or(Vec3::new(0.0, -1.0, 0.0));
+        self
+    }
+
+    pub fn with_position(mut self, position: Vec3) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn with_radius(mut self, radius: f64) -> Self {
+        self.radius = radius.max(0.0);
+        self
+    }
+
+    pub fn with_shadows(mut self, cast_shadow: bool) -> Self {
+        self.cast_shadow = cast_shadow;
+        self
+    }
+
+    /// Unit direction light travels.
+    pub fn travel_direction(&self) -> Vec3 {
+        self.direction.normalize_or(Vec3::new(0.0, -1.0, 0.0))
+    }
+
+    /// Unit direction from a surface toward the light.
+    pub fn to_light(&self) -> Vec3 {
+        self.travel_direction().negate()
+    }
+
+    pub fn radiance(&self) -> Color {
+        self.color.scale(self.intensity)
+    }
+
+    pub fn irradiance(&self, normal: Vec3) -> Color {
+        let n_dot_l = normal.normalize().dot(self.to_light()).max(0.0);
+        self.radiance().scale(n_dot_l)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PointLight
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct PointLight {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vec3,
+    /// Maximum range; 0 means unbounded.
+    pub distance: f64,
+    pub decay: f64,
+    pub cast_shadow: bool,
+    pub shadow_bias: f64,
+    pub radius: f64,
+}
+
+impl PointLight {
+    pub fn new(color: Color, intensity: f64, position: Vec3) -> Self {
+        PointLight {
+            color,
+            intensity,
+            position,
+            distance: 0.0,
+            decay: 2.0,
+            cast_shadow: true,
+            shadow_bias: 0.001,
+            radius: 0.0,
+        }
+    }
+
+    pub fn with_distance(mut self, distance: f64, decay: f64) -> Self {
+        self.distance = distance.max(0.0);
+        self.decay = decay.max(0.0);
+        self
+    }
+
+    pub fn with_radius(mut self, radius: f64) -> Self {
+        self.radius = radius.max(0.0);
+        self
+    }
+
+    pub fn with_shadows(mut self, cast_shadow: bool) -> Self {
+        self.cast_shadow = cast_shadow;
+        self
+    }
+
+    /// Attenuated intensity at `distance_from_light`.
+    pub fn intensity_at(&self, distance_from_light: f64) -> f64 {
+        let d = distance_from_light.max(0.0);
+        self.intensity
+            * inverse_power(d, self.decay)
+            * distance_window(d, self.distance)
+    }
+
+    pub fn radiance_at(&self, distance_from_light: f64) -> Color {
+        self.color.scale(self.intensity_at(distance_from_light))
+    }
+
+    pub fn direction_to(&self, point: Vec3) -> Vec3 {
+        self.position.sub(point).normalize_or(Vec3::UNIT_Y)
+    }
+
+    pub fn irradiance_at(&self, point: Vec3, normal: Vec3) -> Color {
+        let to_light = self.position.sub(point);
+        let dist = to_light.length();
+        if dist < 1e-9 {
+            return Color::BLACK;
+        }
+        let l = to_light.scale(1.0 / dist);
+        let n_dot_l = normal.normalize().dot(l).max(0.0);
+        self.radiance_at(dist).scale(n_dot_l)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SpotLight
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct SpotLight {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vec3,
+    pub target: Vec3,
+    /// Direction light travels (from light to scene).
+    pub direction: Vec3,
+    /// Maximum cone half-angle in radians.
+    pub angle: f64,
+    /// Soft edge fraction in `[0, 1]`.
+    pub penumbra: f64,
+    pub distance: f64,
+    pub decay: f64,
+    pub cast_shadow: bool,
+    pub shadow_bias: f64,
+    pub radius: f64,
+}
+
+impl SpotLight {
+    pub fn new(color: Color, intensity: f64, position: Vec3, target: Vec3) -> Self {
+        let direction = target.sub(position).normalize_or(Vec3::new(0.0, -1.0, 0.0));
+        SpotLight {
+            color,
+            intensity,
+            position,
+            target,
+            direction,
+            angle: 1.0471975511965976,
+            penumbra: 0.0,
+            distance: 0.0,
+            decay: 2.0,
+            cast_shadow: true,
+            shadow_bias: 0.001,
+            radius: 0.0,
+        }
+    }
+
+    pub fn with_angle(mut self, angle: f64, penumbra: f64) -> Self {
+        self.angle = clamp(angle, 0.001, 1.5533430342749532);
+        self.penumbra = clamp01(penumbra);
+        self
+    }
+
+    pub fn with_distance(mut self, distance: f64, decay: f64) -> Self {
+        self.distance = distance.max(0.0);
+        self.decay = decay.max(0.0);
+        self
+    }
+
+    pub fn aim_at(&mut self, target: Vec3) {
+        self.target = target;
+        self.direction = target.sub(self.position).normalize_or(Vec3::new(0.0, -1.0, 0.0));
+    }
+
+    pub fn travel_direction(&self) -> Vec3 {
+        self.direction.normalize_or(Vec3::new(0.0, -1.0, 0.0))
+    }
+
+    /// Cone attenuation for a cosine between the axis and the direction to the
+    /// receiver.
+    pub fn cone_attenuation(&self, cos_angle: f64) -> f64 {
+        let cos_outer = self.angle.cos();
+        let inner_angle = self.angle * (1.0 - self.penumbra);
+        let cos_inner = inner_angle.cos();
+        if cos_angle <= cos_outer {
+            0.0
+        } else if cos_angle >= cos_inner {
+            1.0
+        } else {
+            let denom = (cos_inner - cos_outer).max(1e-6);
+            let t = (cos_angle - cos_outer) / denom;
+            t * t * (3.0 - 2.0 * t)
+        }
+    }
+
+    pub fn intensity_at(&self, distance_from_light: f64, cos_angle: f64) -> f64 {
+        let d = distance_from_light.max(0.0);
+        self.intensity
+            * inverse_power(d, self.decay)
+            * distance_window(d, self.distance)
+            * self.cone_attenuation(cos_angle)
+    }
+
+    pub fn radiance_at(&self, distance_from_light: f64, cos_angle: f64) -> Color {
+        self.color.scale(self.intensity_at(distance_from_light, cos_angle))
+    }
+
+    pub fn irradiance_at(&self, point: Vec3, normal: Vec3) -> Color {
+        let to_point = point.sub(self.position);
+        let dist = to_point.length();
+        if dist < 1e-9 {
+            return Color::BLACK;
+        }
+        let l_dir = to_point.scale(1.0 / dist);
+        let cos_angle = l_dir.dot(self.travel_direction());
+        let n_dot_l = normal.normalize().dot(l_dir.negate()).max(0.0);
+        self.radiance_at(dist, cos_angle).scale(n_dot_l)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RectAreaLight (studio softbox)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct RectAreaLight {
+    pub color: Color,
+    pub intensity: f64,
+    pub width: f64,
+    pub height: f64,
+    pub position: Vec3,
+    pub target: Vec3,
+    pub up: Vec3,
+    pub two_sided: bool,
+    pub cast_shadow: bool,
+    pub shadow_bias: f64,
+}
+
+impl RectAreaLight {
+    pub fn new(color: Color, intensity: f64, width: f64, height: f64) -> Self {
+        RectAreaLight {
+            color,
+            intensity,
+            width: width.max(1e-4),
+            height: height.max(1e-4),
+            position: Vec3::new(0.0, 3.0, 2.0),
+            target: Vec3::ZERO,
+            up: Vec3::UNIT_Y,
+            two_sided: false,
+            cast_shadow: false,
+            shadow_bias: 0.001,
+        }
+    }
+
+    pub fn with_position(mut self, position: Vec3) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn with_target(mut self, target: Vec3) -> Self {
+        self.target = target;
+        self
+    }
+
+    pub fn with_size(mut self, width: f64, height: f64) -> Self {
+        self.width = width.max(1e-4);
+        self.height = height.max(1e-4);
+        self
+    }
+
+    pub fn look_at(&mut self, target: Vec3) {
+        self.target = target;
+    }
+
+    /// Direction of emission (front face normal, from the light to the target).
+    pub fn normal(&self) -> Vec3 {
+        self.target.sub(self.position).normalize_or(Vec3::new(0.0, -1.0, 0.0))
+    }
+
+    /// Horizontal axis of the emitting rectangle.
+    pub fn right_axis(&self) -> Vec3 {
+        let normal = self.normal();
+        let mut right = self.up.cross(normal);
+        if right.length_squared() < 1e-12 {
+            let fallback = if normal.y.abs() > 0.9 { Vec3::UNIT_Z } else { Vec3::UNIT_Y };
+            right = fallback.cross(normal);
+        }
+        right.normalize_or(Vec3::UNIT_X)
+    }
+
+    /// Vertical axis of the emitting rectangle.
+    pub fn up_axis(&self) -> Vec3 {
+        let normal = self.normal();
+        let right = self.right_axis();
+        right.cross(normal).normalize_or(Vec3::UNIT_Y)
+    }
+
+    pub fn area(&self) -> f64 {
+        self.width * self.height
+    }
+
+    /// Point on the rectangle for `(u, v)` in `[0, 1]^2`.
+    pub fn sample_point(&self, u: f64, v: f64) -> Vec3 {
+        let su = (u - 0.5) * self.width;
+        let sv = (v - 0.5) * self.height;
+        self.position
+            .add(self.right_axis().scale(su))
+            .add(self.up_axis().scale(sv))
+    }
+
+    pub fn radiance(&self) -> Color {
+        self.color.scale(self.intensity)
+    }
+
+    pub fn power(&self) -> f64 {
+        self.intensity * self.area() * 3.141592653589793
+    }
+
+    pub fn irradiance_from(&self, point: Vec3, normal: Vec3, sample_u: f64, sample_v: f64) -> Color {
+        let sample = self.sample_point(sample_u, sample_v);
+        let to_light = sample.sub(point);
+        let dist = to_light.length();
+        if dist < 1e-9 {
+            return Color::BLACK;
+        }
+        let l = to_light.scale(1.0 / dist);
+        let n_dot_l = normal.normalize().dot(l);
+        let facing = if self.two_sided { 1.0 } else { l.dot(self.normal()) };
+        if n_dot_l <= 0.0 || (facing <= 0.0) {
+            return Color::BLACK;
+        }
+        let solid_angle = (self.area() * l.dot(self.normal()).abs()) / (dist * dist);
+        self.radiance().scale(n_dot_l * solid_angle)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HemisphereLight
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct HemisphereLight {
+    pub sky_color: Color,
+    pub ground_color: Color,
+    pub intensity: f64,
+    pub position: Vec3,
+    pub up: Vec3,
+}
+
+impl HemisphereLight {
+    pub fn new(sky_color: Color, ground_color: Color, intensity: f64) -> Self {
+        HemisphereLight {
+            sky_color,
+            ground_color,
+            intensity,
+            position: Vec3::new(0.0, 10.0, 0.0),
+            up: Vec3::UNIT_Y,
+        }
+    }
+
+    pub fn irradiance(&self, normal: Vec3) -> Color {
+        let axis = self.up.normalize_or(Vec3::UNIT_Y);
+        let t = clamp01(0.5 * (normal.normalize().dot(axis) + 1.0));
+        self.ground_color.lerp(self.sky_color, t).scale(self.intensity)
+    }
+
+    pub fn radiance_in(&self, direction: Vec3) -> Color {
+        self.irradiance(direction)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unified Light enum
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub enum Light {
+    Directional(DirectionalLight),
+    Point(PointLight),
+    Spot(SpotLight),
+    RectArea(RectAreaLight),
+    Hemisphere(HemisphereLight),
+}
+
+impl Light {
+    pub fn directional(light: DirectionalLight) -> Self {
+        Light::Directional(light)
+    }
+
+    pub fn point(light: PointLight) -> Self {
+        Light::Point(light)
+    }
+
+    pub fn spot(light: SpotLight) -> Self {
+        Light::Spot(light)
+    }
+
+    pub fn rect_area(light: RectAreaLight) -> Self {
+        Light::RectArea(light)
+    }
+
+    pub fn hemisphere(light: HemisphereLight) -> Self {
+        Light::Hemisphere(light)
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Light::Directional(_) => "directional",
+            Light::Point(_) => "point",
+            Light::Spot(_) => "spot",
+            Light::RectArea(_) => "rect_area",
+            Light::Hemisphere(_) => "hemisphere",
+        }
+    }
+
+    pub fn color(&self) -> Color {
+        match self {
+            Light::Directional(l) => l.color,
+            Light::Point(l) => l.color,
+            Light::Spot(l) => l.color,
+            Light::RectArea(l) => l.color,
+            Light::Hemisphere(l) => l.sky_color,
+        }
+    }
+
+    pub fn intensity(&self) -> f64 {
+        match self {
+            Light::Directional(l) => l.intensity,
+            Light::Point(l) => l.intensity,
+            Light::Spot(l) => l.intensity,
+            Light::RectArea(l) => l.intensity,
+            Light::Hemisphere(l) => l.intensity,
+        }
+    }
+
+    pub fn set_intensity(&mut self, intensity: f64) {
+        match self {
+            Light::Directional(l) => l.intensity = intensity,
+            Light::Point(l) => l.intensity = intensity,
+            Light::Spot(l) => l.intensity = intensity,
+            Light::RectArea(l) => l.intensity = intensity,
+            Light::Hemisphere(l) => l.intensity = intensity,
+        }
+    }
+
+    pub fn position(&self) -> Vec3 {
+        match self {
+            Light::Directional(l) => l.position,
+            Light::Point(l) => l.position,
+            Light::Spot(l) => l.position,
+            Light::RectArea(l) => l.position,
+            Light::Hemisphere(l) => l.position,
+        }
+    }
+
+    pub fn cast_shadow(&self) -> bool {
+        match self {
+            Light::Directional(l) => l.cast_shadow,
+            Light::Point(l) => l.cast_shadow,
+            Light::Spot(l) => l.cast_shadow,
+            Light::RectArea(l) => l.cast_shadow,
+            Light::Hemisphere(_) => false,
+        }
+    }
+
+    pub fn travels_along(&self) -> Option<Vec3> {
+        match self {
+            Light::Directional(l) => Some(l.travel_direction()),
+            Light::Spot(l) => Some(l.travel_direction()),
+            Light::RectArea(l) => Some(l.normal()),
+            Light::Point(_) => None,
+            Light::Hemisphere(_) => None,
+        }
+    }
+
+    pub fn radiance(&self) -> Color {
+        match self {
+            Light::Directional(l) => l.radiance(),
+            Light::Point(l) => l.color.scale(l.intensity),
+            Light::Spot(l) => l.color.scale(l.intensity),
+            Light::RectArea(l) => l.radiance(),
+            Light::Hemisphere(l) => l.sky_color.scale(l.intensity),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// StudioEnvironment
+// ---------------------------------------------------------------------------
+
+/// A complete photographic studio rig. All presets are deterministic, with
+/// softbox fixtures sized relative to a human-scale subject near the origin.
+#[derive(Clone)]
+pub struct StudioEnvironment {
+    pub key: RectAreaLight,
+    pub fill: RectAreaLight,
+    pub rim: RectAreaLight,
+    pub overhead: RectAreaLight,
+    pub ambient: HemisphereLight,
+    pub background: Color,
+    pub exposure: f64,
+    pub preset_name: String,
+}
+
+impl StudioEnvironment {
+    /// Classic three-point lighting with a soft key, cool fill and warm rim.
+    pub fn three_point() -> Self {
+        let warm = Color::srgb(1.0, 0.94, 0.86);
+        let cool = Color::srgb(0.78, 0.86, 1.0);
+        let white = Color::srgb(1.0, 1.0, 1.0);
+        let key = RectAreaLight::new(warm, 9.0, 2.0, 2.0)
+            .with_position(Vec3::new(-2.6, 3.6, 3.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let fill = RectAreaLight::new(cool, 2.6, 2.4, 2.4)
+            .with_position(Vec3::new(3.4, 2.0, 2.2))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let rim = RectAreaLight::new(warm, 6.5, 1.6, 2.2)
+            .with_position(Vec3::new(0.4, 3.0, -3.6))
+            .with_target(Vec3::new(0.0, 1.1, 0.0));
+        let overhead = RectAreaLight::new(white, 0.8, 4.0, 4.0)
+            .with_position(Vec3::new(0.0, 4.6, 0.0))
+            .with_target(Vec3::new(0.0, 0.0, 0.0));
+        StudioEnvironment {
+            key,
+            fill,
+            rim,
+            overhead,
+            ambient: HemisphereLight::new(
+                Color::srgb(0.55, 0.66, 0.85),
+                Color::srgb(0.16, 0.14, 0.12),
+                0.35,
+            ),
+            background: Color::srgb(0.025, 0.03, 0.04),
+            exposure: 1.0,
+            preset_name: text_from("three_point"),
+        }
+    }
+
+    /// A large frontal softbox with a broad wrap and gentle shadowing.
+    pub fn softbox() -> Self {
+        let white = Color::srgb(1.0, 0.98, 0.95);
+        let key = RectAreaLight::new(white, 7.0, 3.6, 3.0)
+            .with_position(Vec3::new(-0.8, 3.2, 3.8))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let fill = RectAreaLight::new(Color::srgb(0.9, 0.95, 1.0), 3.2, 3.0, 2.5)
+            .with_position(Vec3::new(2.8, 1.8, 3.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let rim = RectAreaLight::new(Color::srgb(1.0, 0.96, 0.9), 4.5, 2.2, 1.8)
+            .with_position(Vec3::new(-1.8, 2.8, -3.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let overhead = RectAreaLight::new(white, 1.6, 5.0, 5.0)
+            .with_position(Vec3::new(0.0, 4.2, 0.0))
+            .with_target(Vec3::new(0.0, 0.0, 0.0));
+        StudioEnvironment {
+            key,
+            fill,
+            rim,
+            overhead,
+            ambient: HemisphereLight::new(
+                Color::srgb(0.85, 0.88, 0.95),
+                Color::srgb(0.2, 0.19, 0.18),
+                0.55,
+            ),
+            background: Color::srgb(0.08, 0.085, 0.09),
+            exposure: 1.0,
+            preset_name: text_from("softbox"),
+        }
+    }
+
+    /// Low warm sun-like key with cool sky fill.
+    pub fn golden_hour() -> Self {
+        let sun = Color::srgb(1.0, 0.72, 0.42);
+        let sky = Color::srgb(0.55, 0.7, 1.0);
+        let key = RectAreaLight::new(sun, 11.0, 1.2, 1.4)
+            .with_position(Vec3::new(-4.5, 2.4, 2.6))
+            .with_target(Vec3::new(0.0, 0.8, 0.0));
+        let fill = RectAreaLight::new(sky, 2.4, 4.0, 3.0)
+            .with_position(Vec3::new(3.8, 4.0, 2.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let rim = RectAreaLight::new(Color::srgb(1.0, 0.8, 0.55), 7.0, 1.0, 1.2)
+            .with_position(Vec3::new(-1.5, 2.0, -4.2))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let overhead = RectAreaLight::new(sky, 0.5, 5.0, 5.0)
+            .with_position(Vec3::new(0.0, 5.0, 0.0))
+            .with_target(Vec3::new(0.0, 0.0, 0.0));
+        StudioEnvironment {
+            key,
+            fill,
+            rim,
+            overhead,
+            ambient: HemisphereLight::new(
+                Color::srgb(0.6, 0.72, 0.95),
+                Color::srgb(0.28, 0.18, 0.1),
+                0.5,
+            ),
+            background: Color::srgb(0.16, 0.1, 0.06),
+            exposure: 1.05,
+            preset_name: text_from("golden_hour"),
+        }
+    }
+
+    /// Diffuse overcast daylight: dominated by the hemisphere and a huge top.
+    pub fn overcast() -> Self {
+        let grey = Color::srgb(0.86, 0.9, 0.96);
+        let key = RectAreaLight::new(grey, 4.0, 5.0, 5.0)
+            .with_position(Vec3::new(-1.0, 4.5, 2.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let fill = RectAreaLight::new(Color::srgb(0.92, 0.94, 1.0), 2.0, 5.0, 4.0)
+            .with_position(Vec3::new(2.0, 2.5, 3.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let rim = RectAreaLight::new(Color::srgb(0.95, 0.97, 1.0), 2.5, 4.0, 2.5)
+            .with_position(Vec3::new(0.0, 3.0, -4.0))
+            .with_target(Vec3::new(0.0, 1.0, 0.0));
+        let overhead = RectAreaLight::new(grey, 2.2, 7.0, 7.0)
+            .with_position(Vec3::new(0.0, 5.0, 0.0))
+            .with_target(Vec3::new(0.0, 0.0, 0.0));
+        StudioEnvironment {
+            key,
+            fill,
+            rim,
+            overhead,
+            ambient: HemisphereLight::new(
+                Color::srgb(0.82, 0.86, 0.93),
+                Color::srgb(0.36, 0.35, 0.34),
+                1.0,
+            ),
+            background: Color::srgb(0.24, 0.26, 0.29),
+            exposure: 1.0,
+            preset_name: text_from("overcast"),
+        }
+    }
+
+    /// Selects a preset by name, falling back to `three_point`.
+    pub fn from_preset(name: &str) -> Self {
+        if name == "softbox" {
+            StudioEnvironment::softbox()
+        } else if name == "golden_hour" {
+            StudioEnvironment::golden_hour()
+        } else if name == "overcast" {
+            StudioEnvironment::overcast()
+        } else {
+            StudioEnvironment::three_point()
+        }
+    }
+
+    pub fn lights(&self) -> Vec<Light> {
+        vec![
+            Light::RectArea(self.key.clone()),
+            Light::RectArea(self.fill.clone()),
+            Light::RectArea(self.rim.clone()),
+            Light::RectArea(self.overhead.clone()),
+            Light::Hemisphere(self.ambient.clone()),
+        ]
+    }
+
+    /// Re-aims every fixture at `target`.
+    pub fn aim_at(&mut self, target: Vec3) {
+        self.key.look_at(target);
+        self.fill.look_at(target);
+        self.rim.look_at(target);
+        self.overhead.look_at(target);
+    }
+
+    /// Scales all light intensities together.
+    pub fn scale_intensity(&mut self, factor: f64) {
+        self.key.intensity = self.key.intensity * factor;
+        self.fill.intensity = self.fill.intensity * factor;
+        self.rim.intensity = self.rim.intensity * factor;
+        self.overhead.intensity = self.overhead.intensity * factor;
+        self.ambient.intensity = self.ambient.intensity * factor;
+    }
+
+    /// Total radiant power approximate, useful for exposure calibration.
+    pub fn total_power(&self) -> f64 {
+        self.key.power() + self.fill.power() + self.rim.power() + self.overhead.power()
+    }
+}

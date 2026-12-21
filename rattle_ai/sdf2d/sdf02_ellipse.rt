@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: sdf02_ellipse (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_ellipse(px: f64, py: f64, rx: f64, ry: f64) -> f64 {
+    let ax = px / rx;
+    let ay = py / ry;
+    let k = (ax * ax + ay * ay).sqrt();
+    let bx = px / (rx * rx);
+    let by = py / (ry * ry);
+    let kb = (bx * bx + by * by).sqrt();
+    if kb > 0.0 {
+        k * (k - 1.0) / kb
+    } else {
+        -fmin(rx, ry)
+    }
+}
+
+fn sd2_ellipse_rotated(px: f64, py: f64, rx: f64, ry: f64, angle: f64) -> f64 {
+    let c = angle.cos();
+    let s = angle.sin();
+    let lx = px * c + py * s;
+    let ly = -px * s + py * c;
+    sd2_ellipse(lx, ly, rx, ry)
+}
+
+fn sd2_ellipse_ring(px: f64, py: f64, rx: f64, ry: f64, thickness: f64) -> f64 {
+    let outer = sd2_ellipse(px, py, rx, ry);
+    let inner = sd2_ellipse(px, py, rx - thickness, ry - thickness);
+    fmax(outer, -inner)
+}
+
+fn sd2_eye(px: f64, py: f64, rx: f64, ry: f64, pupil_r: f64) -> f64 {
+    let eye = sd2_ellipse(px, py, rx, ry);
+    let pupil = (px * px + py * py).sqrt() - pupil_r;
+    fmin(eye, pupil)
+}
+
+fn sd2_head_with_eyes(px: f64, py: f64, head_rx: f64, head_ry: f64, eye_sep: f64, eye_rx: f64, eye_ry: f64) -> f64 {
+    let head = sd2_ellipse(px, py, head_rx, head_ry);
+    let left_eye = sd2_ellipse(px - eye_sep, py - head_ry * 0.15, eye_rx, eye_ry);
+    let right_eye = sd2_ellipse(px + eye_sep, py - head_ry * 0.15, eye_rx, eye_ry);
+    fmin(head, fmin(left_eye, right_eye))
+}
+
+fn sd2_ellipse_gradient(px: f64, py: f64, rx: f64, ry: f64) -> Vec3 {
+    let eps = 0.0001;
+    let dx = sd2_ellipse(px + eps, py, rx, ry) - sd2_ellipse(px - eps, py, rx, ry);
+    let dy = sd2_ellipse(px, py + eps, rx, ry) - sd2_ellipse(px, py - eps, rx, ry);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len > 0.0 {
+        Vec3::new(dx / len, dy / len, 0.0)
+    } else {
+        Vec3::new(0.0, 0.0, 0.0)
+    }
+}
+
+fn sd2_ellipse_union(a: f64, b: f64, k: f64) -> f64 {
+    let h = fmax(k - fmax(a, b), 0.0) / k;
+    fmax(a, b) + h * h * k * 0.25
+}
+
+fn sd2_ellipse_subtract(a: f64, b: f64, k: f64) -> f64 {
+    let h = fmax(k + fmax(a, -b), 0.0) / k;
+    fmax(a, -b) - h * h * k * 0.25
+}

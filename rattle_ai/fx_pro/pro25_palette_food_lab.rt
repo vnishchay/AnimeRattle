@@ -1,0 +1,45 @@
+// AnimeRattle AI-Native Module: pro25_palette_food_lab (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn setup_food_lab_lights(scene: &mut Scene) {
+    // Cool clinical overhead key light — bright, slightly blue-white
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -1.0, 0.25).normalize(),
+        color: Color::new(0.92, 0.95, 1.0),
+        intensity: 2.8,
+    };
+
+    // Soft warm fill from the side to reveal food surface textures
+    scene.add_point_light(PointLight {
+        position: Vec3::new(4.0, 3.0, 2.0),
+        color: Color::new(1.0, 0.94, 0.85),
+        intensity: 1.4,
+    });
+
+    // Cool accent from behind-left for rim separation on specimens
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.6, -0.3, -0.8).normalize(),
+        color: Color::new(0.80, 0.88, 1.0),
+        intensity: 1.1,
+    };
+
+    // Tight overhead spot to simulate lab bench lamp
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 5.0, 0.0),
+        color: Color::new(1.0, 1.0, 0.97),
+        intensity: 2.0,
+    });
+
+    // Low warm bounce from below (reflective countertop simulation)
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.5, -0.5, 3.0),
+        color: Color::new(1.0, 0.90, 0.78),
+        intensity: 0.6,
+    });
+
+    // Cool ambient sky — sterile lab ceiling
+    scene.ambient_sky = Color::new(0.38, 0.42, 0.50);
+
+    // Slightly warm ground bounce — stainless steel / tile
+    scene.ambient_ground = Color::new(0.22, 0.20, 0.18);
+}

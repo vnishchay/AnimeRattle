@@ -1,0 +1,68 @@
+// AnimeRattle AI-Native Module: w04_rails_gapped (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_gapped_rails(scene: &mut Scene, gap_z: f64, gap_width: f64) {
+    let steel = pbr(Color::new(0.55, 0.55, 0.58), 0.35, 0.95, 0);
+    let brass = pbr(Color::new(0.85, 0.72, 0.35), 0.25, 0.90, 0);
+    let rail_len = 12.0;
+    let rail_h = 0.22;
+    let flange_w = 0.22;
+    let flange_t = 0.035;
+    let web_w = 0.06;
+    let gap_half = gap_width * 0.5;
+    let rail_positions = [-0.755_f64, 0.755_f64];
+    let mut i = 0;
+    while i < 2 {
+        let rx = rail_positions[i];
+        let seg_a_len = (gap_z - gap_half) + rail_len;
+        let seg_a_cz = (gap_z - gap_half) - rail_len * 0.5;
+        let xf_a = xf_at(Vec3::new(rx, 0.0, seg_a_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_a, flange_w, flange_t, seg_a_len, steel);
+        let xf_at2 = xf_at(Vec3::new(rx, rail_h * 0.5, seg_a_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_at2, flange_w, flange_t, seg_a_len, steel);
+        let xf_web = xf_at(Vec3::new(rx, rail_h * 0.5, seg_a_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_web, web_w, rail_h - flange_t * 2.0, seg_a_len, steel);
+        let seg_b_len = rail_len - (gap_z + gap_half);
+        let seg_b_cz = (gap_z + gap_half) + seg_b_len * 0.5;
+        let xf_b = xf_at(Vec3::new(rx, 0.0, seg_b_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_b, flange_w, flange_t, seg_b_len, steel);
+        let xf_b2 = xf_at(Vec3::new(rx, rail_h * 0.5, seg_b_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_b2, flange_w, flange_t, seg_b_len, steel);
+        let xf_bweb = xf_at(Vec3::new(rx, rail_h * 0.5, seg_b_cz), 0.0, 0.0, 0.0);
+        add_box(scene, xf_bweb, web_w, rail_h - flange_t * 2.0, seg_b_len, steel);
+        let fp_len = 0.55;
+        let fp_h = rail_h * 0.7;
+        let fp_t = 0.025;
+        let fp_offset = fp_len * 0.5 + 0.02;
+        let fp_z_a = gap_z - gap_half - fp_offset;
+        let fp_z_b = gap_z + gap_half + fp_offset;
+        let side_off = flange_w * 0.5 + fp_t * 0.5;
+        let fp_y = rail_h * 0.5;
+        let xf_fpa1 = xf_at(Vec3::new(rx + side_off, fp_y, fp_z_a), 0.0, 0.0, 0.0);
+        add_box(scene, xf_fpa1, fp_t, fp_h, fp_len, brass);
+        let xf_fpa2 = xf_at(Vec3::new(rx - side_off, fp_y, fp_z_a), 0.0, 0.0, 0.0);
+        add_box(scene, xf_fpa2, fp_t, fp_h, fp_len, brass);
+        let xf_fpb1 = xf_at(Vec3::new(rx + side_off, fp_y, fp_z_b), 0.0, 0.0, 0.0);
+        add_box(scene, xf_fpb1, fp_t, fp_h, fp_len, brass);
+        let xf_fpb2 = xf_at(Vec3::new(rx - side_off, fp_y, fp_z_b), 0.0, 0.0, 0.0);
+        add_box(scene, xf_fpb2, fp_t, fp_h, fp_len, brass);
+        let bolt_r = 0.018;
+        let bolt_count = 4;
+        let mut b = 0;
+        while b < bolt_count {
+            let t = (b as f64 + 0.5) / bolt_count as f64;
+            let bz_a = fp_z_a - fp_len * 0.5 + t * fp_len;
+            let bz_b = fp_z_b - fp_len * 0.5 + t * fp_len;
+            let xf_bolt_l = xf_at(Vec3::new(rx + side_off + fp_t * 0.6, fp_y, bz_a), 0.0, 0.0, 0.0);
+            add_sphere(scene, xf_bolt_l, bolt_r, Vec3::new(1.0, 1.0, 0.5), brass);
+            let xf_bolt_r = xf_at(Vec3::new(rx - side_off - fp_t * 0.6, fp_y, bz_a), 0.0, 0.0, 0.0);
+            add_sphere(scene, xf_bolt_r, bolt_r, Vec3::new(1.0, 1.0, 0.5), brass);
+            let xf_bolt_l2 = xf_at(Vec3::new(rx + side_off + fp_t * 0.6, fp_y, bz_b), 0.0, 0.0, 0.0);
+            add_sphere(scene, xf_bolt_l2, bolt_r, Vec3::new(1.0, 1.0, 0.5), brass);
+            let xf_bolt_r2 = xf_at(Vec3::new(rx - side_off - fp_t * 0.6, fp_y, bz_b), 0.0, 0.0, 0.0);
+            add_sphere(scene, xf_bolt_r2, bolt_r, Vec3::new(1.0, 1.0, 0.5), brass);
+            b += 1;
+        }
+        i += 1;
+    }
+}

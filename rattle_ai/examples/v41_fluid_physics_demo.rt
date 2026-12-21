@@ -1,0 +1,288 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Pure-Rattle 3D Fluid Physics Showcase
+// ============================================================================
+// Shot 0 (0.0s - 3.0s): 3D SPH Liquid Pouring & Splashing into a Studio Basin
+//   - Smooth-union (smin) raymarched refractive metaball liquid (IOR 1.333)
+//   - Copper/gold sphere obstacle inside the basin splits the pouring stream
+//   - Checkered ceramic basin floor shows crisp Snell refraction & Fresnel shine
+//   - Char2D::scientist observing & reacting in real time
+// Shot 1 (3.0s - 6.0s): 2D Shallow-Water Wave Pool (Intersecting Ripples)
+//   - 30x30 Verlet wave PDE heightfield with 4 timed falling droplets
+//   - Expanding concentric ripples colliding & reflecting off stone pool walls
+//   - Sunset sky + glowing dock lanterns reflecting across the dynamic waves
+// ============================================================================
+
+use studio_engine::{
+    Camera, Char2D, Color, PBRMaterial, PointLight, Scene, Vec3,
+    HEIGHT, MOOD_CALM, MOOD_HAPPY, MOOD_SURPRISED,
+    POSE_CELEBRATE, POSE_EXPLAIN, POSE_POINT, POSE_SHOCKED_JUMP,
+    SKY_STUDIO_COVE, SKY_SUNSET, WIDTH,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere,
+    auto_blink, render_movie, viseme_from_text_time, xf_at,
+};
+use fluid_v4::{FluidGrid, FluidSPH};
+
+const MOVIE_FRAMES: usize = 144; // 6.0s @ 24 fps
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+    let blk = auto_blink(t);
+
+    if t < 3.0 {
+        // ====================================================================
+        // SHOT 0: 3D SPH POUR & SPLASH IN STUDIO BASIN (0.0s - 3.0s)
+        // ====================================================================
+        scene.set_sky_preset(SKY_STUDIO_COVE);
+        scene.sun.direction = Vec3::new(0.45, 0.78, 0.42).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.88);
+        scene.sun.intensity = 3.2;
+        scene.add_point_light(PointLight {
+            position: Vec3::new(-1.8, 3.2, 2.2),
+            color: Color::new(0.75, 0.92, 1.0),
+            intensity: 12.0,
+        });
+        scene.add_point_light(PointLight {
+            position: Vec3::new(2.0, 2.4, 1.8),
+            color: Color::new(1.0, 0.88, 0.70),
+            intensity: 9.0,
+        });
+
+        // Warm studio floor
+        let studio_floor = PBRMaterial::new(Color::new(0.24, 0.27, 0.32))
+            .with_roughness(0.32)
+            .with_pattern(1);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.15, 0.0), 0.0, 0.0, 0.0), 26.0, 0.3, 26.0, studio_floor);
+
+        // Basin materials
+        let marble = PBRMaterial::new(Color::new(0.84, 0.82, 0.78))
+            .with_roughness(0.18)
+            .with_pattern(4);
+        let dark_slate = PBRMaterial::new(Color::new(0.10, 0.16, 0.26))
+            .with_roughness(0.22)
+            .with_pattern(1);
+        let brass = PBRMaterial::new(Color::new(0.88, 0.68, 0.26))
+            .with_roughness(0.16)
+            .with_metalness(0.92);
+        let tile_floor = PBRMaterial::new(Color::new(0.12, 0.28, 0.44))
+            .with_roughness(0.14)
+            .with_pattern(1);
+        let copper = PBRMaterial::new(Color::new(0.92, 0.50, 0.24))
+            .with_roughness(0.12)
+            .with_metalness(0.94);
+
+        // Studio pedestal + open-front marble basin (interior: x in [-1.15, 1.15], y in [0.55, 2.45], z in [-0.75, 0.75])
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 0.28, 0.0), 0.0, 0.0, 0.0), 2.72, 0.56, 1.92, 0.04, marble);
+        // Checkered interior basin floor (visible through refracting liquid!)
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.56, 0.0), 0.0, 0.0, 0.0), 2.32, 0.06, 1.52, tile_floor);
+        // Dark slate back wall (high contrast behind clear refracting liquid!) + marble side walls + brass front lip
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 1.25, -0.82), 0.0, 0.0, 0.0), 2.60, 1.44, 0.16, 0.03, dark_slate);
+        add_round_box(&mut scene, xf_at(Vec3::new(-1.22, 1.12, 0.0), 0.0, 0.0, 0.0), 0.16, 1.20, 1.68, 0.03, marble);
+        add_round_box(&mut scene, xf_at(Vec3::new(1.22, 1.12, 0.0), 0.0, 0.0, 0.0), 0.16, 1.20, 1.68, 0.03, marble);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 0.66, 0.80), 0.0, 0.0, 0.0), 2.52, 0.24, 0.12, 0.025, brass);
+        // Brass rim accents
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 1.98, -0.82), 0.0, 0.0, 0.0), 2.68, 0.10, 0.22, 0.02, brass);
+
+        // Shiny copper sphere obstacle in center of basin (splits the fluid stream!)
+        let obs_center = Vec3::new(0.12, 0.96, 0.0);
+        add_sphere(&mut scene, xf_at(obs_center, 0.0, 0.0, 0.0), 0.34, Vec3::new(1.0, 1.0, 1.0), copper);
+        add_cylinder(&mut scene, xf_at(Vec3::new(0.12, 0.65, 0.0), 0.0, 0.0, 0.0), 0.16, 0.20, brass);
+
+        // Overhead pouring pipe/spout on top-left
+        let steel = PBRMaterial::new(Color::new(0.72, 0.76, 0.82))
+            .with_roughness(0.18)
+            .with_metalness(0.88);
+        add_cylinder(&mut scene, xf_at(Vec3::new(-1.22, 2.40, 0.0), 0.0, 0.0, 1.44), 0.12, 1.05, steel);
+        add_cylinder(&mut scene, xf_at(Vec3::new(-0.72, 2.26, 0.0), 0.0, 0.0, 0.55), 0.10, 0.28, brass);
+
+        // 3D SPH Fluid Simulation — deterministic from t=0 to t
+        let mut sph = FluidSPH::new(
+            Vec3::new(-1.12, 0.59, -0.70),
+            Vec3::new(1.12, 2.60, 0.70),
+            0.38,
+        )
+        .with_blob_radius(0.155)
+        .with_viscosity(0.14)
+        .with_stiffness(2.6, 20.0)
+        .with_bounce(0.28);
+        sph.add_obstacle(obs_center, 0.34);
+
+        // Initial small dam-break cluster on the left + continuous pouring stream
+        sph.add_block(Vec3::new(-0.62, 1.20, 0.0), 3, 2, 2, 0.21);
+
+        let dt = 0.015;
+        let total_steps = ((t / dt) as usize) + 1;
+        let mut step_i: usize = 0;
+        while step_i < total_steps {
+            // Pour a new particle every 3 substeps up to 64 total particles
+            if step_i % 3 == 0 && sph.particles.len() < 64 {
+                sph.emit_stream_at(
+                    Vec3::new(-0.66, 2.12, 0.0),
+                    Vec3::new(2.05, -1.65, 0.0),
+                    0.06,
+                    step_i,
+                );
+            }
+            sph.step(dt);
+            step_i += 1;
+        }
+
+        // Smooth-union crystal-clear refractive liquid + white splash foam droplets
+        let liquid_mat = PBRMaterial::glass(Color::new(0.45, 0.90, 1.0), 1.333)
+            .with_roughness(0.01);
+        sph.emit_to_scene(&mut scene, liquid_mat, 0.17);
+
+        let foam_mat = PBRMaterial::new(Color::new(0.95, 0.98, 1.0))
+            .with_roughness(0.15)
+            .with_emissive(Color::new(0.20, 0.30, 0.35), 0.25);
+        sph.emit_foam_droplets(&mut scene, 3.0, foam_mat);
+
+        // Scientist character standing right of the basin, watching the fluid
+        let mood = if t < 0.9 { MOOD_CALM } else if t < 2.0 { MOOD_SURPRISED } else { MOOD_HAPPY };
+        let pose = if t < 0.9 {
+            POSE_EXPLAIN
+        } else if t < 2.0 {
+            POSE_SHOCKED_JUMP
+        } else {
+            POSE_CELEBRATE
+        };
+        let sci = Char2D::scientist(Vec3::new(0.75, 1.05, -1.25), -0.02, mood, t)
+            .with_pose(pose)
+            .with_view(-0.28)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(t, 2.8));
+        scene.add_char(sci);
+
+        // Smooth slow-orbit hero camera framing the entire basin & scientist
+        let ang = -0.14 + (t / 3.0) * 0.28;
+        let dist = 5.9 - (t / 3.0) * 0.35;
+        let cam_pos = Vec3::new(ang.sin() * dist, 2.30 - (t / 3.0) * 0.12, ang.cos() * dist);
+        let cam = Camera::perspective(46.0, aspect)
+            .with_position(cam_pos)
+            .with_target(Vec3::new(0.0, 1.32, -0.10));
+        (scene, cam)
+    } else {
+        // ====================================================================
+        // SHOT 1: 2D SHALLOW-WATER WAVE POOL (3.0s - 6.0s)
+        // ====================================================================
+        let tl = t - 3.0;
+        scene.set_sky_preset(SKY_SUNSET);
+        scene.sun.direction = Vec3::new(-0.35, 0.28, -0.88).normalize();
+        scene.sun.color = Color::new(1.0, 0.68, 0.36);
+        scene.sun.intensity = 3.8;
+        scene.add_point_light(PointLight {
+            position: Vec3::new(-2.1, 1.4, -2.1),
+            color: Color::new(1.0, 0.72, 0.30),
+            intensity: 10.0,
+        });
+        scene.add_point_light(PointLight {
+            position: Vec3::new(2.1, 1.4, -2.1),
+            color: Color::new(1.0, 0.72, 0.30),
+            intensity: 10.0,
+        });
+
+        // Courtyard stone deck
+        let stone = PBRMaterial::new(Color::new(0.42, 0.39, 0.36))
+            .with_roughness(0.55)
+            .with_pattern(5);
+        let coping = PBRMaterial::new(Color::new(0.76, 0.72, 0.65))
+            .with_roughness(0.32)
+            .with_pattern(4);
+        let pool_bottom = PBRMaterial::new(Color::new(0.05, 0.16, 0.24))
+            .with_roughness(0.45)
+            .with_pattern(1);
+
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.15, 0.0), 0.0, 0.0, 0.0), 30.0, 0.3, 30.0, stone);
+        // Dark pool basin floor beneath water
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.06, 0.0), 0.0, 0.0, 0.0), 4.50, 0.12, 4.50, pool_bottom);
+        // Stone pool coping walls (4 sides around 4.4m x 4.4m pool)
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 0.28, -2.30), 0.0, 0.0, 0.0), 4.96, 0.56, 0.32, 0.04, coping);
+        add_round_box(&mut scene, xf_at(Vec3::new(0.0, 0.28, 2.30), 0.0, 0.0, 0.0), 4.96, 0.56, 0.32, 0.04, coping);
+        add_round_box(&mut scene, xf_at(Vec3::new(-2.30, 0.28, 0.0), 0.0, 0.0, 0.0), 0.32, 0.56, 4.48, 0.04, coping);
+        add_round_box(&mut scene, xf_at(Vec3::new(2.30, 0.28, 0.0), 0.0, 0.0, 0.0), 0.32, 0.56, 4.48, 0.04, coping);
+
+        // Warm glowing Japanese-style stone lanterns at the back corners (reflect in ripples!)
+        let dark_iron = PBRMaterial::new(Color::new(0.14, 0.15, 0.18)).with_roughness(0.35).with_metalness(0.8);
+        let lamp_glow = PBRMaterial::new(Color::new(1.0, 0.82, 0.42))
+            .with_emissive(Color::new(1.0, 0.72, 0.26), 5.5);
+        let mut side = -1.0;
+        while side <= 1.0 {
+            let lx = side * 2.15;
+            add_cylinder(&mut scene, xf_at(Vec3::new(lx, 0.86, -2.15), 0.0, 0.0, 0.0), 0.09, 0.64, coping);
+            add_round_box(&mut scene, xf_at(Vec3::new(lx, 1.35, -2.15), 0.0, 0.0, 0.0), 0.32, 0.36, 0.32, 0.03, lamp_glow);
+            add_cone(&mut scene, xf_at(Vec3::new(lx, 1.64, -2.15), 0.0, 0.0, 0.0), 0.28, 0.22, dark_iron);
+            side = side + 2.0;
+        }
+
+        // 2D Shallow-Water Wave PDE simulation with 4 timed droplet impacts!
+        let mut grid = FluidGrid::new(34, 34, 4.35, 4.35)
+            .with_wave_speed(2.4, 0.991);
+
+        let dt = 0.02;
+        let total_steps = ((tl / dt) as usize) + 1;
+        let mut s: usize = 0;
+        while s < total_steps {
+            if s == 8 {
+                grid.splash(0.0, 0.0, 0.25, -0.11);
+            }
+            if s == 36 {
+                grid.splash(-0.95, -0.55, 0.22, -0.095);
+            }
+            if s == 64 {
+                grid.splash(0.90, 0.45, 0.24, -0.105);
+            }
+            if s == 96 {
+                grid.splash(-0.35, 0.85, 0.22, -0.095);
+            }
+            grid.step(dt);
+            s += 1;
+        }
+
+        // Render falling glass droplets right before each splash impact!
+        let drop_mat = PBRMaterial::glass(Color::new(0.45, 0.92, 1.0), 1.333);
+        let d_times_0 = 0.16;
+        if tl < d_times_0 {
+            let u = tl / d_times_0;
+            let dy = 2.6 - u * u * 2.22;
+            add_sphere(&mut scene, xf_at(Vec3::new(0.0, dy, 0.0), 0.0, 0.0, 0.0), 0.11, Vec3::new(1.0, 1.0, 1.0), drop_mat);
+        }
+        let d_times_1 = 0.72;
+        if tl > 0.38 && tl < d_times_1 {
+            let u = (tl - 0.38) / (d_times_1 - 0.38);
+            let dy = 2.5 - u * u * 2.12;
+            add_sphere(&mut scene, xf_at(Vec3::new(-0.95, dy, -0.55), 0.0, 0.0, 0.0), 0.10, Vec3::new(1.0, 1.0, 1.0), drop_mat);
+        }
+        let d_times_2 = 1.28;
+        if tl > 0.94 && tl < d_times_2 {
+            let u = (tl - 0.94) / (d_times_2 - 0.94);
+            let dy = 2.5 - u * u * 2.12;
+            add_sphere(&mut scene, xf_at(Vec3::new(0.90, dy, 0.45), 0.0, 0.0, 0.0), 0.10, Vec3::new(1.0, 1.0, 1.0), drop_mat);
+        }
+
+        let water_mat = PBRMaterial::water(Color::new(0.08, 0.36, 0.56))
+            .with_roughness(0.02);
+        grid.emit_to_scene(&mut scene, Vec3::new(0.0, 0.44, 0.0), water_mat);
+
+        // Scientist standing at back-center-right admiring the sunset wave pool
+        let sci2 = Char2D::scientist(Vec3::new(0.95, 0.56, -2.32), -0.02, MOOD_HAPPY, t)
+            .with_pose(POSE_POINT)
+            .with_view(-0.22)
+            .with_blink(blk)
+            .with_viseme(viseme_from_text_time(tl, 2.5));
+        scene.add_char(sci2);
+
+        // Sweeping crane camera framing the entire reflecting pool, lanterns & ripples
+        let u = tl / 3.0;
+        let cam_pos = Vec3::new(-0.65 + u * 1.30, 3.15 - u * 0.45, 6.75 - u * 0.55);
+        let cam = Camera::perspective(46.0, aspect)
+            .with_position(cam_pos)
+            .with_target(Vec3::new(0.0, 0.45, -0.35));
+        (scene, cam)
+    }
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

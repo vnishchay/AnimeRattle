@@ -1,0 +1,66 @@
+// AnimeRattle AI-Native Module: cin01_layered_clouds (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_cloud_deck(scene: &mut Scene, t: f64) {
+    let cloud_mat = PBRMaterial::new(Color::new(0.95, 0.95, 0.98))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.15, 0.12, 0.10), 0.25)
+        .with_pattern(0);
+
+    let shadow_mat = PBRMaterial::new(Color::new(0.72, 0.74, 0.82))
+        .with_roughness(0.98)
+        .with_metalness(0.0)
+        .with_pattern(1);
+
+    let drift = t * 0.04;
+
+    // Cloud deck 1: large billowing cumulus cluster
+    let base_x = -2.0 + drift;
+    let base_y = 3.5;
+    let base_z = 6.0;
+
+    // Main body puffs
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x, base_y, base_z), 0.0, 0.0, 0.0), 1.8, 1.1, 1.4, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x + 1.6, base_y + 0.3, base_z + 0.2), 0.0, 0.0, 0.0), 1.4, 1.0, 1.2, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x - 1.5, base_y + 0.2, base_z - 0.1), 0.0, 0.0, 0.0), 1.3, 0.9, 1.1, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x + 0.7, base_y + 0.9, base_z + 0.3), 0.0, 0.0, 0.0), 1.2, 0.8, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x - 0.6, base_y + 0.8, base_z - 0.2), 0.0, 0.0, 0.0), 1.1, 0.7, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x + 2.8, base_y + 0.1, base_z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.7, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x - 2.6, base_y, base_z), 0.0, 0.0, 0.0), 0.9, 0.6, 0.8, cloud_mat);
+
+    // Shadow underside puffs
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x + 0.2, base_y - 0.5, base_z + 0.1), 0.0, 0.0, 0.0), 1.6, 0.5, 1.2, shadow_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(base_x + 1.8, base_y - 0.3, base_z), 0.0, 0.0, 0.0), 1.1, 0.4, 0.9, shadow_mat);
+
+    // Cloud deck 2: smaller wispy cluster offset in time and space
+    let b2x = 3.0 + drift * 0.7;
+    let b2y = 4.2;
+    let b2z = 8.0;
+
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x, b2y, b2z), 0.0, 0.0, 0.0), 1.2, 0.8, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x + 1.1, b2y + 0.2, b2z + 0.1), 0.0, 0.0, 0.0), 0.9, 0.6, 0.8, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x - 0.9, b2y + 0.1, b2z - 0.1), 0.0, 0.0, 0.0), 0.8, 0.5, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x + 0.4, b2y + 0.5, b2z + 0.2), 0.0, 0.0, 0.0), 0.7, 0.5, 0.6, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b2x, b2y - 0.3, b2z), 0.0, 0.0, 0.0), 1.0, 0.35, 0.8, shadow_mat);
+
+    // Cloud deck 3: distant thin layer
+    let b3x = -5.0 + drift * 0.5;
+    let b3y = 5.0;
+    let b3z = 12.0;
+
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x, b3y, b3z), 0.0, 0.0, 0.0), 2.0, 0.5, 1.0, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x + 2.2, b3y + 0.1, b3z), 0.0, 0.0, 0.0), 1.5, 0.4, 0.8, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x - 1.8, b3y + 0.05, b3z), 0.0, 0.0, 0.0), 1.3, 0.35, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b3x + 1.0, b3y + 0.3, b3z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.3, 0.6, cloud_mat);
+
+    // Cloud deck 4: low accent puff near horizon
+    let b4x = 6.0 + drift * 0.3;
+    let b4y = 2.5;
+    let b4z = 10.0;
+
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x, b4y, b4z), 0.0, 0.0, 0.0), 1.5, 0.6, 0.9, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x + 1.3, b4y + 0.15, b4z + 0.1), 0.0, 0.0, 0.0), 1.0, 0.5, 0.7, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x - 1.0, b4y + 0.1, b4z - 0.1), 0.0, 0.0, 0.0), 0.9, 0.4, 0.6, cloud_mat);
+    add_ellipsoid(scene, xf_at(Vec3::new(b4x + 0.3, b4y - 0.2, b4z), 0.0, 0.0, 0.0), 1.2, 0.3, 0.7, shadow_mat);
+}

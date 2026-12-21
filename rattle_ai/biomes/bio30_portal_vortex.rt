@@ -1,0 +1,119 @@
+// AnimeRattle AI-Native Module: bio30_portal_vortex (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_portal_vortex(scene: &mut Scene, pos: Vec3, t: f64) {
+    let ring_mat = PBRMaterial::new(Color::new(0.05, 0.9, 0.4))
+        .with_roughness(0.15)
+        .with_metalness(0.85)
+        .with_emissive(Color::new(0.1, 1.0, 0.5), 3.0)
+        .with_pattern(1);
+
+    let gold_mat = PBRMaterial::new(Color::new(1.0, 0.85, 0.2))
+        .with_roughness(0.2)
+        .with_metalness(0.9)
+        .with_emissive(Color::new(1.0, 0.7, 0.1), 2.0)
+        .with_pattern(2);
+
+    let vortex_mat = PBRMaterial::new(Color::new(0.0, 0.6, 0.3))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.2, 1.0, 0.6), 5.0)
+        .with_pattern(3);
+
+    let shard_mat = PBRMaterial::new(Color::new(0.8, 0.9, 0.3))
+        .with_roughness(0.1)
+        .with_metalness(0.7)
+        .with_emissive(Color::new(0.5, 1.0, 0.4), 4.0)
+        .with_pattern(4);
+
+    let ring_radius = 2.5;
+    let num_ring_segs = 24;
+    let mut i = 0.0f64;
+    while i < num_ring_segs as f64 {
+        let angle = (i / num_ring_segs as f64) * 2.0 * PI + t * 0.5;
+        let wobble = 0.1 * ((i * 3.7 + t * 2.0).sin());
+        let r = ring_radius + wobble;
+        let lx = r * angle.cos();
+        let ly = r * angle.sin();
+        let lz = 0.15 * ((i * 2.3 + t * 3.0).sin());
+        let xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(lx, ly, lz),
+            0.0,
+            0.0,
+            angle
+        );
+        let seg_mat = if i % 3.0 == 0.0 { gold_mat.clone() } else { ring_mat.clone() };
+        add_box(scene, xf, 0.6, 0.25, 0.25, seg_mat);
+        i += 1.0;
+    }
+
+    let num_inner = 12;
+    let mut j = 0.0f64;
+    while j < num_inner as f64 {
+        let angle = (j / num_inner as f64) * 2.0 * PI - t * 1.2;
+        let inner_r = 1.6 + 0.2 * ((j * 5.1 + t * 4.0).sin());
+        let lx = inner_r * angle.cos();
+        let ly = inner_r * angle.sin();
+        let lz = 0.1 * ((j * 4.3 - t * 2.5).cos());
+        let xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(lx, ly, lz),
+            0.0,
+            0.0,
+            angle + PI * 0.5
+        );
+        add_box(scene, xf, 0.35, 0.15, 0.15, vortex_mat.clone());
+        j += 1.0;
+    }
+
+    let num_shards = 8;
+    let mut k = 0.0f64;
+    while k < num_shards as f64 {
+        let orbit_angle = (k / num_shards as f64) * 2.0 * PI + t * 0.8;
+        let orbit_r = 3.2 + 0.5 * ((k * 7.3 + t * 1.5).sin());
+        let orbit_z = 0.6 * ((k * 4.1 + t * 2.0).cos());
+        let sx = orbit_r * orbit_angle.cos();
+        let sy = orbit_r * orbit_angle.sin();
+        let sz = orbit_z;
+        let shard_rot = t * 3.0 + k * 1.7;
+        let xf = xf_child(
+            xf_at(pos, 0.0, 0.0, 0.0),
+            Vec3::new(sx, sy, sz),
+            shard_rot * 0.7,
+            shard_rot,
+            shard_rot * 0.3
+        );
+        let shard_scale = 0.2 + 0.08 * ((k * 2.9 + t * 5.0).sin());
+        add_ellipsoid(scene, xf, shard_scale, shard_scale * 2.5, shard_scale * 0.5, shard_mat.clone());
+        k += 1.0;
+    }
+
+    let num_sparks = 16;
+    let mut s = 0.0f64;
+    while s < num_sparks as f64 {
+        let spark_angle = (s / num_sparks as f64) * 2.0 * PI + t * 2.0;
+        let spark_r = 2.0 + 0.8 * ((s * 3.3 + t * 6.0).sin());
+        let spark_z = 0.3 * ((s * 5.7 + t * 4.0).cos());
+        let px = spark_r * spark_angle.cos();
+        let py = spark_r * spark_angle.sin();
+        let xf = xf_child(xf_at(pos, 0.0, 0.0, 0.0), Vec3::new(px, py, spark_z), 0.0, 0.0, 0.0);
+        let spark_size = 0.06 + 0.04 * ((s * 1.1 + t * 8.0).sin());
+        add_sphere(scene, xf, spark_size, Vec3::new(1.0, 1.0, 1.0), vortex_mat.clone());
+        s += 1.0;
+    }
+
+    let core_mat = PBRMaterial::new(Color::new(0.1, 1.0, 0.5))
+        .with_roughness(0.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.3, 1.0, 0.7), 8.0)
+        .with_pattern(5);
+    let pulse = 0.8 + 0.3 * (t * 3.0).sin();
+    add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), 0.5 * pulse, Vec3::new(1.0, 1.0, 0.3), core_mat);
+
+    scene.add_point_light(PointLight {
+        position: pos,
+        color: Color::new(0.2, 1.0, 0.5),
+        intensity: 6.0 + 2.0 * (t * 2.5).sin()
+    });
+}

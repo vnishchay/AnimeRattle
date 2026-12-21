@@ -1,0 +1,65 @@
+// AnimeRattle AI-Native Module: fx16_bloom_threshold (fx)
+// Verified compiling with real bin/rattle
+
+/// Extract the bright-pass contribution from a base color given a glow color and intensity.
+/// Returns the glow scaled by intensity, clamped to reasonable bounds.
+fn bloom_threshold(base: Color, glow: Color, intensity: f64) -> Color {
+    let base_lum = base.r * 0.2126 + base.g * 0.7152 + base.b * 0.0722;
+    let threshold = 0.8;
+    if base_lum < threshold {
+        Color::new(0.0, 0.0, 0.0)
+    } else {
+        let contribution = (base_lum - threshold) / (1.0 - threshold);
+        let scaled = glow.scale(contribution * intensity);
+        Color::new(
+            clamp01(scaled.r),
+            clamp01(scaled.g),
+            clamp01(scaled.b),
+        )
+    }
+}
+
+/// Mix a base color with its bloom glow contribution.
+/// Applies a soft tone-map to prevent harsh clipping.
+fn bloom_mix(base: Color, glow: Color, intensity: f64) -> Color {
+    let bloom = bloom_threshold(base, glow, intensity);
+    let combined = base.add(bloom);
+    // Reinhard-style soft tone mapping to keep values in range
+    let mapped = Color::new(
+        combined.r / (1.0 + combined.r),
+        combined.g / (1.0 + combined.g),
+        combined.b / (1.0 + combined.b),
+    );
+    // Boost back toward original range after Reinhard compression
+    Color::new(
+        clamp01(mapped.r * 1.2),
+        clamp01(mapped.g * 1.2),
+        clamp01(mapped.b * 1.2),
+    )
+}
+
+/// Compute a bloom contribution for a given luminance value.
+/// Useful for per-pixel or per-material bloom strength calculation.
+fn bloom_luminance_weight(luminance: f64, threshold: f64, softness: f64) -> f64 {
+    if luminance <= threshold {
+        0.0
+    } else {
+        let t = luminance - threshold;
+        let w = t / (t + softness);
+        clamp01(w)
+    }
+}
+
+/// Apply bloom to a color using explicit threshold and softness parameters.
+/// More controllable than bloom_mix for artistic direction.
+fn bloom_apply(color: Color, glow: Color, threshold: f64, softness: f64, intensity: f64) -> Color {
+    let lum = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+    let weight = bloom_luminance_weight(lum, threshold, softness);
+    let bloom = glow.scale(weight * intensity);
+    let result = color.add(bloom);
+    Color::new(
+        clamp01(result.r),
+        clamp01(result.g),
+        clamp01(result.b),
+    )
+}

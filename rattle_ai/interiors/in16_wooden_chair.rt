@@ -1,0 +1,101 @@
+// AnimeRattle AI-Native Module: in16_wooden_chair (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_wooden_chair(scene: &mut Scene, pos: Vec3, yaw: f64) {
+    let base = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Warm honey-brown wood material
+    let wood = pbr(Color::new(0.72, 0.48, 0.22), 0.55, 0.0, 3);
+    // Slightly darker wood for legs
+    let wood_dark = pbr(Color::new(0.58, 0.36, 0.16), 0.60, 0.0, 3);
+
+    // Seat height
+    let seat_h = 0.46;
+    let seat_w = 0.42;
+    let seat_d = 0.40;
+    let seat_thick = 0.025;
+
+    // --- Seat (slightly curved / rounded box) ---
+    let seat_xf = xf_child(base, Vec3::new(0.0, seat_h, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, seat_xf, seat_w, seat_thick, seat_d, wood);
+
+    // --- Four legs (slightly tapered via ellipsoid) ---
+    let leg_r = 0.022;
+    let leg_h = seat_h;
+    let lx = seat_w * 0.42;
+    let lz = seat_d * 0.42;
+
+    // Front-left
+    let leg_fl = xf_child(base, Vec3::new(-lx, leg_h * 0.5, lz), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, leg_fl, leg_r, leg_h * 0.52, leg_r, wood_dark);
+
+    // Front-right
+    let leg_fr = xf_child(base, Vec3::new(lx, leg_h * 0.5, lz), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, leg_fr, leg_r, leg_h * 0.52, leg_r, wood_dark);
+
+    // Back-left
+    let leg_bl = xf_child(base, Vec3::new(-lx, leg_h * 0.5, -lz), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, leg_bl, leg_r, leg_h * 0.52, leg_r, wood_dark);
+
+    // Back-right
+    let leg_br = xf_child(base, Vec3::new(lx, leg_h * 0.5, -lz), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, leg_br, leg_r, leg_h * 0.52, leg_r, wood_dark);
+
+    // --- Side stretchers (horizontal bars between legs) ---
+    let str_h = 0.16;
+    let str_r = 0.014;
+
+    // Left side stretcher
+    let s_l = xf_child(base, Vec3::new(-lx, str_h, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, s_l, str_r, str_r, lz * 0.9, wood_dark);
+
+    // Right side stretcher
+    let s_r = xf_child(base, Vec3::new(lx, str_h, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, s_r, str_r, str_r, lz * 0.9, wood_dark);
+
+    // Front stretcher
+    let s_f = xf_child(base, Vec3::new(0.0, str_h, lz), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, s_f, lx * 0.9, str_r, str_r, wood_dark);
+
+    // --- Back uprights (two vertical posts rising from seat) ---
+    let back_h = 0.40;
+    let back_r = 0.020;
+    let back_lean = 0.08; // slight backward lean in radians
+
+    let upright_l = xf_child(base, Vec3::new(-lx * 0.85, seat_h + back_h * 0.5, -lz), back_lean, 0.0, 0.0);
+    add_ellipsoid(scene, upright_l, back_r, back_h * 0.52, back_r, wood);
+
+    let upright_r = xf_child(base, Vec3::new(lx * 0.85, seat_h + back_h * 0.5, -lz), back_lean, 0.0, 0.0);
+    add_ellipsoid(scene, upright_r, back_r, back_h * 0.52, back_r, wood);
+
+    // --- Curved top rail (bentwood bow) ---
+    let top_y = seat_h + back_h;
+    let top_z = -lz - back_h * fmax(0.0, back_lean);
+    let rail_r = 0.022;
+
+    // Top rail as a wide flat ellipsoid
+    let top_rail = xf_child(base, Vec3::new(0.0, top_y, top_z), back_lean, 0.0, 0.0);
+    add_ellipsoid(scene, top_rail, lx * 0.9, rail_r, rail_r, wood);
+
+    // --- Horizontal slats on the back (3 slats) ---
+    let slat_count = 3.0;
+    let slat_r = 0.013;
+    let mut i = 0.0;
+    while i < slat_count {
+        let t = (i + 1.0) / (slat_count + 1.0);
+        let sy = seat_h + back_h * t;
+        let sz = -lz - back_h * t * fmax(0.0, back_lean);
+        let slat_xf = xf_child(base, Vec3::new(0.0, sy, sz), back_lean, 0.0, 0.0);
+        add_ellipsoid(scene, slat_xf, lx * 0.78, slat_r, slat_r, wood);
+        i = i + 1.0;
+    }
+
+    // --- Subtle seat edge bevel (thin rim around seat) ---
+    let rim_r = 0.008;
+    // Front edge
+    let rim_f = xf_child(base, Vec3::new(0.0, seat_h + seat_thick * 0.5, seat_d * 0.48), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_f, seat_w * 0.48, rim_r, rim_r, wood);
+    // Back edge
+    let rim_b = xf_child(base, Vec3::new(0.0, seat_h + seat_thick * 0.5, -seat_d * 0.48), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_b, seat_w * 0.48, rim_r, rim_r, wood);
+}

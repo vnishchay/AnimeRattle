@@ -1,0 +1,121 @@
+// AnimeRattle AI-Native Module: cin16_clock_tower (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_station_clock(scene: &mut Scene, pos: Vec3) {
+    let brick = pbr(Color::new(0.65, 0.22, 0.15), 0.85, 0.0, 1);
+    let stone = pbr(Color::new(0.75, 0.72, 0.65), 0.6, 0.0, 2);
+    let dark_stone = pbr(Color::new(0.35, 0.32, 0.28), 0.7, 0.0, 0);
+    let gold = PBRMaterial::new(Color::new(0.9, 0.75, 0.2))
+        .with_roughness(0.3)
+        .with_metalness(0.8)
+        .with_emissive(Color::new(1.0, 0.85, 0.3), 2.5);
+    let clock_face = PBRMaterial::new(Color::new(0.95, 0.92, 0.8))
+        .with_roughness(0.4)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.9, 0.5), 1.8);
+    let roof_mat = pbr(Color::new(0.2, 0.25, 0.3), 0.5, 0.3, 3);
+    let window_mat = PBRMaterial::new(Color::new(0.15, 0.2, 0.35))
+        .with_roughness(0.1)
+        .with_metalness(0.2)
+        .with_emissive(Color::new(0.9, 0.7, 0.3), 0.6);
+
+    // Main facade wall
+    add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), 24.0, 14.0, 3.0, brick);
+
+    // Central tower base
+    let tower_base = pos.add(Vec3::new(0.0, 10.0, 0.0));
+    add_box(scene, xf_at(tower_base, 0.0, 0.0, 0.0), 8.0, 12.0, 4.0, brick);
+
+    // Tower upper section
+    let tower_upper = pos.add(Vec3::new(0.0, 18.0, 0.0));
+    add_box(scene, xf_at(tower_upper, 0.0, 0.0, 0.0), 6.0, 6.0, 3.5, brick);
+
+    // Stone banding between sections
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 4.5, 0.0)), 0.0, 0.0, 0.0), 24.5, 0.6, 3.2, stone);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 16.5, 0.0)), 0.0, 0.0, 0.0), 8.5, 0.5, 4.2, stone);
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 21.5, 0.0)), 0.0, 0.0, 0.0), 6.5, 0.5, 3.7, stone);
+
+    // Tower spire
+    let spire_base = pos.add(Vec3::new(0.0, 22.5, 0.0));
+    add_box(scene, xf_at(spire_base, 0.0, 0.0, 0.0), 4.0, 3.0, 3.0, dark_stone);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 26.0, 0.0)), 0.0, 0.0, 0.0), 1.5, 3.0, 1.5, roof_mat);
+
+    // Side turrets
+    let turret_l = pos.add(Vec3::new(-10.0, 9.0, 0.0));
+    let turret_r = pos.add(Vec3::new(10.0, 9.0, 0.0));
+    add_box(scene, xf_at(turret_l, 0.0, 0.0, 0.0), 3.0, 6.0, 3.0, brick);
+    add_box(scene, xf_at(turret_r, 0.0, 0.0, 0.0), 3.0, 6.0, 3.0, brick);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(-10.0, 14.0, 0.0)), 0.0, 0.0, 0.0), 1.8, 2.5, 1.8, roof_mat);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(10.0, 14.0, 0.0)), 0.0, 0.0, 0.0), 1.8, 2.5, 1.8, roof_mat);
+
+    // Clock face housing
+    let clock_pos = pos.add(Vec3::new(0.0, 18.0, 2.0));
+    add_ellipsoid(scene, xf_at(clock_pos, 0.0, 0.0, 0.0), 2.8, 2.8, 0.4, clock_face);
+
+    // Clock rim
+    add_ellipsoid(scene, xf_at(clock_pos.add(Vec3::new(0.0, 0.0, 0.1)), 0.0, 0.0, 0.0), 3.1, 3.1, 0.3, gold);
+
+    // Clock hands (hour and minute)
+    let hour_hand = clock_pos.add(Vec3::new(0.0, 0.8, 0.5));
+    add_box(scene, xf_at(hour_hand, 0.0, 0.0, 0.3), 0.2, 1.6, 0.1, gold);
+    let min_hand = clock_pos.add(Vec3::new(0.6, 0.4, 0.5));
+    add_box(scene, xf_at(min_hand, 0.0, 0.0, -0.5), 0.15, 2.2, 0.1, gold);
+
+    // Clock center pin
+    add_ellipsoid(scene, xf_at(clock_pos.add(Vec3::new(0.0, 0.0, 0.6)), 0.0, 0.0, 0.0), 0.2, 0.2, 0.15, gold);
+
+    // Hour markers around clock
+    let mut i = 0.0f64;
+    while i < 12.0 {
+        let angle = i * 2.0 * PI / 12.0;
+        let mx = angle.sin() * 2.4;
+        let my = angle.cos() * 2.4;
+        let marker_pos = clock_pos.add(Vec3::new(mx, my, 0.4));
+        add_box(scene, xf_at(marker_pos, 0.0, 0.0, angle), 0.15, 0.4, 0.1, gold);
+        i += 1.0;
+    }
+
+    // Grand arched entrance (simplified with boxes)
+    let entrance_y = pos.add(Vec3::new(0.0, 2.5, 1.6));
+    add_box(scene, xf_at(entrance_y, 0.0, 0.0, 0.0), 5.0, 5.0, 0.5, dark_stone);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 5.0, 1.6)), 0.0, 0.0, 0.0), 2.5, 1.5, 0.5, dark_stone);
+
+    // Side entrances
+    add_box(scene, xf_at(pos.add(Vec3::new(-7.0, 2.0, 1.6)), 0.0, 0.0, 0.0), 3.0, 4.0, 0.5, dark_stone);
+    add_box(scene, xf_at(pos.add(Vec3::new(7.0, 2.0, 1.6)), 0.0, 0.0, 0.0), 3.0, 4.0, 0.5, dark_stone);
+
+    // Windows - upper row
+    let mut wx = -9.0f64;
+    while wx <= 9.0 {
+        if wx.abs() > 4.5 {
+            let win_pos = pos.add(Vec3::new(wx, 9.0, 1.6));
+            add_box(scene, xf_at(win_pos, 0.0, 0.0, 0.0), 1.8, 3.0, 0.3, window_mat);
+            add_ellipsoid(scene, xf_at(pos.add(Vec3::new(wx, 10.5, 1.6)), 0.0, 0.0, 0.0), 0.9, 0.7, 0.3, window_mat);
+        }
+        wx += 3.0;
+    }
+
+    // Windows - lower row
+    wx = -9.0;
+    while wx <= 9.0 {
+        if wx.abs() > 4.5 && (wx.abs() - 7.0).abs() > 2.0 {
+            let win_pos = pos.add(Vec3::new(wx, 4.0, 1.6));
+            add_box(scene, xf_at(win_pos, 0.0, 0.0, 0.0), 1.5, 2.5, 0.3, window_mat);
+        }
+        wx += 3.0;
+    }
+
+    // Tower windows
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 14.0, 2.1)), 0.0, 0.0, 0.0), 1.5, 3.0, 0.3, window_mat);
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 15.5, 2.1)), 0.0, 0.0, 0.0), 0.75, 0.6, 0.3, window_mat);
+
+    // Decorative pillars flanking entrance
+    add_box(scene, xf_at(pos.add(Vec3::new(-3.0, 3.0, 2.0)), 0.0, 0.0, 0.0), 0.6, 6.0, 0.6, stone);
+    add_box(scene, xf_at(pos.add(Vec3::new(3.0, 3.0, 2.0)), 0.0, 0.0, 0.0), 0.6, 6.0, 0.6, stone);
+
+    // Roofline parapet
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 14.5, 0.0)), 0.0, 0.0, 0.0), 24.5, 1.0, 3.2, stone);
+
+    // Canopy over entrance
+    add_box(scene, xf_at(pos.add(Vec3::new(0.0, 6.5, 3.0)), 0.15, 0.0, 0.0), 6.0, 0.3, 3.0, roof_mat);
+}

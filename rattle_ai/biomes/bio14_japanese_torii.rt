@@ -1,0 +1,57 @@
+// AnimeRattle AI-Native Module: bio14_japanese_torii (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_torii_gate(scene: &mut Scene, pos: Vec3) {
+    let lacquer = pbr(Color::new(0.82, 0.12, 0.08), 0.25, 0.0, 0);
+    let black_cap = pbr(Color::new(0.06, 0.06, 0.08), 0.30, 0.1, 0);
+    let root = xf_at(pos, 0.0, 0.0, 0.0);
+
+    let ph = 5.5;
+    let pr = 0.22;
+    let sp = 2.2;
+    let tilt = 0.03;
+
+    // Left pillar
+    let lx = xf_child(root, Vec3::new(-sp, ph * 0.5, 0.0), 0.0, 0.0, tilt);
+    add_ellipsoid(scene, lx, pr, ph * 0.5, pr, lacquer);
+    // Right pillar
+    let rx = xf_child(root, Vec3::new(sp, ph * 0.5, 0.0), 0.0, 0.0, -tilt);
+    add_ellipsoid(scene, rx, pr, ph * 0.5, pr, lacquer);
+
+    // Nemaki base rings
+    let nl = xf_child(root, Vec3::new(-sp, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, nl, pr * 1.5, 0.10, pr * 1.5, black_cap);
+    let nr = xf_child(root, Vec3::new(sp, 0.10, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, nr, pr * 1.5, 0.10, pr * 1.5, black_cap);
+
+    // Nuki (lower crossbeam)
+    let ny = ph * 0.72;
+    let nuki = xf_child(root, Vec3::new(0.0, ny, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, nuki, sp * 2.0 + pr * 2.5, 0.22, 0.18, lacquer);
+
+    // Gakuzuka (center strut)
+    let gy = (ny + ph) * 0.5;
+    let gz = xf_child(root, Vec3::new(0.0, gy, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, gz, 0.16, ph - ny - 0.35, 0.14, lacquer);
+
+    // Shimaki (upper secondary beam)
+    let ky = ph + 0.15;
+    let sm = xf_child(root, Vec3::new(0.0, ky - 0.32, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, sm, sp * 2.0 + 1.3, 0.18, 0.30, lacquer);
+
+    // Kasagi (top lintel)
+    let kas = xf_child(root, Vec3::new(0.0, ky, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, kas, sp * 2.0 + 1.7, 0.28, 0.36, lacquer);
+
+    // Kasagi end caps with slight upward tilt
+    let cw = 0.55;
+    let lc = xf_child(root, Vec3::new(-(sp + 0.85 + cw * 0.5), ky + 0.07, 0.0), 0.0, 0.0, 0.09);
+    add_box(scene, lc, cw, 0.24, 0.40, black_cap);
+    let rc = xf_child(root, Vec3::new(sp + 0.85 + cw * 0.5, ky + 0.07, 0.0), 0.0, 0.0, -0.09);
+    add_box(scene, rc, cw, 0.24, 0.40, black_cap);
+
+    // Gakuzuka plaque
+    let plaque_mat = pbr(Color::new(0.12, 0.10, 0.04), 0.4, 0.35, 0);
+    let pl = xf_child(root, Vec3::new(0.0, gy + 0.15, 0.14), 0.0, 0.0, 0.0);
+    add_box(scene, pl, 0.50, 0.60, 0.04, plaque_mat);
+}

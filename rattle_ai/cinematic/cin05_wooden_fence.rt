@@ -1,0 +1,94 @@
+// AnimeRattle AI-Native Module: cin05_wooden_fence (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_wooden_fence(scene: &mut Scene, x: f64, z0: f64, z1: f64) {
+    let post_spacing = 2.5;
+    let rail_heights = [0.45, 0.95, 1.45];
+    let post_count = ((z1 - z0) / post_spacing).floor() as usize + 1;
+
+    let wood_dark = pbr(Color::new(0.28, 0.18, 0.10), 0.85, 0.0, 3);
+    let wood_mid = pbr(Color::new(0.38, 0.26, 0.14), 0.80, 0.0, 3);
+    let wood_light = pbr(Color::new(0.45, 0.32, 0.18), 0.75, 0.0, 3);
+    let wood_weathered = pbr(Color::new(0.35, 0.28, 0.20), 0.90, 0.0, 3);
+
+    let mut i = 0;
+    while i < post_count {
+        let z = z0 + (i as f64) * post_spacing;
+        let seed = rand_unit(i, 0, 0);
+        let seed2 = rand_unit(i, 1, 0);
+        let seed3 = rand_unit(i, 2, 0);
+
+        // Slight random lean for weathered look
+        let lean_x = (seed - 0.5) * 0.06;
+        let lean_z = (seed2 - 0.5) * 0.06;
+        let post_height = 1.7 + seed3 * 0.4;
+
+        // Pick wood material variety
+        let mat_idx = (seed * 4.0) as usize;
+        let post_mat = if mat_idx == 0 {
+            wood_dark
+        } else if mat_idx == 1 {
+            wood_mid
+        } else if mat_idx == 2 {
+            wood_light
+        } else {
+            wood_weathered
+        };
+
+        // Post
+        let post_xf = xf_at(
+            Vec3::new(x + lean_x, post_height * 0.5, z + lean_z),
+            lean_x * 0.5,
+            0.0,
+            lean_z * 0.5,
+        );
+        add_box(scene, post_xf, 0.12, post_height, 0.12, post_mat);
+
+        // Pointed top on post
+        let top_xf = xf_at(
+            Vec3::new(x + lean_x, post_height + 0.06, z + lean_z),
+            lean_x * 0.5,
+            0.0,
+            lean_z * 0.5,
+        );
+        add_box(scene, top_xf, 0.08, 0.12, 0.08, post_mat);
+
+        // Rails connecting to next post (split-rail style, angled)
+        if i < post_count - 1 {
+            let z_next = z + post_spacing;
+            let mid_z = (z + z_next) * 0.5;
+            let rail_len = post_spacing + 0.1;
+
+            let mut r = 0;
+            while r < rail_heights.len() {
+                let rh = rail_heights[r];
+                let rseed = rand_unit(i, r + 10, 0);
+                let sag = (rseed - 0.5) * 0.04;
+                let rail_lean = (rand_unit(i, r + 20, 0) - 0.5) * 0.08;
+
+                let rail_mat = if (r + i) % 2 == 0 { wood_mid } else { wood_weathered };
+
+                // Split-rail: two thinner rails instead of one thick one
+                let rail_xf1 = xf_at(
+                    Vec3::new(x + 0.02, rh + sag, mid_z),
+                    rail_lean,
+                    0.0,
+                    0.0,
+                );
+                add_box(scene, rail_xf1, 0.06, 0.14, rail_len, rail_mat);
+
+                let rail_xf2 = xf_at(
+                    Vec3::new(x - 0.02, rh + sag - 0.02, mid_z),
+                    -rail_lean * 0.5,
+                    0.0,
+                    0.0,
+                );
+                add_box(scene, rail_xf2, 0.05, 0.12, rail_len * 0.95, rail_mat);
+
+                r += 1;
+            }
+        }
+
+        i += 1;
+    }
+}

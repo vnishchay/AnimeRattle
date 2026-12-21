@@ -1,0 +1,429 @@
+{
+  "version": 1,
+  "render": {
+    "width": 512,
+    "height": 512,
+    "fps": 30,
+    "frames": 1,
+    "spp": 48,
+    "bounces": 8,
+    "denoise": true,
+    "exposure": 1.0
+  },
+  "camera": {
+    "type": "perspective",
+    "fov": 34.0,
+    "position": [
+      0.0,
+      2.05,
+      8.4
+    ],
+    "target": [
+      0.0,
+      1.85,
+      0.0
+    ],
+    "aperture": 0.0,
+    "focus_dist": 8.4
+  },
+  "environment": {
+    "sky_top": [
+      0.039216,
+      0.043137,
+      0.062745
+    ],
+    "sky_bottom": [
+      0.019608,
+      0.019608,
+      0.027451
+    ]
+  },
+  "lights": [
+    {
+      "type": "rect_area",
+      "position": [
+        0.0,
+        3.92,
+        0.15
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.945098,
+        0.858824
+      ],
+      "intensity": 42.0,
+      "width": 2.4,
+      "height": 2.4,
+      "radius": 0.18
+    }
+  ],
+  "materials": [
+    {
+      "name": "cornell_white",
+      "color": [
+        0.92549,
+        0.905882,
+        0.866667
+      ],
+      "roughness": 0.82,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "cornell_red",
+      "color": [
+        0.752941,
+        0.152941,
+        0.121569
+      ],
+      "roughness": 0.78,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "cornell_green",
+      "color": [
+        0.121569,
+        0.611765,
+        0.290196
+      ],
+      "roughness": 0.78,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "mirror_chrome",
+      "color": [
+        0.933333,
+        0.94902,
+        0.964706
+      ],
+      "roughness": 0.02,
+      "metalness": 1.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "clear_glass",
+      "color": [
+        0.901961,
+        0.968627,
+        1.0
+      ],
+      "roughness": 0.03,
+      "metalness": 0.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.96,
+      "ior": 1.5,
+      "clearcoat": 0.3,
+      "attenuation": [
+        0.78,
+        0.93,
+        0.9
+      ],
+      "texture": "none",
+      "bump": 0.0
+    },
+    {
+      "name": "brushed_gold",
+      "color": [
+        0.941176,
+        0.756863,
+        0.411765
+      ],
+      "roughness": 0.25,
+      "metalness": 1.0,
+      "emissive": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.1,
+      "attenuation": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "texture": "noise",
+      "bump": 0.08
+    }
+  ],
+  "objects": [
+    {
+      "name": "cornell_floor",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 5.2,
+        "height": 0.2,
+        "depth": 5.2
+      },
+      "material": "cornell_white",
+      "position": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "cornell_ceiling",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 5.2,
+        "height": 0.2,
+        "depth": 5.2
+      },
+      "material": "cornell_white",
+      "position": [
+        0.0,
+        4.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "cornell_back_wall",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 5.2,
+        "height": 4.2,
+        "depth": 0.2
+      },
+      "material": "cornell_white",
+      "position": [
+        0.0,
+        2.0,
+        -2.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "cornell_left_wall",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 4.2,
+        "depth": 5.0
+      },
+      "material": "cornell_red",
+      "position": [
+        -2.6,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "cornell_right_wall",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 0.2,
+        "height": 4.2,
+        "depth": 5.0
+      },
+      "material": "cornell_green",
+      "position": [
+        2.6,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "mirror_sphere",
+      "parent": null,
+      "geometry": {
+        "type": "sphere",
+        "radius": 0.8,
+        "width_segments": 64,
+        "height_segments": 48
+      },
+      "material": "mirror_chrome",
+      "position": [
+        -1.25,
+        0.8,
+        0.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "glass_torus",
+      "parent": null,
+      "geometry": {
+        "type": "torus",
+        "radius": 0.58,
+        "tube": 0.2,
+        "radial_segments": 96,
+        "tubular_segments": 48
+      },
+      "material": "clear_glass",
+      "position": [
+        0.15,
+        0.22,
+        1.05
+      ],
+      "rotation": [
+        1.5708,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "gold_box",
+      "parent": null,
+      "geometry": {
+        "type": "box",
+        "width": 1.15,
+        "height": 1.15,
+        "depth": 1.15
+      },
+      "material": "brushed_gold",
+      "position": [
+        1.15,
+        0.575,
+        -0.25
+      ],
+      "rotation": [
+        0.0,
+        0.42,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "animations": []
+}

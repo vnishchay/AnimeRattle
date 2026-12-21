@@ -1,0 +1,60 @@
+// AnimeRattle AI-Native Module: cin17_spotlight_cone (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_studio_softbox(scene: &mut Scene, pos: Vec3, w: f64, d: f64) {
+    // Mounting hardware: vertical drop rod from ceiling
+    let rod_mat = pbr(Color::new(0.15, 0.15, 0.17), 0.3, 0.9, 0);
+    let rod_xf = xf_at(pos.add(Vec3::new(0.0, 1.2, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, rod_xf, 0.04, 2.4, 0.04, rod_mat);
+
+    // Cross-bar bracket connecting rod to softbox frame
+    let bracket_mat = pbr(Color::new(0.12, 0.12, 0.14), 0.35, 0.85, 0);
+    let bracket_xf = xf_at(pos.add(Vec3::new(0.0, 0.05, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, bracket_xf, w * 0.6, 0.03, 0.03, bracket_mat);
+
+    // Softbox outer shell (dark fabric housing)
+    let shell_mat = pbr(Color::new(0.06, 0.06, 0.07), 0.9, 0.0, 0);
+    let shell_xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_box(scene, shell_xf, w, 0.18, d, shell_mat);
+
+    // Inner diffusion panel (bright white emissive surface)
+    let diff_mat = PBRMaterial::new(Color::new(0.95, 0.93, 0.88))
+        .with_roughness(0.95)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.95, 0.85), 3.5)
+        .with_pattern(0);
+    let diff_xf = xf_at(pos.add(Vec3::new(0.0, -0.09, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, diff_xf, w * 0.92, 0.01, d * 0.92, diff_mat);
+
+    // Side barn doors (angled inward slightly)
+    let barn_mat = pbr(Color::new(0.08, 0.08, 0.09), 0.85, 0.1, 0);
+    let barn_l_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(-w * 0.52, -0.12, 0.0),
+        0.0, 0.0, 0.15
+    );
+    add_box(scene, barn_l_xf, 0.02, 0.22, d * 0.85, barn_mat);
+
+    let barn_r_xf = xf_child(
+        xf_at(pos, 0.0, 0.0, 0.0),
+        Vec3::new(w * 0.52, -0.12, 0.0),
+        0.0, 0.0, -0.15
+    );
+    add_box(scene, barn_r_xf, 0.02, 0.22, d * 0.85, barn_mat);
+
+    // Warm point light beneath the softbox (simulates light emission)
+    let light_pos = pos.add(Vec3::new(0.0, -0.15, 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.92, 0.78),
+        intensity: 18.0,
+    });
+
+    // Secondary fill point light slightly offset for softness
+    let fill_pos = pos.add(Vec3::new(w * 0.2, -0.25, d * 0.15));
+    scene.add_point_light(PointLight {
+        position: fill_pos,
+        color: Color::new(1.0, 0.88, 0.72),
+        intensity: 6.0,
+    });
+}

@@ -1,0 +1,132 @@
+#![dialect(Rust)]
+// Unit test for AnimeRattle v4.1 Fluid Physics (fluid_v4.rt + metaball raymarcher)
+
+use studio_engine::{
+    Camera, Color, PBRMaterial, Renderer, Scene, Vec3, SKY_ALPINE_NOON, add_box, xf_at,
+};
+use fluid_v4::{FluidGrid, FluidSPH};
+
+fn fail(msg: &str) {
+    println!("FAIL: {}", msg);
+    std::process::exit(1);
+}
+
+fn main() {
+    // 1. FluidSPH physics invariants
+    let mn = Vec3::new(-1.5, 0.0, -1.0);
+    let mx = Vec3::new(1.5, 3.0, 1.0);
+    let mut sph = FluidSPH::new(mn, mx, 0.42).with_blob_radius(0.18);
+    sph.add_obstacle(Vec3::new(0.0, 0.35, 0.0), 0.32);
+    sph.add_block(Vec3::new(-0.4, 1.4, 0.0), 3, 3, 3, 0.24);
+    if sph.particles.len() != 27 {
+        fail("expected 27 SPH particles from 3x3x3 block");
+    }
+
+    let y0_avg = sph.particles[0].pos.y;
+    sph.advance(40, 0.012);
+
+    let mut y1_sum = 0.0;
+    let mut max_rho = 0.0;
+    let mut i: usize = 0;
+    while i < sph.particles.len() {
+        let p = sph.particles[i].pos;
+        if p.x != p.x || p.y != p.y || p.z != p.z {
+            fail("NaN detected in SPH particle position");
+        }
+        if p.x < mn.x - 0.01 || p.x > mx.x + 0.01 || p.y < mn.y - 0.01 || p.y > mx.y + 0.01 || p.z < mn.z - 0.01 || p.z > mx.z + 0.01 {
+            fail("SPH particle escaped tank bounds");
+        }
+        let dd = p.sub(Vec3::new(0.0, 0.35, 0.0));
+        let d_obs = dd.dot(dd).sqrt();
+        if d_obs < 0.32 {
+            fail("SPH particle penetrated spherical obstacle");
+        }
+        if sph.particles[i].density > max_rho {
+            max_rho = sph.particles[i].density;
+        }
+        y1_sum = y1_sum + p.y;
+        i += 1;
+    }
+    let y1_avg = y1_sum / (sph.particles.len() as f64);
+    if y1_avg >= y0_avg - 0.15 {
+        fail("SPH particles did not fall under gravity");
+    }
+    if max_rho <= 1.01 {
+        fail("SPH Poly6 neighbor density did not accumulate");
+    }
+
+    // 2. Smooth-union metaball liquid render test
+    let mut scene = Scene::new();
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    add_box(
+        &mut scene,
+        xf_at(Vec3::new(0.0, -0.1, 0.0), 0.0, 0.0, 0.0),
+        12.0,
+        0.2,
+        12.0,
+        PBRMaterial::new(Color::new(0.75, 0.78, 0.82)).with_pattern(1),
+    );
+    sph.emit_to_scene(
+        &mut scene,
+        PBRMaterial::glass(Color::new(0.24, 0.82, 0.98), 1.333),
+        0.20,
+    );
+    let cam = Camera::perspective(42.0, 1.0)
+        .with_position(Vec3::new(0.0, 1.5, 3.8))
+        .with_target(Vec3::new(0.0, 0.6, 0.0));
+    let mut renderer = Renderer::new(64, 64, 1);
+    let img = renderer.render(&scene, &cam);
+    let mut luma_sum = 0.0;
+    let mut px: usize = 0;
+    while px + 2 < img.len() {
+        let r = (img[px] as f64) / 255.0;
+        let g = (img[px + 1] as f64) / 255.0;
+        let b = (img[px + 2] as f64) / 255.0;
+        luma_sum = luma_sum + (0.299 * r + 0.587 * g + 0.114 * b);
+        px += 3;
+    }
+    let mean_luma = luma_sum / ((img.len() / 3) as f64);
+    if mean_luma < 0.05 || mean_luma > 0.98 {
+        fail("metaball fluid render luma out of expected range");
+    }
+
+    // 3. FluidGrid 2D shallow-water wave PDE test
+    let mut grid = FluidGrid::new(20, 20, 4.0, 4.0);
+    grid.splash(0.0, 0.0, 0.35, -0.30);
+    let center_before = grid.height_at(10, 10);
+    let ring_before = grid.height_at(14, 10);
+    if center_before >= -0.05 {
+        fail("FluidGrid splash did not displace center");
+    }
+    if ring_before.abs() > 0.02 {
+        fail("FluidGrid outer ring should start near 0");
+    }
+    grid.advance(18, 0.02);
+    let ring_after = grid.height_at(14, 10);
+    if ring_after.abs() < 0.005 {
+        fail("FluidGrid wave did not propagate to outer ring");
+    }
+
+    let mesh = grid.to_trimesh(Vec3::new(0.0, 0.2, 0.0), PBRMaterial::water(Color::new(0.12, 0.48, 0.68)));
+    if mesh.tris.len() != 2 * 19 * 19 {
+        fail("FluidGrid to_trimesh triangle count mismatch");
+    }
+    let mut scene2 = Scene::new();
+    scene2.set_sky_preset(SKY_ALPINE_NOON);
+    scene2.add_trimesh(mesh);
+    let img2 = renderer.render(&scene2, &cam);
+    let mut luma2 = 0.0;
+    let mut p2: usize = 0;
+    while p2 + 2 < img2.len() {
+        let r = (img2[p2] as f64) / 255.0;
+        let g = (img2[p2 + 1] as f64) / 255.0;
+        let b = (img2[p2 + 2] as f64) / 255.0;
+        luma2 = luma2 + (0.299 * r + 0.587 * g + 0.114 * b);
+        p2 += 3;
+    }
+    if luma2 / ((img2.len() / 3) as f64) < 0.05 {
+        fail("FluidGrid wave render too dark");
+    }
+
+    println!("FLUID_V4_ALL_PASS");
+}

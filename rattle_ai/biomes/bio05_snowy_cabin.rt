@@ -1,0 +1,93 @@
+// AnimeRattle AI-Native Module: bio05_snowy_cabin (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_snow_cabin(scene: &mut Scene, pos: Vec3, t: f64) {
+    let wood = pbr(Color::new(0.35, 0.22, 0.12), 0.85, 0.0, 0);
+    let dark_wood = pbr(Color::new(0.25, 0.15, 0.08), 0.9, 0.0, 0);
+    let snow = pbr(Color::new(0.92, 0.94, 0.98), 0.4, 0.0, 0);
+    let stone = pbr(Color::new(0.45, 0.42, 0.40), 0.8, 0.0, 0);
+    let window_glow = PBRMaterial::new(Color::new(1.0, 0.85, 0.5)).with_emissive(Color::new(1.0, 0.7, 0.3), 2.5);
+    let door_mat = pbr(Color::new(0.30, 0.18, 0.08), 0.8, 0.0, 0);
+
+    let base = xf_at(pos, 0.0, 0.0, 0.0);
+
+    // Main cabin body
+    add_box(scene, xf_child(base, Vec3::new(0.0, 1.2, 0.0), 0.0, 0.0, 0.0), 5.0, 2.4, 4.0, wood);
+
+    // Log texture layers (horizontal logs)
+    let mut i = 0.0f64;
+    while i < 2.4 {
+        add_box(scene, xf_child(base, Vec3::new(0.0, 0.3 + i, 2.01), 0.0, 0.0, 0.0), 5.1, 0.28, 0.05, dark_wood);
+        add_box(scene, xf_child(base, Vec3::new(0.0, 0.3 + i, -2.01), 0.0, 0.0, 0.0), 5.1, 0.28, 0.05, dark_wood);
+        i = i + 0.45;
+    }
+
+    // Pitched roof (two slanted planes)
+    let roof_angle = 0.55;
+    add_box(scene, xf_child(base, Vec3::new(0.0, 2.8, -1.1), roof_angle, 0.0, 0.0), 5.6, 0.2, 3.0, dark_wood);
+    add_box(scene, xf_child(base, Vec3::new(0.0, 2.8, 1.1), -roof_angle, 0.0, 0.0), 5.6, 0.2, 3.0, dark_wood);
+
+    // Snow on roof
+    add_box(scene, xf_child(base, Vec3::new(0.0, 2.95, -1.1), roof_angle, 0.0, 0.0), 5.7, 0.18, 3.1, snow);
+    add_box(scene, xf_child(base, Vec3::new(0.0, 2.95, 1.1), -roof_angle, 0.0, 0.0), 5.7, 0.18, 3.1, snow);
+
+    // Snow ridge on top
+    add_box(scene, xf_child(base, Vec3::new(0.0, 3.45, 0.0), 0.0, 0.0, 0.0), 5.8, 0.25, 0.4, snow);
+
+    // Snow on ground around cabin
+    add_box(scene, xf_child(base, Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0), 7.0, 0.1, 6.0, snow);
+
+    // Door
+    add_box(scene, xf_child(base, Vec3::new(0.0, 0.9, 2.02), 0.0, 0.0, 0.0), 1.0, 1.8, 0.12, door_mat);
+
+    // Windows with warm glow
+    add_box(scene, xf_child(base, Vec3::new(-1.6, 1.4, 2.03), 0.0, 0.0, 0.0), 0.8, 0.7, 0.1, window_glow);
+    add_box(scene, xf_child(base, Vec3::new(1.6, 1.4, 2.03), 0.0, 0.0, 0.0), 0.8, 0.7, 0.1, window_glow);
+    add_box(scene, xf_child(base, Vec3::new(2.52, 1.4, 0.0), 0.0, 1.5708, 0.0), 0.8, 0.7, 0.1, window_glow);
+    add_box(scene, xf_child(base, Vec3::new(-2.52, 1.4, 0.0), 0.0, 1.5708, 0.0), 0.8, 0.7, 0.1, window_glow);
+
+    // Window light sources
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.4, 2.5)),
+        color: Color::new(1.0, 0.75, 0.35),
+        intensity: 3.0,
+    });
+
+    // Chimney
+    add_box(scene, xf_child(base, Vec3::new(1.8, 3.6, -0.5), 0.0, 0.0, 0.0), 0.7, 1.8, 0.7, stone);
+    add_box(scene, xf_child(base, Vec3::new(1.8, 4.55, -0.5), 0.0, 0.0, 0.0), 0.85, 0.15, 0.85, stone);
+
+    // Chimney smoke puffs (translucent-ish spheres rising)
+    let mut s = 0.0f64;
+    let mut puffs = 0.0f64;
+    while puffs < 6.0 {
+        let h = 0.6 + puffs * 0.7;
+        let drift_x = rand_unit(puffs as usize, 1, 0) * 0.4 - 0.2 + t * 0.1 * puffs;
+        let drift_z = rand_unit(puffs as usize, 2, 0) * 0.3 - 0.15;
+        let r = 0.2 + puffs * 0.12;
+        let smoke_mat = pbr(Color::new(0.7, 0.7, 0.72), 0.95, 0.0, 0);
+        add_sphere(scene, xf_child(base, Vec3::new(1.8 + drift_x, 4.7 + h, -0.5 + drift_z), 0.0, 0.0, 0.0), r, Vec3::new(1.0, 0.7, 1.0), smoke_mat);
+        puffs = puffs + 1.0;
+    }
+
+    // Snow-laden tree beside cabin
+    let trunk_mat = pbr(Color::new(0.3, 0.2, 0.1), 0.9, 0.0, 0);
+    let pine_mat = pbr(Color::new(0.1, 0.3, 0.12), 0.7, 0.0, 0);
+    let tree_base = xf_child(base, Vec3::new(-4.0, 0.0, -1.5), 0.0, 0.0, 0.0);
+    add_box(scene, xf_child(tree_base, Vec3::new(0.0, 1.5, 0.0), 0.0, 0.0, 0.0), 0.3, 3.0, 0.3, trunk_mat);
+    add_ellipsoid(scene, xf_child(tree_base, Vec3::new(0.0, 3.5, 0.0), 0.0, 0.0, 0.0), 1.2, 1.8, 1.2, pine_mat);
+    add_ellipsoid(scene, xf_child(tree_base, Vec3::new(0.0, 4.8, 0.0), 0.0, 0.0, 0.0), 0.7, 1.2, 0.7, pine_mat);
+    // Snow caps on tree
+    add_ellipsoid(scene, xf_child(tree_base, Vec3::new(0.0, 4.2, 0.0), 0.0, 0.0, 0.0), 1.3, 0.3, 1.3, snow);
+    add_ellipsoid(scene, xf_child(tree_base, Vec3::new(0.0, 5.5, 0.0), 0.0, 0.0, 0.0), 0.75, 0.25, 0.75, snow);
+
+    // Small snow mound
+    add_ellipsoid(scene, xf_child(base, Vec3::new(3.5, 0.1, 2.0), 0.0, 0.0, 0.0), 0.8, 0.3, 0.8, snow);
+
+    // Warm interior light spill
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 1.2, 0.0)),
+        color: Color::new(1.0, 0.6, 0.2),
+        intensity: 1.5,
+    });
+}

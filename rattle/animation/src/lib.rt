@@ -1,0 +1,826 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Keyframe animation: easing curves, tracks, clips and a multi-clip mixer.
+//!
+//! Tracks store a sorted list of times and values (scalar, Vec2, Vec3, Quat or
+//! linear Color). Sampling interpolates linearly, with the configured `Easing`;
+//! `Easing::CatmullRom` selects cubic Catmull-Rom interpolation across
+//! neighbouring keys. Quaternion tracks always use shortest-arc slerp.
+
+#![dialect(Rust)]
+
+use rattle_math::{Color, Quat, Vec2, Vec3, clamp};
+
+fn clamp01(value: f64) -> f64 {
+    clamp(value, 0.0, 1.0)
+}
+
+fn positive_mod(value: f64, modulus: f64) -> f64 {
+    if modulus <= 0.0 {
+        0.0
+    } else {
+        value - (value / modulus).floor() * modulus
+    }
+}
+
+fn text_from(value: &str) -> String {
+    let mut text = String::new();
+    text.push_str(value);
+    text
+}
+
+// ---------------------------------------------------------------------------
+// Easing
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum Easing {
+    Linear,
+    EaseInOutCubic,
+    CubicBezier {
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+    },
+    Spring {
+        stiffness: f64,
+        damping: f64,
+    },
+    CatmullRom,
+}
+
+fn bezier_component(a: f64, b: f64, t: f64) -> f64 {
+    let inv = 1.0 - t;
+    3.0 * inv * inv * t * a + 3.0 * inv * t * t * b + t * t * t
+}
+
+fn bezier_slope(a: f64, b: f64, t: f64) -> f64 {
+    let inv = 1.0 - t;
+    3.0 * inv * inv * a + 6.0 * inv * t * (b - a) + 3.0 * t * t * (1.0 - b)
+}
+
+fn solve_bezier(x1: f64, x2: f64, x: f64) -> f64 {
+    let cx1 = clamp01(x1);
+    let cx2 = clamp01(x2);
+    let target = clamp01(x);
+    let mut u = target;
+    let mut iteration = 0;
+    while iteration < 10 {
+        let error = bezier_component(cx1, cx2, u) - target;
+        if error.abs() < 1e-7 {
+            return u;
+        }
+        let slope = bezier_slope(cx1, cx2, u);
+        if slope.abs() < 1e-7 {
+            break;
+        }
+        u = clamp01(u - error / slope);
+        iteration = iteration + 1;
+    }
+    let mut low = 0.0;
+    let mut high = 1.0;
+    let mut mid = target;
+    let mut step = 0;
+    while step < 24 {
+        mid = (low + high) * 0.5;
+        let value = bezier_component(cx1, cx2, mid);
+        if (value - target).abs() < 1e-7 {
+            return mid;
+        }
+        if value < target {
+            low = mid;
+        } else {
+            high = mid;
+        }
+        step = step + 1;
+    }
+    mid
+}
+
+impl Easing {
+    pub fn cubic_bezier(x1: f64, y1: f64, x2: f64, y2: f64) -> Self {
+        Easing::CubicBezier { x1, y1, x2, y2 }
+    }
+
+    pub fn spring(stiffness: f64, damping: f64) -> Self {
+        Easing::Spring { stiffness, damping }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Easing::Linear => "linear",
+            Easing::EaseInOutCubic => "ease_in_out_cubic",
+            Easing::CubicBezier { .. } => "cubic_bezier",
+            Easing::Spring { .. } => "spring",
+            Easing::CatmullRom => "catmull_rom",
+        }
+    }
+
+    pub fn is_spline(&self) -> bool {
+        match self {
+            Easing::CatmullRom => true,
+            _ => false,
+        }
+    }
+
+    /// Easing curve `t -> f(t)` for a normalized segment parameter in `[0, 1]`.
+    pub fn ease(&self, t: f64) -> f64 {
+        let x = clamp01(t);
+        match *self {
+            Easing::Linear => x,
+            Easing::EaseInOutCubic => {
+                if x < 0.5 {
+                    4.0 * x * x * x
+                } else {
+                    let u = -2.0 * x + 2.0;
+                    1.0 - (u * u * u) / 2.0
+                }
+            }
+            Easing::CubicBezier { x1, y1, x2, y2 } => {
+                let u = solve_bezier(x1, x2, x);
+                bezier_component(y1, y2, u)
+            }
+            Easing::Spring { stiffness, damping } => {
+                if x <= 0.0 {
+                    return 0.0;
+                }
+                let omega = stiffness.max(1e-4).sqrt();
+                let zeta = damping / (2.0 * omega);
+                if zeta < 0.9999 {
+                    let damped = omega * (1.0 - zeta * zeta).max(0.0).sqrt();
+                    let decay = (-zeta * omega * x).exp();
+                    let angle = damped * x;
+                    1.0 - decay * (angle.cos() + (zeta * omega / damped.max(1e-6)) * angle.sin())
+                } else if zeta <= 1.0001 {
+                    let decay = (-omega * x).exp();
+                    1.0 - decay * (1.0 + omega * x)
+                } else {
+                    let root = (zeta * zeta - 1.0).max(0.0).sqrt();
+                    let r1 = -omega * (zeta - root);
+                    let r2 = -omega * (zeta + root);
+                    let denom = (r2 - r1).max(1e-6);
+                    let decay = (r2 * (r1 * x).exp() - r1 * (r2 * x).exp()) / denom;
+                    1.0 - decay
+                }
+            }
+            Easing::CatmullRom => x,
+        }
+    }
+
+    /// Interpolates between `p1` and `p2`; `p0` and `p3` are neighbours used
+    /// by `CatmullRom`.
+    pub fn interpolate(&self, p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+        match *self {
+            Easing::CatmullRom => {
+                let t2 = t * t;
+                let t3 = t2 * t;
+                0.5
+                    * ((2.0 * p1)
+                        + (-p0 + p2) * t
+                        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+            }
+            _ => p1 + (p2 - p1) * self.ease(t),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Keyframe values
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum KeyframeValue {
+    Scalar(f64),
+    Vec2(Vec2),
+    Vec3(Vec3),
+    Quat(Quat),
+    Color(Color),
+}
+
+fn value_lerp(a: KeyframeValue, b: KeyframeValue, t: f64) -> KeyframeValue {
+    match (a, b) {
+        (KeyframeValue::Scalar(x), KeyframeValue::Scalar(y)) => {
+            KeyframeValue::Scalar(x + (y - x) * t)
+        }
+        (KeyframeValue::Vec2(x), KeyframeValue::Vec2(y)) => {
+            KeyframeValue::Vec2(x.lerp(y, t))
+        }
+        (KeyframeValue::Vec3(x), KeyframeValue::Vec3(y)) => {
+            KeyframeValue::Vec3(x.lerp(y, t))
+        }
+        (KeyframeValue::Quat(x), KeyframeValue::Quat(y)) => {
+            KeyframeValue::Quat(Quat::slerp(x, y, t))
+        }
+        (KeyframeValue::Color(x), KeyframeValue::Color(y)) => {
+            KeyframeValue::Color(x.lerp(y, t))
+        }
+        (a, _) => a,
+    }
+}
+
+fn value_catmull(
+    p0: KeyframeValue,
+    p1: KeyframeValue,
+    p2: KeyframeValue,
+    p3: KeyframeValue,
+    t: f64,
+) -> KeyframeValue {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    match (p0, p1, p2, p3) {
+        (
+            KeyframeValue::Scalar(a),
+            KeyframeValue::Scalar(b),
+            KeyframeValue::Scalar(c),
+            KeyframeValue::Scalar(d),
+        ) => {
+            let value = 0.5
+                * ((2.0 * b)
+                    + (-a + c) * t
+                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+                    + (-a + 3.0 * b - 3.0 * c + d) * t3);
+            KeyframeValue::Scalar(value)
+        }
+        (
+            KeyframeValue::Vec2(a),
+            KeyframeValue::Vec2(b),
+            KeyframeValue::Vec2(c),
+            KeyframeValue::Vec2(d),
+        ) => KeyframeValue::Vec2(Vec2 {
+            x: 0.5 * ((2.0 * b.x) + (-a.x + c.x) * t
+                + (2.0 * a.x - 5.0 * b.x + 4.0 * c.x - d.x) * t2
+                + (-a.x + 3.0 * b.x - 3.0 * c.x + d.x) * t3),
+            y: 0.5 * ((2.0 * b.y) + (-a.y + c.y) * t
+                + (2.0 * a.y - 5.0 * b.y + 4.0 * c.y - d.y) * t2
+                + (-a.y + 3.0 * b.y - 3.0 * c.y + d.y) * t3),
+        }),
+        (
+            KeyframeValue::Vec3(a),
+            KeyframeValue::Vec3(b),
+            KeyframeValue::Vec3(c),
+            KeyframeValue::Vec3(d),
+        ) => KeyframeValue::Vec3(Vec3 {
+            x: 0.5 * ((2.0 * b.x) + (-a.x + c.x) * t
+                + (2.0 * a.x - 5.0 * b.x + 4.0 * c.x - d.x) * t2
+                + (-a.x + 3.0 * b.x - 3.0 * c.x + d.x) * t3),
+            y: 0.5 * ((2.0 * b.y) + (-a.y + c.y) * t
+                + (2.0 * a.y - 5.0 * b.y + 4.0 * c.y - d.y) * t2
+                + (-a.y + 3.0 * b.y - 3.0 * c.y + d.y) * t3),
+            z: 0.5 * ((2.0 * b.z) + (-a.z + c.z) * t
+                + (2.0 * a.z - 5.0 * b.z + 4.0 * c.z - d.z) * t2
+                + (-a.z + 3.0 * b.z - 3.0 * c.z + d.z) * t3),
+        }),
+        (
+            KeyframeValue::Quat(a),
+            KeyframeValue::Quat(b),
+            KeyframeValue::Quat(c),
+            KeyframeValue::Quat(_d),
+        ) => KeyframeValue::Quat(Quat::slerp(b, c, t)),
+        (
+            KeyframeValue::Color(a),
+            KeyframeValue::Color(b),
+            KeyframeValue::Color(c),
+            KeyframeValue::Color(d),
+        ) => KeyframeValue::Color(Color {
+            r: 0.5 * ((2.0 * b.r) + (-a.r + c.r) * t
+                + (2.0 * a.r - 5.0 * b.r + 4.0 * c.r - d.r) * t2
+                + (-a.r + 3.0 * b.r - 3.0 * c.r + d.r) * t3),
+            g: 0.5 * ((2.0 * b.g) + (-a.g + c.g) * t
+                + (2.0 * a.g - 5.0 * b.g + 4.0 * c.g - d.g) * t2
+                + (-a.g + 3.0 * b.g - 3.0 * c.g + d.g) * t3),
+            b: 0.5 * ((2.0 * b.b) + (-a.b + c.b) * t
+                + (2.0 * a.b - 5.0 * b.b + 4.0 * c.b - d.b) * t2
+                + (-a.b + 3.0 * b.b - 3.0 * c.b + d.b) * t3),
+        }),
+        (_, b, _, _) => b,
+    }
+}
+
+impl KeyframeValue {
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            KeyframeValue::Scalar(_) => "scalar",
+            KeyframeValue::Vec2(_) => "vec2",
+            KeyframeValue::Vec3(_) => "vec3",
+            KeyframeValue::Quat(_) => "quat",
+            KeyframeValue::Color(_) => "color",
+        }
+    }
+
+    pub fn as_scalar(self) -> Option<f64> {
+        match self {
+            KeyframeValue::Scalar(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn as_vec3(self) -> Option<Vec3> {
+        match self {
+            KeyframeValue::Vec3(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn as_quat(self) -> Option<Quat> {
+        match self {
+            KeyframeValue::Quat(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn as_color(self) -> Option<Color> {
+        match self {
+            KeyframeValue::Color(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Moves `t` of the way from `self` toward `other`.
+    pub fn blend_toward(self, other: KeyframeValue, t: f64) -> KeyframeValue {
+        value_lerp(self, other, clamp01(t))
+    }
+}
+
+fn sample_between(
+    previous: KeyframeValue,
+    current: KeyframeValue,
+    next: KeyframeValue,
+    after: KeyframeValue,
+    alpha: f64,
+    easing: Easing,
+) -> KeyframeValue {
+    if easing.is_spline() {
+        value_catmull(previous, current, next, after, clamp01(alpha))
+    } else {
+        value_lerp(current, next, easing.ease(alpha))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// KeyframeTrack
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct KeyframeTrack {
+    pub name: String,
+    pub times: Vec<f64>,
+    pub values: Vec<KeyframeValue>,
+    pub easing: Easing,
+}
+
+impl KeyframeTrack {
+    pub fn new(name: &str, times: Vec<f64>, values: Vec<KeyframeValue>) -> Self {
+        KeyframeTrack {
+            name: text_from(name),
+            times,
+            values,
+            easing: Easing::Linear,
+        }
+    }
+
+    pub fn with_easing(mut self, easing: Easing) -> Self {
+        self.easing = easing;
+        self
+    }
+
+    pub fn scalar(name: &str, times: Vec<f64>, values: Vec<f64>) -> Self {
+        let mut converted = Vec::with_capacity(values.len());
+        for value in &values {
+            converted.push(KeyframeValue::Scalar(*value));
+        }
+        KeyframeTrack::new(name, times, converted)
+    }
+
+    pub fn vec3(name: &str, times: Vec<f64>, values: Vec<Vec3>) -> Self {
+        let mut converted = Vec::with_capacity(values.len());
+        for value in &values {
+            converted.push(KeyframeValue::Vec3(*value));
+        }
+        KeyframeTrack::new(name, times, converted)
+    }
+
+    pub fn quat(name: &str, times: Vec<f64>, values: Vec<Quat>) -> Self {
+        let mut converted = Vec::with_capacity(values.len());
+        for value in &values {
+            converted.push(KeyframeValue::Quat(*value));
+        }
+        KeyframeTrack::new(name, times, converted)
+    }
+
+    pub fn color(name: &str, times: Vec<f64>, values: Vec<Color>) -> Self {
+        let mut converted = Vec::with_capacity(values.len());
+        for value in &values {
+            converted.push(KeyframeValue::Color(*value));
+        }
+        KeyframeTrack::new(name, times, converted)
+    }
+
+    pub fn key_count(&self) -> usize {
+        let n = self.times.len();
+        if self.values.len() < n { self.values.len() } else { n }
+    }
+
+    pub fn duration(&self) -> f64 {
+        let count = self.key_count();
+        if count == 0 {
+            0.0
+        } else {
+            self.times[count - 1]
+        }
+    }
+
+    /// Inserts a key keeping the times sorted.
+    pub fn add_key(&mut self, time: f64, value: KeyframeValue) {
+        let mut index = self.times.len();
+        for i in 0..self.times.len() {
+            if time < self.times[i] {
+                index = i;
+                break;
+            }
+        }
+        self.times.insert(index, time);
+        self.values.insert(index, value);
+    }
+
+    pub fn validate(&self) -> bool {
+        if self.times.len() != self.values.len() {
+            return false;
+        }
+        for i in 1..self.times.len() {
+            if self.times[i] < self.times[i - 1] {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn sample(&self, time: f64) -> KeyframeValue {
+        let count = self.key_count();
+        if count == 0 {
+            return KeyframeValue::Scalar(0.0);
+        }
+        if count == 1 || time <= self.times[0] {
+            return self.values[0];
+        }
+        if time >= self.times[count - 1] {
+            return self.values[count - 1];
+        }
+        let mut segment = 0usize;
+        while segment + 1 < count && time >= self.times[segment + 1] {
+            segment = segment + 1;
+        }
+        if segment + 1 >= count {
+            return self.values[count - 1];
+        }
+        let t0 = self.times[segment];
+        let t1 = self.times[segment + 1];
+        let alpha = if t1 > t0 { (time - t0) / (t1 - t0) } else { 1.0 };
+        let current = self.values[segment];
+        let next = self.values[segment + 1];
+        let previous = if segment > 0 { self.values[segment - 1] } else { current };
+        let after = if segment + 2 < count {
+            self.values[segment + 2]
+        } else {
+            next
+        };
+        sample_between(previous, current, next, after, alpha, self.easing)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AnimationClip
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct TrackSample {
+    pub track_name: String,
+    pub value: KeyframeValue,
+    pub time: f64,
+}
+
+#[derive(Clone)]
+pub struct AnimationClip {
+    pub name: String,
+    pub tracks: Vec<KeyframeTrack>,
+    pub duration: f64,
+}
+
+impl AnimationClip {
+    pub fn new(name: &str, tracks: Vec<KeyframeTrack>) -> Self {
+        let mut duration = 0.0;
+        for track in &tracks {
+            let end = track.duration();
+            if end > duration {
+                duration = end;
+            }
+        }
+        AnimationClip {
+            name: text_from(name),
+            tracks,
+            duration,
+        }
+    }
+
+    pub fn empty(name: &str) -> Self {
+        AnimationClip::new(name, Vec::new())
+    }
+
+    pub fn add_track(&mut self, track: KeyframeTrack) {
+        let end = track.duration();
+        self.tracks.push(track);
+        if end > self.duration {
+            self.duration = end;
+        }
+    }
+
+    pub fn track_count(&self) -> usize {
+        self.tracks.len()
+    }
+
+    pub fn track_index(&self, name: &str) -> Option<usize> {
+        for i in 0..self.tracks.len() {
+            if self.tracks[i].name.as_str() == name {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    pub fn sample(&self, time: f64) -> Vec<TrackSample> {
+        let mut samples = Vec::with_capacity(self.tracks.len());
+        for track in &self.tracks {
+            samples.push(TrackSample {
+                track_name: track.name.clone(),
+                value: track.sample(time),
+                time,
+            });
+        }
+        samples
+    }
+
+    pub fn validate(&self) -> bool {
+        for track in &self.tracks {
+            if !track.validate() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AnimationMixer / AnimationAction
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum LoopMode {
+    Once,
+    Repeat,
+    PingPong,
+}
+
+#[derive(Clone)]
+pub struct AnimationAction {
+    pub name: String,
+    pub clip: AnimationClip,
+    pub weight: f64,
+    pub time: f64,
+    pub time_scale: f64,
+    pub loop_mode: LoopMode,
+    pub playing: bool,
+    pub enabled: bool,
+}
+
+impl AnimationAction {
+    pub fn new(clip: AnimationClip) -> Self {
+        let name = clip.name.clone();
+        AnimationAction {
+            name,
+            clip,
+            weight: 1.0,
+            time: 0.0,
+            time_scale: 1.0,
+            loop_mode: LoopMode::Repeat,
+            playing: false,
+            enabled: true,
+        }
+    }
+
+    pub fn with_weight(mut self, weight: f64) -> Self {
+        self.weight = clamp01(weight);
+        self
+    }
+
+    pub fn with_loop(mut self, mode: LoopMode) -> Self {
+        self.loop_mode = mode;
+        self
+    }
+
+    pub fn play(&mut self) {
+        self.playing = true;
+    }
+
+    pub fn pause(&mut self) {
+        self.playing = false;
+    }
+
+    pub fn stop(&mut self) {
+        self.playing = false;
+        self.time = 0.0;
+    }
+
+    pub fn reset(&mut self) {
+        self.time = 0.0;
+    }
+
+    fn resolve_time(&mut self, raw: f64) -> f64 {
+        let duration = self.clip.duration;
+        if duration <= 0.0 {
+            self.time = 0.0;
+            return 0.0;
+        }
+        match self.loop_mode {
+            LoopMode::Once => {
+                if raw >= duration {
+                    self.time = duration;
+                    self.playing = false;
+                } else if raw < 0.0 {
+                    self.time = 0.0;
+                } else {
+                    self.time = raw;
+                }
+            }
+            LoopMode::Repeat => {
+                self.time = positive_mod(raw, duration);
+            }
+            LoopMode::PingPong => {
+                let period = duration * 2.0;
+                let folded = positive_mod(raw, period);
+                self.time = if folded <= duration { folded } else { period - folded };
+            }
+        }
+        self.time
+    }
+
+    pub fn advance(&mut self, delta: f64) -> f64 {
+        if !self.playing || !self.enabled {
+            return self.time;
+        }
+        let raw = self.time + delta * self.time_scale;
+        self.resolve_time(raw)
+    }
+
+    pub fn sample(&self) -> Vec<TrackSample> {
+        self.clip.sample(self.time)
+    }
+}
+
+pub struct AnimationMixer {
+    pub actions: Vec<AnimationAction>,
+    pub time: f64,
+    pub time_scale: f64,
+}
+
+impl AnimationMixer {
+    pub fn new() -> Self {
+        AnimationMixer { actions: Vec::new(), time: 0.0, time_scale: 1.0 }
+    }
+
+    pub fn with_clip(clip: AnimationClip) -> Self {
+        let mut mixer = AnimationMixer::new();
+        mixer.add_clip(clip);
+        mixer
+    }
+
+    pub fn add_clip(&mut self, clip: AnimationClip) -> usize {
+        let action = AnimationAction::new(clip);
+        self.actions.push(action);
+        self.actions.len() - 1
+    }
+
+    pub fn add_action(&mut self, action: AnimationAction) -> usize {
+        self.actions.push(action);
+        self.actions.len() - 1
+    }
+
+    pub fn play(&mut self, index: usize) {
+        if index < self.actions.len() {
+            self.actions[index].play();
+        }
+    }
+
+    pub fn pause(&mut self, index: usize) {
+        if index < self.actions.len() {
+            self.actions[index].pause();
+        }
+    }
+
+    pub fn stop(&mut self, index: usize) {
+        if index < self.actions.len() {
+            self.actions[index].stop();
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.time = 0.0;
+        for action in &mut self.actions {
+            action.reset();
+        }
+    }
+
+    pub fn set_weight(&mut self, index: usize, weight: f64) {
+        if index < self.actions.len() {
+            self.actions[index].weight = clamp01(weight);
+        }
+    }
+
+    pub fn set_time_scale(&mut self, scale: f64) {
+        self.time_scale = scale;
+    }
+
+    pub fn action_count(&self) -> usize {
+        self.actions.len()
+    }
+
+    pub fn active_duration(&self) -> f64 {
+        let mut duration = 0.0;
+        for action in &self.actions {
+            if action.enabled && action.clip.duration > duration {
+                duration = action.clip.duration;
+            }
+        }
+        duration
+    }
+
+    /// Blends this action's samples into `output` using inverse-weight
+    /// accumulation, supporting multiple simultaneous clips.
+    fn blend_into(action: &AnimationAction, output: &mut Vec<TrackSample>, weights: &mut Vec<f64>) {
+        let weight = action.weight;
+        if weight <= 0.0 {
+            return;
+        }
+        let samples = action.clip.sample(action.time);
+        for sample in &samples {
+            let mut found = usize::MAX;
+            for i in 0..output.len() {
+                if output[i].track_name.as_str() == sample.track_name.as_str() {
+                    found = i;
+                    break;
+                }
+            }
+            if found == usize::MAX {
+                output.push(TrackSample {
+                    track_name: sample.track_name.clone(),
+                    value: sample.value,
+                    time: action.time,
+                });
+                weights.push(weight);
+            } else {
+                let total = weights[found] + weight;
+                if total > 0.0 {
+                    let share = weight / total;
+                    output[found].value = output[found].value.blend_toward(sample.value, share);
+                    output[found].time = action.time;
+                    weights[found] = total;
+                }
+            }
+        }
+    }
+
+    /// Advances every playing action by `delta` seconds and returns the blended
+    /// track samples at the new mixer time.
+    pub fn update(&mut self, delta: f64) -> Vec<TrackSample> {
+        let scaled = delta * self.time_scale;
+        self.time = self.time + scaled;
+        let mut output: Vec<TrackSample> = Vec::new();
+        let mut weights: Vec<f64> = Vec::new();
+        for action in &mut self.actions {
+            if action.enabled && action.playing {
+                action.advance(scaled);
+                AnimationMixer::blend_into(&*action, &mut output, &mut weights);
+            }
+        }
+        output
+    }
+
+    /// Evaluates the current state without advancing any action.
+    pub fn evaluate(&self) -> Vec<TrackSample> {
+        let mut output: Vec<TrackSample> = Vec::new();
+        let mut weights: Vec<f64> = Vec::new();
+        for action in &self.actions {
+            if action.enabled && action.playing {
+                AnimationMixer::blend_into(&*action, &mut output, &mut weights);
+            }
+        }
+        output
+    }
+
+    pub fn seek(&mut self, time: f64) {
+        self.time = time;
+        for action in &mut self.actions {
+            action.time = time;
+        }
+    }
+}

@@ -1,0 +1,43 @@
+// AnimeRattle AI-Native Module: dir07_react_jump_pose (director)
+// Verified compiling with real bin/rattle
+
+fn jump_pose(t: f64, trigger_t: f64, height: f64) -> f64 {
+    let dt = t - trigger_t;
+    if dt < 0.0 {
+        return 0.0;
+    }
+    let anticipation = 0.08;
+    if dt < anticipation {
+        let p = dt / anticipation;
+        return -0.15 * height * p * p;
+    }
+    let launch_t = dt - anticipation;
+    let rise_dur = 0.18;
+    let fall_dur = 0.22;
+    let total_air = rise_dur + fall_dur;
+    if launch_t < rise_dur {
+        let p = launch_t / rise_dur;
+        let ease = 1.0 - (1.0 - p) * (1.0 - p);
+        return height * ease;
+    }
+    if launch_t < total_air {
+        let p = (launch_t - rise_dur) / fall_dur;
+        let ease = p * p;
+        return height * (1.0 - ease);
+    }
+    let land_t = launch_t - total_air;
+    let squash_dur = 0.12;
+    if land_t < squash_dur {
+        let p = land_t / squash_dur;
+        let squash = -0.2 * height * p * (1.0 - p) * 4.0;
+        return squash;
+    }
+    let settle_t = land_t - squash_dur;
+    let settle_dur = 0.15;
+    if settle_t < settle_dur {
+        let p = settle_t / settle_dur;
+        let decay = 1.0 - p;
+        return 0.05 * height * decay * f64::sin(p * 6.283185 * 2.0);
+    }
+    0.0
+}

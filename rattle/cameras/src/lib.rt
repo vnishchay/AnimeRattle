@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Perspective and orthographic cameras with primary-ray generation.
+//!
+//! Image coordinates are `u` left-to-right and `v` top-to-bottom in `[0, 1]`,
+//! matching pixel indexing. `PerspectiveCamera.fov` is the vertical field of
+//! view in degrees, as in Three.js. Thin-lens depth of field is exposed through
+//! `aperture` (lens radius in world units) and `focus_dist` (distance along the
+//! forward axis); `generate_ray` is the pinhole ray and `generate_ray_lens`
+//! takes two lens coordinates in the unit disk.
+
+#![dialect(Rust)]
+
+use rattle_math::{Mat4, Ray, Vec2, Vec3, clamp};
+
+pub struct PerspectiveCamera {
+    /// Vertical field of view in degrees.
+    pub fov: f64,
+    pub aspect: f64,
+    pub near: f64,
+    pub far: f64,
+    pub zoom: f64,
+    pub position: Vec3,
+    pub target: Vec3,
+    pub up: Vec3,
+    /// Lens radius in world units; 0 gives a pinhole camera.
+    pub aperture: f64,
+    /// Focus distance along the camera forward axis.
+    pub focus_dist: f64,
+    /// Film gauge in millimetres (35 mm full frame by default).
+    pub film_gauge: f64,
+    pub film_offset: f64,
+}
+
+impl PerspectiveCamera {
+    pub fn new(fov: f64, aspect: f64) -> Self {
+        let position = Vec3::new(0.0, 1.5, 4.0);
+        let target = Vec3::ZERO;
+        PerspectiveCamera {
+            fov: clamp(fov, 1.0, 179.0),
+            aspect,
+            near: 0.1,
+            far: 2000.0,
+            zoom: 1.0,
+            position,
+            target,
+            up: Vec3::UNIT_Y,
+            aperture: 0.0,
+            focus_dist: position.distance_to(target),
+            film_gauge: 35.0,
+            film_offset: 0.0,
+        }
+    }
+
+    pub fn with_position(mut self, position: Vec3) -> Self {
+        self.position = position;
+        self.focus_dist = self.position.distance_to(self.target);
+        self
+    }
+
+    pub fn with_target(mut self, target: Vec3) -> Self {
+        self.target = target;
+        self.focus_dist = self.position.distance_to(self.target);
+        self
+    }
+
+    pub fn with_near_far(mut self, near: f64, far: f64) -> Self {
+        self.near = near.max(1e-5);
+        self.far = far.max(self.near + 1e-4);
+        self
+    }
+
+    pub fn with_aperture(mut self, aperture: f64, focus_dist: f64) -> Self {
+        self.aperture = aperture.max(0.0);
+        self.focus_dist = focus_dist.max(1e-4);
+        self
+    }
+
+    pub fn with_zoom(mut self, zoom: f64) -> Self {
+        self.zoom = zoom.max(1e-4);
+        self
+    }
+
+    pub fn set_position(&mut self, x: f64, y: f64, z: f64) {
+        self.position = Vec3::new(x, y, z);
+    }
+
+    pub fn look_at(&mut self, x: f64, y: f64, z: f64) {
+        self.target = Vec3::new(x, y, z);
+        self.focus_dist = self.position.distance_to(self.target);
+    }
+
+    pub fn look_at_point(&mut self, target: Vec3) {
+        self.target = target;
+        self.focus_dist = self.position.distance_to(self.target);
+    }
+
+    pub fn set_aspect(&mut self, aspect: f64) {
+        self.aspect = aspect;
+    }
+
+    pub fn update_aspect(&mut self, width: f64, height: f64) {
+        if height > 0.0 {
+            self.aspect = width / height;
+        }
+    }
+
+    pub fn set_aperture(&mut self, aperture: f64) {
+        self.aperture = aperture.max(0.0);
+    }
+
+    pub fn set_focus_distance(&mut self, distance: f64) {
+        self.focus_dist = distance.max(1e-4);
+    }
+
+    pub fn focus_on(&mut self, point: Vec3) {
+        let forward = self.forward();
+        let offset = point.sub(self.position);
+        self.focus_dist = offset.dot(forward).max(1e-4);
+    }
+
+    pub fn forward(&self) -> Vec3 {
+        self.target.sub(self.position).normalize_or(Vec3::new(0.0, 0.0, -1.0))
+    }
+
+    pub fn right(&self) -> Vec3 {
+        self.forward().cross(self.up).normalize_or(Vec3::UNIT_X)
+    }
+
+    pub fn true_up(&self) -> Vec3 {
+        self.right().cross(self.forward()).normalize_or(Vec3::UNIT_Y)
+    }
+
+    pub fn projection_matrix(&self) -> Mat4 {
+        let mut projection = Mat4::perspective(
+            self.fov.to_radians(),
+            self.aspect,
+            self.near,
+            self.far,
+        );
+        projection.elements[0] = projection.elements[0] * self.zoom;
+        projection.elements[5] = projection.elements[5] * self.zoom;
+        projection
+    }
+
+    pub fn view_matrix(&self) -> Mat4 {
+        Mat4::look_at(self.position, self.target, self.up)
+    }
+
+    pub fn world_matrix(&self) -> Mat4 {
+        self.view_matrix().inverse()
+    }
+
+    /// Focal length in millimetres for the current vertical field of view.
+    pub fn focal_length_mm(&self) -> f64 {
+        let sensor_height = self.film_gauge / self.aspect.max(1e-4);
+        let half_fov = (self.fov.to_radians()) * 0.5;
+        (sensor_height * 0.5) / half_fov.tan()
+    }
+
+    /// Equivalent field of view (degrees) for a lens focal length.
+    pub fn fov_from_focal_length(focal_length_mm: f64, sensor_height_mm: f64) -> f64 {
+        let half = (sensor_height_mm * 0.5) / focal_length_mm;
+        2.0 * half.atan().to_degrees()
+    }
+
+    /// Normalized camera-space direction for image coordinates `(u, v)` with
+    /// `u` in `[0, 1]` left-to-right and `v` in `[0, 1]` top-to-bottom.
+    pub fn ray_direction(&self, u: f64, v: f64) -> Vec3 {
+        let forward = self.forward();
+        let right = self.right();
+        let up = self.true_up();
+        let tan_half = (self.fov.to_radians() * 0.5).tan() / self.zoom;
+        let half_height = tan_half;
+        let half_width = tan_half * self.aspect;
+        let ndc_x = (u * 2.0 - 1.0) * half_width;
+        let ndc_y = (1.0 - v * 2.0) * half_height;
+        forward.add(right.scale(ndc_x)).add(up.scale(ndc_y)).normalize()
+    }
+
+    /// Pinhole primary ray through pixel position `(u, v)`.
+    pub fn generate_ray(&self, u: f64, v: f64) -> Ray {
+        Ray::new(self.position, self.ray_direction(u, v))
+    }
+
+    /// Thin-lens primary ray: `(u, v)` selects the image point and
+    /// `(lens_u, lens_v)` selects a point on the unit-radius aperture.
+    pub fn generate_ray_lens(&self, u: f64, v: f64, lens_u: f64, lens_v: f64) -> Ray {
+        let direction = self.ray_direction(u, v);
+        if self.aperture <= 0.0 {
+            return Ray::new(self.position, direction);
+        }
+        let forward = self.forward();
+        let right = self.right();
+        let up = self.true_up();
+        let cos_forward = direction.dot(forward).max(1e-4);
+        let t_focus = self.focus_dist / cos_forward;
+        let focus_point = self.position.add(direction.scale(t_focus));
+        let lens_origin = self.position
+            .add(right.scale(lens_u * self.aperture))
+            .add(up.scale(lens_v * self.aperture));
+        Ray::new(lens_origin, focus_point.sub(lens_origin).normalize())
+    }
+
+    /// Deterministic concentric disk mapping from two uniform samples.
+    pub fn sample_lens_disk(sample_u: f64, sample_v: f64) -> Vec2 {
+        let radius = sample_u.sqrt();
+        let theta = 6.283185307179586 * sample_v;
+        Vec2::new(radius * theta.cos(), radius * theta.sin())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// OrthographicCamera
+// ---------------------------------------------------------------------------
+
+pub struct OrthographicCamera {
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+    pub near: f64,
+    pub far: f64,
+    pub zoom: f64,
+    pub position: Vec3,
+    pub target: Vec3,
+    pub up: Vec3,
+}
+
+impl OrthographicCamera {
+    pub fn new(left: f64, right: f64, top: f64, bottom: f64, near: f64, far: f64) -> Self {
+        OrthographicCamera {
+            left,
+            right,
+            top,
+            bottom,
+            near: near.max(1e-5),
+            far: far.max(near + 1e-4),
+            zoom: 1.0,
+            position: Vec3::new(0.0, 0.0, 10.0),
+            target: Vec3::ZERO,
+            up: Vec3::UNIT_Y,
+        }
+    }
+
+    pub fn from_height(height: f64, aspect: f64, near: f64, far: f64) -> Self {
+        let half_h = height * 0.5;
+        let half_w = half_h * aspect;
+        OrthographicCamera::new(-half_w, half_w, half_h, -half_h, near, far)
+    }
+
+    pub fn with_position(mut self, position: Vec3) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn with_target(mut self, target: Vec3) -> Self {
+        self.target = target;
+        self
+    }
+
+    pub fn with_zoom(mut self, zoom: f64) -> Self {
+        self.zoom = zoom.max(1e-4);
+        self
+    }
+
+    pub fn set_bounds(&mut self, left: f64, right: f64, top: f64, bottom: f64) {
+        self.left = left;
+        self.right = right;
+        self.top = top;
+        self.bottom = bottom;
+    }
+
+    pub fn set_view_size(&mut self, width: f64, height: f64) {
+        let half_w = width * 0.5;
+        let half_h = height * 0.5;
+        self.left = -half_w;
+        self.right = half_w;
+        self.top = half_h;
+        self.bottom = -half_h;
+    }
+
+    pub fn look_at_point(&mut self, target: Vec3) {
+        self.target = target;
+    }
+
+    pub fn forward(&self) -> Vec3 {
+        self.target.sub(self.position).normalize_or(Vec3::new(0.0, 0.0, -1.0))
+    }
+
+    pub fn right(&self) -> Vec3 {
+        self.forward().cross(self.up).normalize_or(Vec3::UNIT_X)
+    }
+
+    pub fn true_up(&self) -> Vec3 {
+        self.right().cross(self.forward()).normalize_or(Vec3::UNIT_Y)
+    }
+
+    pub fn view_width(&self) -> f64 {
+        (self.right - self.left) / self.zoom
+    }
+
+    pub fn view_height(&self) -> f64 {
+        (self.top - self.bottom) / self.zoom
+    }
+
+    pub fn projection_matrix(&self) -> Mat4 {
+        let center_x = (self.left + self.right) * 0.5;
+        let center_y = (self.top + self.bottom) * 0.5;
+        let half_w = (self.right - self.left) * 0.5 / self.zoom;
+        let half_h = (self.top - self.bottom) * 0.5 / self.zoom;
+        Mat4::ortho(
+            center_x - half_w,
+            center_x + half_w,
+            center_y - half_h,
+            center_y + half_h,
+            self.near,
+            self.far,
+        )
+    }
+
+    pub fn view_matrix(&self) -> Mat4 {
+        Mat4::look_at(self.position, self.target, self.up)
+    }
+
+    pub fn world_matrix(&self) -> Mat4 {
+        self.view_matrix().inverse()
+    }
+
+    pub fn generate_ray(&self, u: f64, v: f64) -> Ray {
+        let half_w = self.view_width() * 0.5;
+        let half_h = self.view_height() * 0.5;
+        let offset_x = (u * 2.0 - 1.0) * half_w;
+        let offset_y = (1.0 - v * 2.0) * half_h;
+        let origin = self.position
+            .add(self.right().scale(offset_x))
+            .add(self.true_up().scale(offset_y))
+            .add(self.forward().scale(self.near));
+        Ray::new(origin, self.forward())
+    }
+
+    /// Parallel ray for a pixel at an explicit distance from the camera plane.
+    pub fn generate_ray_depth(&self, u: f64, v: f64, depth: f64) -> Ray {
+        let half_w = self.view_width() * 0.5;
+        let half_h = self.view_height() * 0.5;
+        let offset_x = (u * 2.0 - 1.0) * half_w;
+        let offset_y = (1.0 - v * 2.0) * half_h;
+        let origin = self.position
+            .add(self.right().scale(offset_x))
+            .add(self.true_up().scale(offset_y))
+            .add(self.forward().scale(depth));
+        Ray::new(origin, self.forward())
+    }
+}

@@ -1,0 +1,56 @@
+// AnimeRattle AI-Native Module: sdf03_round_box (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_round_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let qx = px.abs() - bx;
+    let qy = py.abs() - by;
+    let ox = fmax(qx, 0.0);
+    let oy = fmax(qy, 0.0);
+    let outside = (ox * ox + oy * oy).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - r
+}
+
+fn sd2_round_box_grad_x(px: f64, py: f64, bx: f64, by: f64, r: f64, eps: f64) -> f64 {
+    let dx = sd2_round_box(px + eps, py, bx, by, r) - sd2_round_box(px - eps, py, bx, by, r);
+    let dy = sd2_round_box(px, py + eps, bx, by, r) - sd2_round_box(px, py - eps, bx, by, r);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1.0e-12 { 0.0 } else { dx / len }
+}
+
+fn sd2_round_box_grad_y(px: f64, py: f64, bx: f64, by: f64, r: f64, eps: f64) -> f64 {
+    let dx = sd2_round_box(px + eps, py, bx, by, r) - sd2_round_box(px - eps, py, bx, by, r);
+    let dy = sd2_round_box(px, py + eps, bx, by, r) - sd2_round_box(px, py - eps, bx, by, r);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1.0e-12 { 0.0 } else { dy / len }
+}
+
+fn sd2_round_box_uv_x(px: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let ux = (px + bx + r) / (2.0 * bx + 2.0 * r);
+    clamp01(ux)
+}
+
+fn sd2_round_box_uv_y(py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let uy = (py + by + r) / (2.0 * by + 2.0 * r);
+    clamp01(uy)
+}
+
+fn sd2_round_box_inside(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let d = sd2_round_box(px, py, bx, by, r);
+    if d < 0.0 { 1.0 } else { 0.0 }
+}
+
+fn sd2_round_box_outline(px: f64, py: f64, bx: f64, by: f64, r: f64, thickness: f64) -> f64 {
+    let d = sd2_round_box(px, py, bx, by, r);
+    let edge = d.abs() - thickness * 0.5;
+    if edge < 0.0 { 1.0 } else { 0.0 }
+}
+
+fn sd2_round_box_label_mask(px: f64, py: f64, bx: f64, by: f64, r: f64, feather: f64) -> f64 {
+    let d = sd2_round_box(px, py, bx, by, r);
+    clamp01(0.5 - d / feather)
+}
+
+fn sd2_round_box_vest_panel(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_round_box(px, py, bx, by, r)
+}

@@ -1,0 +1,40 @@
+// AnimeRattle AI-Native Module: sdf15_cross_x (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_cross(px: f64, py: f64, scale: f64) -> f64 {
+    let s = 1.0 / scale;
+    let x = px * s;
+    let y = py * s;
+
+    // Rotate 45 degrees to align with the X arms
+    let c = 0.7071067811865476;
+    let rx = (x - y) * c;
+    let ry = (x + y) * c;
+
+    // Two perpendicular rounded bars forming the X
+    let bar_w = 0.12;
+    let bar_h = 0.42;
+    let corner_r = 0.04;
+
+    let d1x = rx.abs() - (bar_h - corner_r);
+    let d1y = ry.abs() - (bar_w - corner_r);
+    let d1 = {
+        let mx = fmax(d1x, 0.0);
+        let my = fmax(d1y, 0.0);
+        let outside = (mx * mx + my * my).sqrt();
+        let inside = fmin(fmax(d1x, d1y), 0.0);
+        outside + inside - corner_r
+    };
+
+    let d2x = ry.abs() - (bar_h - corner_r);
+    let d2y = rx.abs() - (bar_w - corner_r);
+    let d2 = {
+        let mx = fmax(d2x, 0.0);
+        let my = fmax(d2y, 0.0);
+        let outside = (mx * mx + my * my).sqrt();
+        let inside = fmin(fmax(d2x, d2y), 0.0);
+        outside + inside - corner_r
+    };
+
+    fmin(d1, d2) * scale
+}

@@ -1,0 +1,21 @@
+// AnimeRattle AI-Native Module: m01_ease_quad (math)
+// Verified compiling with real bin/rattle
+
+fn ease_in_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    c * c
+}
+
+fn ease_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    1.0 - (1.0 - c) * (1.0 - c)
+}
+
+fn ease_in_out_quad(t: f64) -> f64 {
+    let c = clamp01(t);
+    if c < 0.5 {
+        2.0 * c * c
+    } else {
+        1.0 - (-2.0 * c + 2.0).powi(2) / 2.0
+    }
+}

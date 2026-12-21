@@ -1,0 +1,72 @@
+// AnimeRattle AI-Native Module: st07_pedestal_pair (story)
+// Verified compiling with real bin/rattle
+
+fn add_pedestal_pair(scene: &mut Scene, center: Vec3) {
+    let cx = center.x;
+    let cy = center.y;
+    let cz = center.z;
+
+    // --- Left pedestal: warm hazard ---
+    let lx = cx - 1.8;
+    let hazard_base = pbr(Color::new(0.9, 0.55, 0.05), 0.45, 0.1, 0);
+    let hazard_stripe = pbr(Color::new(0.15, 0.12, 0.08), 0.6, 0.05, 0);
+    let hazard_top = pbr(Color::new(0.95, 0.7, 0.1), 0.3, 0.2, 0);
+
+    // Base slab
+    add_box(scene, xf_at(Vec3::new(lx, cy + 0.15, cz), 0.0, 0.0, 0.0), 1.4, 0.3, 1.4, hazard_base);
+    // Column
+    add_box(scene, xf_at(Vec3::new(lx, cy + 1.1, cz), 0.0, 0.0, 0.0), 0.9, 1.6, 0.9, hazard_base);
+    // Hazard stripes (dark bands)
+    add_box(scene, xf_at(Vec3::new(lx, cy + 0.55, cz), 0.0, 0.0, 0.0), 0.95, 0.12, 0.95, hazard_stripe);
+    add_box(scene, xf_at(Vec3::new(lx, cy + 1.1, cz), 0.0, 0.0, 0.0), 0.95, 0.12, 0.95, hazard_stripe);
+    add_box(scene, xf_at(Vec3::new(lx, cy + 1.65, cz), 0.0, 0.0, 0.0), 0.95, 0.12, 0.95, hazard_stripe);
+    // Top cap
+    add_box(scene, xf_at(Vec3::new(lx, cy + 2.0, cz), 0.0, 0.0, 0.0), 1.2, 0.2, 1.2, hazard_top);
+    // Warning sphere on top
+    let warn_mat = PBRMaterial::new(Color::new(1.0, 0.3, 0.05))
+        .with_roughness(0.25)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(1.0, 0.4, 0.05), 0.6);
+    add_sphere(scene, xf_at(Vec3::new(lx, cy + 2.45, cz), 0.0, 0.0, 0.0), 0.35, Vec3::new(1.0, 1.0, 1.0), warn_mat);
+
+    // --- Right pedestal: cool safe ---
+    let rx = cx + 1.8;
+    let safe_base = pbr(Color::new(0.15, 0.35, 0.65), 0.35, 0.5, 0);
+    let safe_accent = pbr(Color::new(0.3, 0.7, 0.9), 0.2, 0.7, 0);
+    let safe_top = pbr(Color::new(0.2, 0.5, 0.8), 0.25, 0.6, 0);
+
+    // Base slab
+    add_box(scene, xf_at(Vec3::new(rx, cy + 0.15, cz), 0.0, 0.0, 0.0), 1.4, 0.3, 1.4, safe_base);
+    // Column (tapered via ellipsoid)
+    add_ellipsoid(scene, xf_at(Vec3::new(rx, cy + 1.1, cz), 0.0, 0.0, 0.0), 0.42, 0.85, 0.42, safe_base);
+    // Accent rings
+    add_box(scene, xf_at(Vec3::new(rx, cy + 0.5, cz), 0.0, 0.0, 0.0), 0.88, 0.08, 0.88, safe_accent);
+    add_box(scene, xf_at(Vec3::new(rx, cy + 1.7, cz), 0.0, 0.0, 0.0), 0.88, 0.08, 0.88, safe_accent);
+    // Top cap
+    add_box(scene, xf_at(Vec3::new(rx, cy + 2.0, cz), 0.0, 0.0, 0.0), 1.2, 0.2, 1.2, safe_top);
+    // Safe orb on top
+    let safe_orb = PBRMaterial::new(Color::new(0.2, 0.6, 1.0))
+        .with_roughness(0.1)
+        .with_metalness(0.8)
+        .with_emissive(Color::new(0.15, 0.5, 1.0), 0.8);
+    add_sphere(scene, xf_at(Vec3::new(rx, cy + 2.45, cz), 0.0, 0.0, 0.0), 0.35, Vec3::new(1.0, 1.0, 1.0), safe_orb);
+
+    // --- Lighting for the pair ---
+    let warm_light = PointLight {
+        position: Vec3::new(lx, cy + 3.2, cz + 1.0),
+        color: Color::new(1.0, 0.7, 0.3),
+        intensity: 1.8,
+    };
+    scene.add_point_light(warm_light);
+
+    let cool_light = PointLight {
+        position: Vec3::new(rx, cy + 3.2, cz + 1.0),
+        color: Color::new(0.3, 0.6, 1.0),
+        intensity: 1.8,
+    };
+    scene.add_point_light(cool_light);
+
+    // Ground plane beneath both
+    let ground_mat = pbr(Color::new(0.25, 0.25, 0.28), 0.8, 0.05, 0);
+    add_box(scene, xf_at(Vec3::new(cx, cy - 0.05, cz), 0.0, 0.0, 0.0), 6.0, 0.1, 4.0, ground_mat);
+}

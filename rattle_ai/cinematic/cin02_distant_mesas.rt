@@ -1,0 +1,66 @@
+// AnimeRattle AI-Native Module: cin02_distant_mesas (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_distant_mesas(scene: &mut Scene) {
+    let far_mat = pbr(Color::new(0.18, 0.12, 0.10), 0.95, 0.0, 0);
+    let mid_mat = pbr(Color::new(0.22, 0.14, 0.11), 0.90, 0.0, 0);
+    let near_mat = pbr(Color::new(0.28, 0.17, 0.12), 0.85, 0.0, 0);
+    let cap_mat = pbr(Color::new(0.30, 0.20, 0.14), 0.80, 0.0, 0);
+
+    let mut i: usize = 0;
+    while i < 18 {
+        let fi = i as f64;
+        let layer = i % 3;
+        let depth = 80.0 + layer as f64 * 60.0 + rand_unit(i, 0, 0) * 30.0;
+        let x = (rand_unit(i, 1, 0) - 0.5) * 400.0;
+        let base_w = 12.0 + rand_unit(i, 2, 0) * 30.0;
+        let base_h = 8.0 + rand_unit(i, 3, 0) * 25.0;
+        let base_d = 10.0 + rand_unit(i, 4, 0) * 20.0;
+        let mat = if layer == 0 { &near_mat } else if layer == 1 { &mid_mat } else { &far_mat };
+
+        let xf = xf_at(Vec3::new(x, 0.0, -depth), 0.0, rand_unit(i, 5, 0) * 0.3, 0.0);
+        add_box(scene, xf, base_w, base_h, base_d, *mat);
+
+        let cap_h = base_h * (0.3 + rand_unit(i, 6, 0) * 0.4);
+        let cap_w = base_w * (0.5 + rand_unit(i, 7, 0) * 0.3);
+        let cap_d = base_d * (0.5 + rand_unit(i, 8, 0) * 0.3);
+        let xf2 = xf_child(xf, Vec3::new(0.0, base_h * 0.5 + cap_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, xf2, cap_w, cap_h, cap_d, cap_mat);
+
+        i += 1;
+    }
+
+    let mut j: usize = 0;
+    while j < 8 {
+        let fj = j as f64;
+        let depth = 120.0 + rand_unit(j, 10, 0) * 100.0;
+        let x = (rand_unit(j, 11, 0) - 0.5) * 500.0;
+        let bw = 20.0 + rand_unit(j, 12, 0) * 40.0;
+        let bh = 15.0 + rand_unit(j, 13, 0) * 35.0;
+        let bd = 15.0 + rand_unit(j, 14, 0) * 25.0;
+        let xf = xf_at(Vec3::new(x, 0.0, -depth), 0.0, rand_unit(j, 15, 0) * 0.2, 0.0);
+        add_box(scene, xf, bw, bh, bd, far_mat);
+
+        let spire_h = bh * (0.4 + rand_unit(j, 16, 0) * 0.6);
+        let spire_w = bw * (0.3 + rand_unit(j, 17, 0) * 0.25);
+        let xf2 = xf_child(xf, Vec3::new(bw * 0.2, bh * 0.5 + spire_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, xf2, spire_w, spire_h, spire_w * 0.8, mid_mat);
+        j += 1;
+    }
+
+    let mut k: usize = 0;
+    while k < 6 {
+        let depth = 200.0 + rand_unit(k, 20, 0) * 150.0;
+        let x = (rand_unit(k, 21, 0) - 0.5) * 600.0;
+        let bw = 30.0 + rand_unit(k, 22, 0) * 50.0;
+        let bh = 20.0 + rand_unit(k, 23, 0) * 40.0;
+        let bd = 25.0 + rand_unit(k, 24, 0) * 30.0;
+        let xf = xf_at(Vec3::new(x, 0.0, -depth), 0.0, rand_unit(k, 25, 0) * 0.15, 0.0);
+        add_box(scene, xf, bw, bh, bd, far_mat);
+
+        let tier_h = bh * 0.35;
+        let xf2 = xf_child(xf, Vec3::new(0.0, bh * 0.5 + tier_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+        add_box(scene, xf2, bw * 0.7, tier_h, bd * 0.7, far_mat);
+        k += 1;
+    }
+}

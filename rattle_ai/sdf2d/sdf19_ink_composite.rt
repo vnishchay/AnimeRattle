@@ -1,0 +1,26 @@
+// AnimeRattle AI-Native Module: sdf19_ink_composite (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn ink_layer(base: Color, base_a: f64, d: f64, fill: Color, ink: Color, stroke: f64, aa: f64) -> (Color, f64) {
+    let half = stroke * 0.5;
+    let inner = d + half;
+    let outer = d - half;
+
+    // Fill coverage: 1 inside the shape, 0 outside
+    let fill_cov = clamp01(0.5 - inner / aa);
+
+    // Ink stroke coverage: band around the edge
+    let outer_cov = clamp01(0.5 - outer / aa);
+    let inner_cut = clamp01(0.5 + inner / aa);
+    let ink_cov = outer_cov * inner_cut;
+
+    // Composite fill over base
+    let c1 = fill.mix(base, 1.0 - fill_cov);
+    let a1 = fill_cov + base_a * (1.0 - fill_cov);
+
+    // Composite ink over result
+    let c2 = ink.mix(c1, 1.0 - ink_cov);
+    let a2 = ink_cov + a1 * (1.0 - ink_cov);
+
+    (c2, a2)
+}

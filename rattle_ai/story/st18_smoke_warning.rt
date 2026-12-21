@@ -1,0 +1,79 @@
+// AnimeRattle AI-Native Module: st18_smoke_warning (story)
+// Verified compiling with real bin/rattle
+
+fn add_hazard_smoke(scene: &mut Scene, origin: Vec3, t: f64) {
+    let count = 14;
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+        let phase = fi * 0.7137;
+        let cycle = fract(t * 0.35 + phase * 0.173);
+
+        // Rising height with easing
+        let rise = cycle * cycle * 2.8;
+
+        // Wisp sway — two frequencies for organic drift
+        let sway_x = (t * 1.1 + phase * 2.3).sin() * 0.25 * cycle
+                   + (t * 2.7 + phase * 1.1).sin() * 0.12 * cycle;
+        let sway_z = (t * 0.9 + phase * 3.1).cos() * 0.22 * cycle
+                   + (t * 3.1 + phase * 0.7).cos() * 0.10 * cycle;
+
+        // Lateral spread increases with height
+        let spread = cycle * 0.3;
+        let sx = (phase * 4.1).sin() * spread;
+        let sz = (phase * 5.3).cos() * spread;
+
+        let pos = Vec3::new(
+            origin.x + sway_x + sx,
+            origin.y + rise,
+            origin.z + sway_z + sz,
+        );
+
+        // Wisps grow and fade as they rise
+        let life = 1.0 - cycle;
+        let wisp_scale = 0.08 + cycle * 0.35;
+        let opacity = life * life * 0.55;
+
+        // Dark hazard color: deep amber-black with faint toxic glow
+        let base_dark = Color::new(0.06, 0.04, 0.02);
+        let toxic_glow = Color::new(0.35, 0.18, 0.02);
+        let smoke_col = base_dark.mix(toxic_glow, 0.15 + 0.1 * (t * 0.5 + phase).sin());
+
+        let mat = PBRMaterial::new(smoke_col)
+            .with_roughness(0.95)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(0.4, 0.15, 0.01), opacity * 0.3)
+            .with_pattern(7);
+
+        // Elongate wisps vertically, stretch more as they rise
+        let stretch = 1.0 + cycle * 1.5;
+        let xf = xf_at(pos, 0.0, phase * 0.5 + t * 0.2, 0.0);
+        add_ellipsoid(
+            scene,
+            xf,
+            wisp_scale * 0.7,
+            wisp_scale * stretch,
+            wisp_scale * 0.7,
+            mat,
+        );
+
+        // Occasional tiny ember/spark near base
+        if cycle < 0.25 {
+            let ember_bright = (1.0 - cycle * 4.0).max(0.0);
+            let ember_pos = Vec3::new(
+                origin.x + (phase * 3.7).sin() * 0.15,
+                origin.y + rise * 0.3 + 0.05,
+                origin.z + (phase * 2.9).cos() * 0.15,
+            );
+            let ember_mat = PBRMaterial::new(Color::new(0.9, 0.3, 0.02))
+                .with_roughness(0.3)
+                .with_metalness(0.1)
+                .with_emissive(Color::new(1.0, 0.4, 0.05), ember_bright * 2.0)
+                .with_pattern(0);
+            let exf = xf_at(ember_pos, 0.0, 0.0, 0.0);
+            add_sphere(scene, exf, 0.02 * ember_bright, Vec3::new(1.0, 1.0, 1.0), ember_mat);
+        }
+
+        i += 1;
+    }
+}

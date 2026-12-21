@@ -1,0 +1,54 @@
+// AnimeRattle AI-Native Module: sdf08_ring (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_ring(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    (d - r).abs() - thick * 0.5
+}
+
+fn sd2_ring_sector(px: f64, py: f64, r: f64, thick: f64, a0: f64, a1: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let dr = (d - r).abs() - thick * 0.5;
+    let ang = py.atan2(px);
+    let span = a1 - a0;
+    let t = ((ang - a0) % span + span) % span;
+    let edge = fmin(t, span - t);
+    let cap = edge * d;
+    fmax(dr, -cap)
+}
+
+fn sd2_ring_dashed(px: f64, py: f64, r: f64, thick: f64, n: f64, duty: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let dr = (d - r).abs() - thick * 0.5;
+    let ang = py.atan2(px);
+    let t = fract((ang / (2.0 * PI)) * n + 0.5);
+    let gap = (t - duty).max(0.0) * d * 2.0 * PI * r / n;
+    fmax(dr, -gap)
+}
+
+fn sd2_ring_gradient(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let t = clamp01((d - (r - thick * 0.5)) / thick);
+    let dr = (d - r).abs() - thick * 0.5;
+    dr + t * 0.001
+}
+
+fn sd2_ring_smooth_union(px: f64, py: f64, r1: f64, t1: f64, r2: f64, t2: f64, k: f64) -> f64 {
+    let d1 = sd2_ring(px, py, r1, t1);
+    let d2 = sd2_ring(px, py, r2, t2);
+    let h = fmax(k - (d1 - d2).abs(), 0.0) / k;
+    fmin(d1, d2) - h * h * k * 0.25
+}
+
+fn sd2_ring_progress(px: f64, py: f64, r: f64, thick: f64, progress: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let dr = (d - r).abs() - thick * 0.5;
+    let ang = (PI * 0.5 - py.atan2(px) + 2.0 * PI) % (2.0 * PI);
+    let arc = ang / (2.0 * PI);
+    if arc > progress {
+        let edge_dist = (arc - progress) * 2.0 * PI * r;
+        fmax(dr, edge_dist)
+    } else {
+        dr
+    }
+}

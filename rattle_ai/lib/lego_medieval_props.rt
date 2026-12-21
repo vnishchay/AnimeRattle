@@ -1,0 +1,607 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Lego Medieval Props
+// ============================================================================
+// Parametric medieval siege, armory, dungeon, forge, well, heraldry,
+// shrine, and tavern-sign set pieces built from studio_engine primitives.
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn f_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn f_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(f_rot(local.scale(scale), yaw))
+}
+
+/// Wheeled trebuchet / catapult siege engine with counterweight and loaded sling.
+pub fn lego_catapult_siege(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.40, 0.23, 0.12), 0.78, 0.0, 2);
+    let wood_light = pbr(Color::new(0.58, 0.37, 0.19), 0.70, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.23, 0.13, 0.07), 0.84, 0.0, 2);
+    let iron = pbr(Color::new(0.25, 0.26, 0.29), 0.42, 0.85, 0);
+    let rope = pbr(Color::new(0.68, 0.55, 0.34), 0.92, 0.0, 2);
+    let leather = pbr(Color::new(0.34, 0.19, 0.11), 0.80, 0.0, 2);
+    let boulder = pbr(Color::new(0.46, 0.45, 0.43), 0.90, 0.0, 5);
+
+    // Chassis deck and cross-beams
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.74, 0.0)), 0.0, yaw, 0.0), 1.95 * scale, 0.24 * scale, 3.0 * scale, 0.06 * scale, wood);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.62, 1.32)), 0.0, yaw, 0.0), 2.24 * scale, 0.22 * scale, 0.26 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.62, -1.32)), 0.0, yaw, 0.0), 2.24 * scale, 0.22 * scale, 0.26 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.66, 0.64, 0.0)), 0.0, yaw, 0.0), 0.18 * scale, 0.20 * scale, 2.60 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.66, 0.64, 0.0)), 0.0, yaw, 0.0), 0.18 * scale, 0.20 * scale, 2.60 * scale, wood_dark);
+
+    // Four spoked-style wheels with iron hubs
+    let mut wx = -1.0f64;
+    while wx <= 1.0 {
+        let mut wz = -1.0f64;
+        while wz <= 1.0 {
+            let wpos = Vec3::new(wx * 1.15, 0.46, wz * 0.95);
+            add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, wpos), 1.5708, yaw + 1.5708, 0.0), 0.46 * scale, 0.30 * scale, wood_dark);
+            add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, wpos), 1.5708, yaw + 1.5708, 0.0), 0.17 * scale, 0.34 * scale, iron);
+            wz = wz + 2.0;
+        }
+        wx = wx + 2.0;
+    }
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.46, 0.95)), 1.5708, yaw + 1.5708, 0.0), 0.07 * scale, 2.46 * scale, iron);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.46, -0.95)), 1.5708, yaw + 1.5708, 0.0), 0.07 * scale, 2.46 * scale, iron);
+
+    // A-frame uprights leaning to the pivot
+    let mut sx = -1.0f64;
+    while sx <= 1.0 {
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(sx * 0.78, 1.78, -0.58)), 0.54, yaw, 0.0), 0.10 * scale, 2.26 * scale, wood);
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(sx * 0.78, 1.78, 0.58)), -0.54, yaw, 0.0), 0.10 * scale, 2.26 * scale, wood);
+        sx = sx + 2.0;
+    }
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.76, 0.0)), 1.5708, yaw + 1.5708, 0.0), 0.13 * scale, 1.96 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 0.0)), 0.0, yaw, 0.0), 1.84 * scale, 0.12 * scale, 0.24 * scale, wood_dark);
+
+    // Throwing arm pitched forward with iron straps
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.76, 0.0)), 0.42, yaw, 0.0), 0.24 * scale, 0.28 * scale, 4.90 * scale, wood_light);
+    let mut t = -2.0f64;
+    while t <= 2.0 {
+        let by = 2.76 - t * 0.4078;
+        let bz = t * 0.9131;
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, by, bz)), 0.42, yaw, 0.0), 0.31 * scale, 0.35 * scale, 0.11 * scale, iron);
+        t = t + 1.0;
+    }
+
+    // Hanging counterweight crate
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.02, -2.16)), 0.0, yaw, 0.0), 1.16 * scale, 1.00 * scale, 1.16 * scale, 0.06 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.02, -2.16)), 0.0, yaw, 0.0), 1.20 * scale, 0.14 * scale, 1.20 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.38, 3.02, -2.16)), 0.0, yaw, 0.0), 0.14 * scale, 1.04 * scale, 1.20 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.38, 3.02, -2.16)), 0.0, yaw, 0.0), 0.14 * scale, 1.04 * scale, 1.20 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.64, -2.20)), 0.0, yaw, 0.0), 0.14 * scale, 0.34 * scale, 0.14 * scale, iron);
+
+    // Twin sling ropes, leather pouch, and loaded stone
+    let mut rx = -1.0f64;
+    while rx <= 1.0 {
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(rx * 0.16, 1.67, 2.43)), -1.17, yaw, 0.0), 0.030 * scale, 0.48 * scale, rope);
+        rx = rx + 2.0;
+    }
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.57, 2.64)), 0.0, yaw, 0.0), 0.56 * scale, 0.16 * scale, 0.42 * scale, 0.05 * scale, leather);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.90, 2.64)), 0.0, yaw, 0.0), 0.34 * scale, Vec3::new(1.0, 1.0, 1.0), boulder);
+}
+
+/// Suit of polished plate armor displayed on a wooden stand with a sword.
+pub fn lego_knight_armor_stand(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.35, 0.20, 0.11), 0.80, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.22, 0.13, 0.07), 0.86, 0.0, 2);
+    let steel = pbr(Color::new(0.64, 0.66, 0.70), 0.28, 0.94, 0);
+    let steel_dark = pbr(Color::new(0.38, 0.40, 0.44), 0.36, 0.90, 0);
+    let leather = pbr(Color::new(0.32, 0.18, 0.10), 0.82, 0.0, 2);
+    let red = pbr(Color::new(0.62, 0.08, 0.08), 0.78, 0.0, 2);
+    let gold = pbr(Color::new(0.92, 0.74, 0.24), 0.22, 0.92, 0);
+    let dark = pbr(Color::new(0.06, 0.06, 0.07), 0.90, 0.0, 0);
+
+    // Display base, cross-feet, and upright pole
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.09, 0.0)), 0.0, yaw, 0.0), 1.20 * scale, 0.18 * scale, 0.98 * scale, 0.05 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.19, 0.0)), 0.0, yaw, 0.0), 1.34 * scale, 0.10 * scale, 0.16 * scale, wood);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.19, 0.0)), 0.0, yaw, 0.0), 0.16 * scale, 0.10 * scale, 1.08 * scale, wood);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.78, -0.05)), 0.0, yaw, 0.0), 0.075 * scale, 3.20 * scale, wood);
+
+    // Sabatons, greaves, knee cops, and cuisses
+    let mut lx = -1.0f64;
+    while lx <= 1.0 {
+        add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.25, 0.25, 0.08)), 0.0, yaw, 0.0), 0.32 * scale, 0.16 * scale, 0.54 * scale, 0.05 * scale, steel_dark);
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.25, 0.62, 0.0)), 0.0, yaw, 0.0), 0.15 * scale, 0.56 * scale, steel);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.25, 0.94, 0.06)), 0.0, yaw, 0.0), 0.18 * scale, Vec3::new(1.0, 0.90, 1.10), steel);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.25, 0.94, 0.23)), 0.0, yaw, 0.0), 0.075 * scale, Vec3::new(1.0, 1.0, 0.45), gold);
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.25, 1.23, 0.0)), 0.0, yaw, 0.0), 0.17 * scale, 0.50 * scale, steel_dark);
+        lx = lx + 2.0;
+    }
+
+    // Faulds, tassets, and belt
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.54, 0.0)), 0.0, yaw, 0.0), 0.92 * scale, 0.28 * scale, 0.54 * scale, 0.09 * scale, steel);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.70, 0.0)), 0.0, yaw, 0.0), 0.98 * scale, 0.10 * scale, 0.58 * scale, leather);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.70, 0.30)), 0.0, yaw, 0.0), 0.18 * scale, 0.16 * scale, 0.06 * scale, 0.02 * scale, gold);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.47, 0.30)), 0.0, yaw, 0.0), 0.46 * scale, 0.60 * scale, 0.045 * scale, 0.02 * scale, red);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.47, 0.33)), 0.0, yaw, 0.0), 0.09 * scale, 0.58 * scale, 0.03 * scale, gold);
+
+    // Cuirass, gorget, and chest heraldry
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.08, 0.0)), 0.0, yaw, 0.0), 1.00 * scale, 0.74 * scale, 0.54 * scale, 0.14 * scale, steel);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.16, 0.29)), 0.0, yaw, 0.0), 0.14 * scale, Vec3::new(1.0, 1.0, 0.35), gold);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.53, 0.0)), 0.0, yaw, 0.0), 0.33 * scale, 0.18 * scale, steel_dark);
+
+    // Pauldrons, arms, elbows, vambraces, and gauntlets
+    let mut ax = -1.0f64;
+    while ax <= 1.0 {
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.60, 2.36, 0.0)), 0.0, yaw, 0.0), 0.30 * scale, Vec3::new(1.15, 0.76, 1.00), steel);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.60, 2.55, 0.0)), 0.0, yaw, 0.0), 0.11 * scale, Vec3::new(1.0, 0.45, 1.0), gold);
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.72, 2.06, 0.0)), 0.0, yaw, 0.0), 0.13 * scale, 0.50 * scale, steel_dark);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.76, 1.77, 0.0)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 1.0, 1.0), steel);
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.78, 1.47, 0.0)), 0.0, yaw, 0.0), 0.125 * scale, 0.48 * scale, steel);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ax * 0.78, 1.16, 0.03)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 1.0, 0.82), steel_dark);
+        ax = ax + 2.0;
+    }
+
+    // Helmet, visor, nasal bar, and sweeping crimson plume
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.86, 0.0)), 0.0, yaw, 0.0), 0.36 * scale, Vec3::new(0.95, 1.14, 1.00), steel);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.78, 0.18)), 0.0, yaw, 0.0), 0.48 * scale, 0.32 * scale, 0.24 * scale, 0.08 * scale, steel_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.84, 0.34)), 0.0, yaw, 0.0), 0.38 * scale, 0.055 * scale, 0.05 * scale, dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.76, 0.36)), 0.0, yaw, 0.0), 0.065 * scale, 0.34 * scale, 0.07 * scale, steel);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.25, -0.03)), 0.0, yaw, 0.0), 0.20 * scale, Vec3::new(0.75, 1.25, 0.75), red);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.48, -0.13)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(0.70, 1.10, 0.70), red);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.66, -0.27)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(0.65, 1.05, 0.65), red);
+
+    // Greatsword leaning at the right side of the stand
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.98, 0.86, 0.05)), 0.0, yaw, 0.0), 0.11 * scale, 1.38 * scale, 0.045 * scale, steel);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.98, 1.58, 0.05)), 0.0, yaw, 0.0), 0.44 * scale, 0.09 * scale, 0.09 * scale, gold);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.98, 1.79, 0.05)), 0.0, yaw, 0.0), 0.052 * scale, 0.34 * scale, leather);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.98, 1.99, 0.05)), 0.0, yaw, 0.0), 0.085 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+}
+
+/// Iron-banded wooden treasure chest with a hinged lid and treasure pile.
+pub fn lego_treasure_chest(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, open_amt: f64) {
+    let wood = pbr(Color::new(0.42, 0.24, 0.12), 0.78, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.23, 0.13, 0.07), 0.84, 0.0, 2);
+    let iron = pbr(Color::new(0.24, 0.25, 0.28), 0.42, 0.86, 0);
+    let gold = pbr(Color::new(0.95, 0.76, 0.22), 0.18, 0.95, 0);
+    let dark = pbr(Color::new(0.07, 0.05, 0.04), 0.92, 0.0, 0);
+    let gem_red = pbr(Color::new(0.78, 0.08, 0.10), 0.12, 0.20, 0);
+    let gem_blue = pbr(Color::new(0.10, 0.26, 0.82), 0.12, 0.20, 0);
+    let gem_green = pbr(Color::new(0.10, 0.68, 0.24), 0.12, 0.20, 0);
+
+    // Corner feet and main chest body
+    let mut fx = -1.0f64;
+    while fx <= 1.0 {
+        let mut fz = -1.0f64;
+        while fz <= 1.0 {
+            add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(fx * 0.72, 0.09, fz * 0.36)), 0.0, yaw, 0.0), 0.26 * scale, 0.18 * scale, 0.24 * scale, wood_dark);
+            fz = fz + 2.0;
+        }
+        fx = fx + 2.0;
+    }
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.54, 0.0)), 0.0, yaw, 0.0), 1.86 * scale, 0.72 * scale, 1.02 * scale, 0.07 * scale, wood);
+
+    // Front plank grooves and wrap-around iron bands
+    let mut pi = -2.0f64;
+    while pi <= 2.0 {
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(pi * 0.33, 0.54, 0.515)), 0.0, yaw, 0.0), 0.035 * scale, 0.66 * scale, 0.022 * scale, wood_dark);
+        pi = pi + 1.0;
+    }
+    let mut bx = -1.0f64;
+    while bx <= 1.0 {
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(bx * 0.58, 0.54, 0.0)), 0.0, yaw, 0.0), 0.14 * scale, 0.74 * scale, 1.06 * scale, iron);
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(bx * 0.86, 0.54, 0.46)), 0.0, yaw, 0.0), 0.12 * scale, 0.74 * scale, 0.12 * scale, iron);
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(bx * 0.86, 0.54, -0.46)), 0.0, yaw, 0.0), 0.12 * scale, 0.74 * scale, 0.12 * scale, iron);
+        bx = bx + 2.0;
+    }
+
+    // Front lock plate and keyhole
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.78, 0.535)), 0.0, yaw, 0.0), 0.28 * scale, 0.27 * scale, 0.06 * scale, 0.02 * scale, gold);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.78, 0.57)), 0.0, yaw, 0.0), 0.055 * scale, Vec3::new(1.0, 1.0, 0.25), dark);
+
+    // Open cavity surface and treasure hoard
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.90, 0.0)), 0.0, yaw, 0.0), 1.62 * scale, 0.03 * scale, 0.82 * scale, dark);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.915, 0.0)), 0.0, yaw, 0.0), 0.38 * scale, Vec3::new(1.70, 0.15, 0.90), gold);
+    let mut ci = 0.0f64;
+    while ci < 6.0 {
+        let ca = ci * 1.0472;
+        let cx = ca.cos() * 0.58;
+        let cz = ca.sin() * 0.26;
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(cx, 0.94, cz)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 0.22, 1.0), gold);
+        ci = ci + 1.0;
+    }
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.38, 0.94, -0.18)), 0.0, yaw, 0.0), 0.075 * scale, Vec3::new(1.0, 0.55, 1.0), gem_red);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.03, 0.94, 0.13)), 0.0, yaw, 0.0), 0.070 * scale, Vec3::new(1.0, 0.55, 1.0), gem_blue);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.34, 0.94, -0.08)), 0.0, yaw, 0.0), 0.070 * scale, Vec3::new(1.0, 0.55, 1.0), gem_green);
+
+    // Rear hinges
+    let mut hx = -1.0f64;
+    while hx <= 1.0 {
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(hx * 0.58, 0.94, -0.51)), 1.5708, yaw + 1.5708, 0.0), 0.09 * scale, 0.30 * scale, iron);
+        hx = hx + 2.0;
+    }
+
+    // Clamped lid angle and rotated lid assembly
+    let op = if open_amt < 0.0 {
+        0.0
+    } else if open_amt > 1.0 {
+        1.0
+    } else {
+        open_amt
+    };
+    let ang = -op * 1.82;
+    let cs = ang.cos();
+    let sn = ang.sin();
+    let mut lx = -1.0f64;
+    while lx <= 1.0 {
+        let py = 0.17;
+        let pz = 0.51;
+        let ly = 0.94 + py * cs - pz * sn;
+        let lz = -0.51 + py * sn + pz * cs;
+        add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(lx * 0.58, ly, lz)), ang, yaw, 0.0), 0.14 * scale, 0.33 * scale, 1.12 * scale, 0.02 * scale, iron);
+        lx = lx + 2.0;
+    }
+    let lid_py = 0.17;
+    let lid_pz = 0.51;
+    let lid_y = 0.94 + lid_py * cs - lid_pz * sn;
+    let lid_z = -0.51 + lid_py * sn + lid_pz * cs;
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, lid_y, lid_z)), ang, yaw, 0.0), 1.90 * scale, 0.28 * scale, 1.08 * scale, 0.13 * scale, wood);
+
+    let hasp_py = 0.08;
+    let hasp_pz = 1.08;
+    let hasp_y = 0.94 + hasp_py * cs - hasp_pz * sn;
+    let hasp_z = -0.51 + hasp_py * sn + hasp_pz * cs;
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, hasp_y, hasp_z)), ang, yaw, 0.0), 0.22 * scale, 0.20 * scale, 0.06 * scale, 0.02 * scale, gold);
+    let key_pz = 1.115;
+    let key_y = 0.94 + hasp_py * cs - key_pz * sn;
+    let key_z = -0.51 + hasp_py * sn + key_pz * cs;
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, key_y, key_z)), ang, yaw, 0.0), 0.040 * scale, Vec3::new(1.0, 1.0, 0.25), dark);
+}
+
+/// Brick blacksmith forge with glowing coals, flickering flames, anvil, and quench barrel.
+pub fn lego_blacksmith_forge(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let brick = pbr(Color::new(0.46, 0.24, 0.18), 0.86, 0.0, 4);
+    let stone = pbr(Color::new(0.44, 0.44, 0.46), 0.78, 0.0, 5);
+    let stone_dark = pbr(Color::new(0.28, 0.28, 0.30), 0.84, 0.0, 5);
+    let soot = pbr(Color::new(0.10, 0.08, 0.07), 0.94, 0.0, 5);
+    let iron = pbr(Color::new(0.24, 0.25, 0.28), 0.40, 0.88, 0);
+    let wood = pbr(Color::new(0.36, 0.21, 0.11), 0.82, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.22, 0.13, 0.07), 0.86, 0.0, 2);
+    let water = pbr(Color::new(0.12, 0.36, 0.48), 0.08, 0.10, 0);
+    let ember_panel = PBRMaterial::new(Color::new(1.0, 0.34, 0.06)).with_emissive(Color::new(1.0, 0.38, 0.07), 2.2);
+    let coals = PBRMaterial::new(Color::new(0.32, 0.08, 0.02)).with_emissive(Color::new(1.0, 0.24, 0.03), 1.4);
+    let flame_outer = PBRMaterial::new(Color::new(1.0, 0.34, 0.04)).with_emissive(Color::new(1.0, 0.40, 0.06), 2.8);
+    let flame_inner = PBRMaterial::new(Color::new(1.0, 0.84, 0.26)).with_emissive(Color::new(1.0, 0.88, 0.32), 3.8);
+
+    // Stone plinth, brick hearth block, and stone mantle slab
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.09, 0.0)), 0.0, yaw, 0.0), 2.62 * scale, 0.18 * scale, 1.90 * scale, 0.05 * scale, stone_dark);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.60, 0.0)), 0.0, yaw, 0.0), 2.32 * scale, 0.86 * scale, 1.60 * scale, 0.05 * scale, brick);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.10, 0.0)), 0.0, yaw, 0.0), 2.58 * scale, 0.16 * scale, 1.82 * scale, 0.05 * scale, stone);
+
+    // Glowing firebox mouth with stone jambs and lintel
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.58, 0.815)), 0.0, yaw, 0.0), 1.16 * scale, 0.58 * scale, 0.06 * scale, ember_panel);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.72, 0.58, 0.85)), 0.0, yaw, 0.0), 0.20 * scale, 0.78 * scale, 0.12 * scale, stone);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.72, 0.58, 0.85)), 0.0, yaw, 0.0), 0.20 * scale, 0.78 * scale, 0.12 * scale, stone);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.98, 0.85)), 0.0, yaw, 0.0), 1.66 * scale, 0.16 * scale, 0.12 * scale, stone_dark);
+
+    // Coal bed and glowing lumps
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.23, 0.0)), 0.0, yaw, 0.0), 1.56 * scale, 0.10 * scale, 1.00 * scale, 0.04 * scale, soot);
+    let mut ci = 0.0f64;
+    while ci < 7.0 {
+        let ca = ci * 0.8976;
+        let cx = ca.cos() * 0.48;
+        let cz = ca.sin() * 0.28;
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(cx, 1.29, cz)), 0.0, yaw, 0.0), 0.11 * scale, Vec3::new(1.20, 0.55, 1.00), coals);
+        ci = ci + 1.0;
+    }
+
+    // Flickering outer flame ring and hot inner cores
+    let mut fi = 0.0f64;
+    while fi < 5.0 {
+        let fa = fi * 1.2566;
+        let fx = fa.cos() * 0.46;
+        let fz = fa.sin() * 0.28;
+        let fl = 0.86 + 0.14 * (time * 6.3 + fi * 1.7).sin() + 0.06 * (time * 10.7 + fi * 2.1).sin();
+        let fh = 0.58 * fl;
+        add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(fx, 1.26 + fh * 0.5, fz)), 0.0, yaw, 0.0), 0.18 * scale, fh * scale, flame_outer);
+        add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(fx, 1.28 + fh * 0.31, fz)), 0.0, yaw, 0.0), 0.085 * scale, fh * 0.62 * scale, flame_inner);
+        fi = fi + 1.0;
+    }
+    let cf = 0.90 + 0.10 * (time * 5.7).sin() + 0.08 * (time * 9.3).cos();
+    let cfh = 0.78 * cf;
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.26 + cfh * 0.5, 0.0)), 0.0, yaw, 0.0), 0.23 * scale, cfh * scale, flame_outer);
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.28 + cfh * 0.31, 0.0)), 0.0, yaw, 0.0), 0.11 * scale, cfh * 0.62 * scale, flame_inner);
+
+    // Back wall, chimney supports, broad hood, flue, and cap
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.80, -0.74)), 0.0, yaw, 0.0), 1.92 * scale, 1.28 * scale, 0.18 * scale, stone_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.04, 1.80, -0.48)), 0.0, yaw, 0.0), 0.26 * scale, 1.26 * scale, 0.28 * scale, stone);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.04, 1.80, -0.48)), 0.0, yaw, 0.0), 0.26 * scale, 1.26 * scale, 0.28 * scale, stone);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.58, 0.0)), 0.0, yaw, 0.0), 2.72 * scale, 0.36 * scale, 1.96 * scale, 0.12 * scale, stone);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.49, 0.0)), 0.0, yaw, 0.0), 1.16 * scale, 1.50 * scale, 0.96 * scale, 0.08 * scale, stone);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 4.30, 0.0)), 0.0, yaw, 0.0), 1.40 * scale, 0.18 * scale, 1.18 * scale, 0.05 * scale, stone_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 4.40, 0.0)), 0.0, yaw, 0.0), 0.66 * scale, 0.05 * scale, 0.50 * scale, soot);
+
+    // Anvil on banded stump
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.86, 0.32, 0.52)), 0.0, yaw, 0.0), 0.43 * scale, 0.64 * scale, wood);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.86, 0.22, 0.52)), 0.0, yaw, 0.0), 0.45 * scale, 0.08 * scale, iron);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.86, 0.52, 0.52)), 0.0, yaw, 0.0), 0.45 * scale, 0.08 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.86, 0.84, 0.52)), 0.0, yaw, 0.0), 0.34 * scale, 0.42 * scale, 0.32 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.86, 1.13, 0.52)), 0.0, yaw, 0.0), 1.06 * scale, 0.20 * scale, 0.44 * scale, iron);
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-2.30, 1.13, 0.52)), 1.5708, yaw - 1.5708, 0.0), 0.17 * scale, 0.58 * scale, iron);
+
+    // Hammer resting across the anvil face
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.72, 1.28, 0.94)), 1.5708, yaw, 0.0), 0.045 * scale, 0.72 * scale, wood);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.72, 1.32, 0.64)), 0.0, yaw, 0.0), 0.36 * scale, 0.16 * scale, 0.18 * scale, iron);
+
+    // Iron-banded quench barrel
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.86, 0.34, 0.46)), 0.0, yaw, 0.0), 0.38 * scale, 0.68 * scale, wood_dark);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.86, 0.18, 0.46)), 0.0, yaw, 0.0), 0.41 * scale, 0.08 * scale, iron);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.86, 0.50, 0.46)), 0.0, yaw, 0.0), 0.41 * scale, 0.08 * scale, iron);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.86, 0.69, 0.46)), 0.0, yaw, 0.0), 0.32 * scale, 0.04 * scale, water);
+}
+
+/// Round stone well with block rim, timber roof, windlass, rope, and bucket.
+pub fn lego_stone_well(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.48, 0.49, 0.51), 0.82, 0.0, 5);
+    let stone_light = pbr(Color::new(0.58, 0.58, 0.60), 0.78, 0.0, 5);
+    let stone_dark = pbr(Color::new(0.32, 0.33, 0.35), 0.86, 0.0, 5);
+    let wood = pbr(Color::new(0.38, 0.22, 0.12), 0.82, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.24, 0.14, 0.08), 0.86, 0.0, 2);
+    let roof_mat = pbr(Color::new(0.32, 0.22, 0.14), 0.88, 0.0, 2);
+    let iron = pbr(Color::new(0.25, 0.26, 0.29), 0.44, 0.86, 0);
+    let rope = pbr(Color::new(0.66, 0.54, 0.34), 0.92, 0.0, 2);
+    let water = pbr(Color::new(0.08, 0.24, 0.34), 0.06, 0.15, 0);
+    let moss = pbr(Color::new(0.24, 0.36, 0.16), 0.95, 0.0, 0);
+
+    // Stone drum and dark water surface
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.43, 0.0)), 0.0, yaw, 0.0), 1.08 * scale, 0.86 * scale, stone);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.87, 0.0)), 0.0, yaw, 0.0), 0.87 * scale, 0.06 * scale, water);
+
+    // Ring of individual rim stones
+    let mut ri = 0.0f64;
+    while ri < 12.0 {
+        let a = ri * 0.5236;
+        let bx = a.cos() * 1.04;
+        let bz = -a.sin() * 1.04;
+        let bmat = if ri < 6.0 { stone_light } else { stone };
+        add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(bx, 0.99, bz)), 0.0, yaw + a, 0.0), 0.31 * scale, 0.27 * scale, 0.47 * scale, 0.045 * scale, bmat);
+        ri = ri + 1.0;
+    }
+
+    // Moss tufts and exterior foundation blocks
+    let mut mi = 0.0f64;
+    while mi < 4.0 {
+        let ma = 0.6 + mi * 1.5708;
+        let mx = ma.cos() * 1.10;
+        let mz = ma.sin() * 1.10;
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(mx, 0.22, mz)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.15, 0.45, 1.0), moss);
+        mi = mi + 1.0;
+    }
+
+    // Two roof posts, windlass drum, handle, and cross-ties
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.14, 1.98, 0.0)), 0.0, yaw, 0.0), 0.09 * scale, 2.22 * scale, wood_dark);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.14, 1.98, 0.0)), 0.0, yaw, 0.0), 0.09 * scale, 2.22 * scale, wood_dark);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 0.0)), 1.5708, yaw + 1.5708, 0.0), 0.10 * scale, 2.46 * scale, wood);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 0.0)), 1.5708, yaw + 1.5708, 0.0), 0.14 * scale, 0.78 * scale, rope);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.36, 2.25, 0.0)), 0.0, yaw, 0.0), 0.12 * scale, 0.52 * scale, 0.12 * scale, wood_dark);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.56, 2.03, 0.0)), 1.5708, yaw + 1.5708, 0.0), 0.05 * scale, 0.30 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.84, 0.0)), 0.0, yaw, 0.0), 2.36 * scale, 0.11 * scale, 0.14 * scale, wood_dark);
+
+    // Pitched timber roof with ridge beam and finials
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.74, 0.60)), 0.55, yaw, 0.0), 2.80 * scale, 0.14 * scale, 1.42 * scale, 0.04 * scale, roof_mat);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.74, -0.60)), -0.55, yaw, 0.0), 2.80 * scale, 0.14 * scale, 1.42 * scale, 0.04 * scale, roof_mat);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 3.13, 0.0)), 0.0, yaw, 0.0), 2.90 * scale, 0.11 * scale, 0.17 * scale, wood_dark);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.44, 3.15, 0.0)), 0.0, yaw, 0.0), 0.11 * scale, Vec3::new(1.0, 1.0, 1.0), stone_dark);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.44, 3.15, 0.0)), 0.0, yaw, 0.0), 0.11 * scale, Vec3::new(1.0, 1.0, 1.0), stone_dark);
+
+    // Rope and suspended wooden bucket
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.98, 0.0)), 0.0, yaw, 0.0), 0.032 * scale, 0.96 * scale, rope);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.34, 0.0)), 0.0, yaw, 0.0), 0.23 * scale, 0.34 * scale, wood);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.25, 0.0)), 0.0, yaw, 0.0), 0.25 * scale, 0.055 * scale, iron);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.43, 0.0)), 0.0, yaw, 0.0), 0.25 * scale, 0.055 * scale, iron);
+}
+
+/// Tall heraldic war banner on a spear-tipped pole with a sun emblem.
+pub fn lego_war_banner(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, banner_col: Color) {
+    let stone = pbr(Color::new(0.46, 0.47, 0.49), 0.82, 0.0, 5);
+    let stone_dark = pbr(Color::new(0.30, 0.31, 0.33), 0.86, 0.0, 5);
+    let wood = pbr(Color::new(0.36, 0.21, 0.12), 0.82, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.22, 0.13, 0.07), 0.86, 0.0, 2);
+    let iron = pbr(Color::new(0.25, 0.26, 0.29), 0.42, 0.88, 0);
+    let gold = pbr(Color::new(0.94, 0.76, 0.24), 0.18, 0.94, 0);
+    let cloth = pbr(banner_col, 0.88, 0.0, 2);
+    let cloth_dark = pbr(banner_col.scale(0.72), 0.90, 0.0, 2);
+
+    // Stepped stone base and iron-banded pole
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 0.11, 0.0)), 0.0, yaw, 0.0), 1.16 * scale, 0.22 * scale, 1.16 * scale, 0.06 * scale, stone);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 0.36, 0.0)), 0.0, yaw, 0.0), 0.38 * scale, 0.28 * scale, stone_dark);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 2.40, 0.0)), 0.0, yaw, 0.0), 0.075 * scale, 3.90 * scale, wood_dark);
+    let mut by = 0.95f64;
+    while by <= 3.05 {
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, by, 0.0)), 0.0, yaw, 0.0), 0.088 * scale, 0.12 * scale, iron);
+        by = by + 0.80;
+    }
+
+    // Spear finial and collar
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 4.33, 0.0)), 0.0, yaw, 0.0), 0.095 * scale, 0.12 * scale, gold);
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 4.62, 0.0)), 0.0, yaw, 0.0), 0.14 * scale, 0.48 * scale, gold);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.68, 4.44, 0.0)), 0.0, yaw, 0.0), 0.04 * scale, 0.16 * scale, iron);
+
+    // Crossbar and gold end caps
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.14, 3.82, 0.02)), 1.5708, yaw + 1.5708, 0.0), 0.06 * scale, 1.66 * scale, wood);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.70, 3.82, 0.02)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.98, 3.82, 0.02)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 1.0, 1.0), gold);
+
+    // Main cloth, swallowtail lowers, and fold-pleat strips
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.22, 3.02, 0.06)), 0.0, yaw, 0.0), 1.15 * scale, 1.40 * scale, 0.045 * scale, cloth);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.08, 1.96, 0.06)), 0.0, yaw, 0.0), 0.40 * scale, 0.72 * scale, 0.045 * scale, cloth);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.52, 1.96, 0.06)), 0.0, yaw, 0.0), 0.40 * scale, 0.72 * scale, 0.045 * scale, cloth);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.11, 3.02, 0.075)), 0.0, yaw, 0.0), 0.07 * scale, 1.36 * scale, 0.045 * scale, cloth_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.22, 3.02, 0.075)), 0.0, yaw, 0.0), 0.07 * scale, 1.36 * scale, 0.045 * scale, cloth_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.55, 3.02, 0.075)), 0.0, yaw, 0.0), 0.07 * scale, 1.36 * scale, 0.045 * scale, cloth_dark);
+
+    // Gold border bands
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.22, 3.68, 0.07)), 0.0, yaw, 0.0), 1.19 * scale, 0.09 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.335, 3.02, 0.07)), 0.0, yaw, 0.0), 0.075 * scale, 1.20 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.775, 3.02, 0.07)), 0.0, yaw, 0.0), 0.075 * scale, 1.20 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.08, 1.63, 0.07)), 0.0, yaw, 0.0), 0.40 * scale, 0.07 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.52, 1.63, 0.07)), 0.0, yaw, 0.0), 0.40 * scale, 0.07 * scale, 0.055 * scale, gold);
+
+    // Sun emblem disc with radiating gold rays
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.22, 3.08, 0.10)), 0.0, yaw, 0.0), 0.22 * scale, Vec3::new(1.0, 1.0, 0.22), gold);
+    let mut ri = 0.0f64;
+    while ri < 8.0 {
+        let a = ri * 0.7854;
+        let ex = 0.22 + a.cos() * 0.31;
+        let ey = 3.08 + a.sin() * 0.31;
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(ex, ey, 0.10)), 0.0, yaw, 0.0), 0.070 * scale, Vec3::new(1.0, 1.0, 0.30), gold);
+        ri = ri + 1.0;
+    }
+
+    // Hanging gold tassels beneath the crossbar
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.30, 3.68, 0.075)), 3.1416, yaw, 0.0), 0.075 * scale, 0.28 * scale, gold);
+    add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.74, 3.68, 0.075)), 3.1416, yaw, 0.0), 0.075 * scale, 0.28 * scale, gold);
+}
+
+/// Stepped stone altar with carved glowing runes, crimson runner, candles, and chalice.
+pub fn lego_stone_altar(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.44, 0.44, 0.46), 0.82, 0.0, 5);
+    let stone_light = pbr(Color::new(0.56, 0.56, 0.58), 0.78, 0.0, 5);
+    let stone_dark = pbr(Color::new(0.28, 0.28, 0.31), 0.86, 0.0, 5);
+    let gold = pbr(Color::new(0.94, 0.76, 0.24), 0.18, 0.94, 0);
+    let cloth = pbr(Color::new(0.56, 0.07, 0.08), 0.86, 0.0, 2);
+    let wax = pbr(Color::new(0.94, 0.89, 0.74), 0.62, 0.0, 0);
+    let runes = PBRMaterial::new(Color::new(1.0, 0.64, 0.22)).with_emissive(Color::new(1.0, 0.50, 0.12), 1.9);
+    let flame = PBRMaterial::new(Color::new(1.0, 0.72, 0.26)).with_emissive(Color::new(1.0, 0.62, 0.18), 2.8);
+
+    // Broad two-step dais
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.11, 0.0)), 0.0, yaw, 0.0), 3.20 * scale, 0.22 * scale, 2.30 * scale, 0.06 * scale, stone_dark);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.33, 0.0)), 0.0, yaw, 0.0), 2.65 * scale, 0.22 * scale, 1.85 * scale, 0.06 * scale, stone);
+
+    // Altar block, top slab, and side reliefs
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.90, 0.0)), 0.0, yaw, 0.0), 2.00 * scale, 0.92 * scale, 1.20 * scale, 0.08 * scale, stone);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.45, 0.0)), 0.0, yaw, 0.0), 2.25 * scale, 0.18 * scale, 1.42 * scale, 0.05 * scale, stone_light);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-1.005, 0.90, 0.0)), 0.0, yaw, 0.0), 0.05 * scale, 0.58 * scale, 0.84 * scale, stone_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(1.005, 0.90, 0.0)), 0.0, yaw, 0.0), 0.05 * scale, 0.58 * scale, 0.84 * scale, stone_dark);
+
+    // Recessed front panel, gold pilasters, and glowing rune marks
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.90, 0.615)), 0.0, yaw, 0.0), 1.36 * scale, 0.58 * scale, 0.06 * scale, 0.02 * scale, stone_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.90, 0.90, 0.62)), 0.0, yaw, 0.0), 0.075 * scale, 0.72 * scale, 0.06 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.90, 0.90, 0.62)), 0.0, yaw, 0.0), 0.075 * scale, 0.72 * scale, 0.06 * scale, gold);
+    let mut rx = -1.0f64;
+    while rx <= 1.0 {
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(rx * 0.42, 0.85, 0.665)), 0.0, yaw, 0.0), 0.075 * scale, Vec3::new(1.0, 1.50, 0.25), runes);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(rx * 0.42, 1.11, 0.665)), 0.0, yaw, 0.0), 0.050 * scale, Vec3::new(1.0, 1.0, 0.25), runes);
+        rx = rx + 1.0;
+    }
+
+    // Crimson altar runner and gold edge trim
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.565, 0.0)), 0.0, yaw, 0.0), 0.96 * scale, 0.05 * scale, 1.38 * scale, cloth);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.27, 0.72)), 0.0, yaw, 0.0), 0.96 * scale, 0.60 * scale, 0.05 * scale, cloth);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 0.99, 0.73)), 0.0, yaw, 0.0), 0.96 * scale, 0.07 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.455, 1.27, 0.73)), 0.0, yaw, 0.0), 0.06 * scale, 0.58 * scale, 0.055 * scale, gold);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.455, 1.27, 0.73)), 0.0, yaw, 0.0), 0.06 * scale, 0.58 * scale, 0.055 * scale, gold);
+
+    // Four corner candles in gold dishes with teardrop flames
+    let mut cx = -1.0f64;
+    while cx <= 1.0 {
+        let mut cz = -1.0f64;
+        while cz <= 1.0 {
+            let px = cx * 0.88;
+            let pz = cz * 0.44;
+            add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(px, 1.58, pz)), 0.0, yaw, 0.0), 0.12 * scale, 0.08 * scale, gold);
+            add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(px, 1.80, pz)), 0.0, yaw, 0.0), 0.068 * scale, 0.36 * scale, wax);
+            add_cone(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(px, 2.07, pz)), 0.0, yaw, 0.0), 0.055 * scale, 0.18 * scale, flame);
+            cz = cz + 2.0;
+        }
+        cx = cx + 2.0;
+    }
+
+    // Central golden chalice and offering plate
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.62, -0.06)), 0.0, yaw, 0.0), 0.17 * scale, 0.06 * scale, gold);
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.75, -0.06)), 0.0, yaw, 0.0), 0.045 * scale, 0.24 * scale, gold);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 1.92, -0.06)), 0.0, yaw, 0.0), 0.16 * scale, Vec3::new(1.0, 0.86, 1.0), gold);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.0, 2.01, -0.06)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.0, 0.20, 1.0), pbr(Color::new(0.42, 0.04, 0.06), 0.10, 0.05, 0));
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.32, 1.61, 0.34)), 0.0, yaw, 0.0), 0.20 * scale, Vec3::new(1.20, 0.16, 1.0), gold);
+}
+
+/// Hanging wooden tavern sign with a frothy mug emblem, iron brackets, and lantern.
+pub fn lego_wooden_tavern_sign(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let stone = pbr(Color::new(0.46, 0.47, 0.49), 0.82, 0.0, 5);
+    let wood = pbr(Color::new(0.42, 0.25, 0.13), 0.80, 0.0, 2);
+    let wood_light = pbr(Color::new(0.58, 0.38, 0.20), 0.74, 0.0, 2);
+    let wood_dark = pbr(Color::new(0.23, 0.13, 0.07), 0.86, 0.0, 2);
+    let iron = pbr(Color::new(0.24, 0.25, 0.28), 0.42, 0.88, 0);
+    let mug = pbr(Color::new(0.74, 0.48, 0.18), 0.50, 0.26, 0);
+    let foam = pbr(Color::new(0.95, 0.91, 0.80), 0.76, 0.0, 0);
+    let glow = PBRMaterial::new(Color::new(1.0, 0.72, 0.30)).with_emissive(Color::new(1.0, 0.56, 0.18), 2.5);
+
+    // Stone footing, timber pedestal, and tall post
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.78, 0.11, 0.0)), 0.0, yaw, 0.0), 1.12 * scale, 0.22 * scale, 1.12 * scale, 0.06 * scale, stone);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.78, 0.33, 0.0)), 0.0, yaw, 0.0), 0.64 * scale, 0.22 * scale, 0.64 * scale, 0.05 * scale, wood_dark);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.78, 1.95, 0.0)), 0.0, yaw, 0.0), 0.20 * scale, 3.22 * scale, 0.20 * scale, 0.03 * scale, wood_dark);
+    let mut by = 1.00f64;
+    while by <= 2.70 {
+        add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.78, by, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.10 * scale, 0.24 * scale, iron);
+        by = by + 0.85;
+    }
+
+    // Horizontal bracket arm, iron collar, and end knob
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.04, 3.28, 0.0)), 0.0, yaw, 0.0), 1.62 * scale, 0.16 * scale, 0.16 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.78, 3.20, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.28 * scale, 0.24 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.60, 3.28, 0.0)), 0.0, yaw, 0.0), 0.18 * scale, 0.20 * scale, 0.20 * scale, iron);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.87, 3.28, 0.0)), 0.0, yaw, 0.0), 0.13 * scale, Vec3::new(1.0, 1.0, 1.0), wood_dark);
+
+    // Twin iron hangers and rings
+    let mut hx = -1.0f64;
+    while hx <= 1.0 {
+        let px = -0.025 + hx * 0.425;
+        add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(px, 3.04, 0.0)), 0.0, yaw, 0.0), 0.028 * scale, 0.38 * scale, iron);
+        add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(px, 2.87, 0.0)), 0.0, yaw, 0.0), 0.048 * scale, Vec3::new(1.0, 1.0, 0.6), iron);
+        hx = hx + 2.0;
+    }
+
+    // Framed wooden signboard
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.03, 2.40, 0.02)), 0.0, yaw, 0.0), 1.32 * scale, 0.94 * scale, 0.14 * scale, 0.04 * scale, wood_light);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.03, 2.87, 0.02)), 0.0, yaw, 0.0), 1.42 * scale, 0.10 * scale, 0.18 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.03, 1.93, 0.02)), 0.0, yaw, 0.0), 1.42 * scale, 0.10 * scale, 0.18 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.69, 2.40, 0.02)), 0.0, yaw, 0.0), 0.10 * scale, 1.04 * scale, 0.18 * scale, wood_dark);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.63, 2.40, 0.02)), 0.0, yaw, 0.0), 0.10 * scale, 1.04 * scale, 0.18 * scale, wood_dark);
+
+    // Iron corner studs
+    let mut sx = -1.0f64;
+    while sx <= 1.0 {
+        let mut sz = -1.0f64;
+        while sz <= 1.0 {
+            add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.03 + sx * 0.55, 2.40 + sz * 0.37, 0.12)), 0.0, yaw, 0.0), 0.055 * scale, Vec3::new(1.0, 1.0, 0.45), iron);
+            sz = sz + 2.0;
+        }
+        sx = sx + 2.0;
+    }
+
+    // Painted mug plaque: dark silhouette, amber mug body, handle, and foam head
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.08, 2.34, 0.105)), 0.0, yaw, 0.0), 0.48 * scale, 0.58 * scale, 0.03 * scale, 0.025 * scale, wood_dark);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.10, 2.33, 0.135)), 0.0, yaw, 0.0), 0.34 * scale, 0.42 * scale, 0.08 * scale, 0.035 * scale, mug);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.16, 2.46, 0.135)), 0.0, yaw, 0.0), 0.18 * scale, 0.065 * scale, 0.07 * scale, 0.02 * scale, mug);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.16, 2.23, 0.135)), 0.0, yaw, 0.0), 0.18 * scale, 0.065 * scale, 0.07 * scale, 0.02 * scale, mug);
+    add_round_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.235, 2.345, 0.135)), 0.0, yaw, 0.0), 0.070 * scale, 0.27 * scale, 0.07 * scale, 0.02 * scale, mug);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.21, 2.57, 0.135)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.05, 0.82, 0.72), foam);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(-0.08, 2.59, 0.135)), 0.0, yaw, 0.0), 0.12 * scale, Vec3::new(1.05, 0.88, 0.72), foam);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.04, 2.56, 0.135)), 0.0, yaw, 0.0), 0.10 * scale, Vec3::new(1.0, 0.86, 0.72), foam);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.055, 2.47, 0.145)), 0.0, yaw, 0.0), 0.070 * scale, Vec3::new(0.72, 1.15, 0.65), foam);
+
+    // Hanging warm lantern with iron cage
+    add_cylinder(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.73, 2.94, 0.0)), 0.0, yaw, 0.0), 0.025 * scale, 0.54 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.73, 2.64, 0.0)), 0.0, yaw, 0.0), 0.26 * scale, 0.07 * scale, 0.26 * scale, iron);
+    add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.73, 2.25, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, 0.07 * scale, 0.24 * scale, iron);
+    add_sphere(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.73, 2.44, 0.0)), 0.0, yaw, 0.0), 0.15 * scale, Vec3::new(0.82, 1.12, 0.82), glow);
+    let mut lx = -1.0f64;
+    while lx <= 1.0 {
+        let mut lz = -1.0f64;
+        while lz <= 1.0 {
+            add_box(scene, xf_at(f_pos(pos, yaw, scale, Vec3::new(0.73 + lx * 0.095, 2.44, lz * 0.095)), 0.0, yaw, 0.0), 0.025 * scale, 0.30 * scale, 0.025 * scale, iron);
+            lz = lz + 2.0;
+        }
+        lx = lx + 2.0;
+    }
+}

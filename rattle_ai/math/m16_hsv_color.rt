@@ -1,0 +1,33 @@
+// AnimeRattle AI-Native Module: m16_hsv_color (math)
+// Verified compiling with real bin/rattle
+
+fn color_from_hsv(h: f64, s: f64, v: f64) -> Color {
+    let h6 = ((h % 1.0) + 1.0) % 1.0 * 6.0;
+    let c = v * s;
+    let x = c * (1.0 - (h6 % 2.0 - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = if h6 < 1.0 {
+        (c, x, 0.0)
+    } else if h6 < 2.0 {
+        (x, c, 0.0)
+    } else if h6 < 3.0 {
+        (0.0, c, x)
+    } else if h6 < 4.0 {
+        (0.0, x, c)
+    } else if h6 < 5.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    Color { r: r + m, g: g + m, b: b + m }
+}
+
+fn color_warmth(c: Color, shift: f64) -> Color {
+    let warm = Color { r: 1.0 + shift * 0.3, g: 1.0, b: 1.0 - shift * 0.3 };
+    let cool = Color { r: 1.0 - shift * 0.3, g: 1.0, b: 1.0 + shift * 0.3 };
+    if shift >= 0.0 {
+        c.mul(warm)
+    } else {
+        c.mul(cool)
+    }
+}

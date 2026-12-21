@@ -1,0 +1,30 @@
+// AnimeRattle AI-Native Module: pro23_cam_hero_tilt (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn cam_hero_tilt(target: Vec3, dist: f64, y0: f64, y1: f64, fov: f64, t: f64) -> Camera {
+    let tc = clamp01(t);
+    let smooth = tc * tc * (3.0 - 2.0 * tc);
+
+    let cam_y = y0 + (y1 - y0) * smooth;
+
+    let dx = 0.0;
+    let dz = -dist;
+    let dy = cam_y - target.y;
+
+    let horiz = (dx * dx + dz * dz).sqrt();
+    let total = (horiz * horiz + dy * dy).sqrt();
+
+    let dir_x = dx / total;
+    let dir_y = dy / total;
+    let dir_z = dz / total;
+
+    let eye = Vec3::new(
+        target.x - dir_x * dist,
+        target.y - dir_y * dist,
+        target.z - dir_z * dist,
+    );
+
+    Camera::perspective(fov, 1.0)
+        .with_position(eye)
+        .with_target(target)
+}

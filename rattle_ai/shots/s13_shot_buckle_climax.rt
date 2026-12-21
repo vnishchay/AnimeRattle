@@ -1,0 +1,139 @@
+// AnimeRattle AI-Native Module: s13_shot_buckle_climax (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_buckle_climax(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // Phase timing
+    let buckle_t = clamp01(t * 2.0);
+    let explode_t = clamp01((t - 0.5) * 2.0);
+    let shake = explode_t * 0.05 * (1.0 - explode_t * 0.5);
+
+    // Lighting
+    scene.ambient_sky = Color::new(0.15, 0.18, 0.25);
+    scene.ambient_ground = Color::new(0.05, 0.04, 0.03);
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 1.2,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.3, 0.2, -0.9).normalize(),
+        color: Color::new(0.4, 0.5, 0.8),
+        intensity: 0.6,
+    };
+
+    // Buckle explosion point light
+    let flash_intensity = explode_t * 8.0 * (1.0 - explode_t * 0.7);
+    if flash_intensity > 0.01 {
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.0, 1.2, 0.0),
+            color: Color::new(1.0, 0.7, 0.2),
+            intensity: flash_intensity,
+        });
+    }
+
+    // Materials
+    let rail_mat = pbr(Color::new(0.35, 0.35, 0.38), 0.4, 0.8, 0);
+    let buckle_mat = pbr(Color::new(0.7, 0.6, 0.3), 0.3, 0.9, 1);
+    let debris_mat = pbr(Color::new(0.5, 0.45, 0.3), 0.5, 0.7, 2);
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 0.6, 0.1))
+        .with_roughness(0.2)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.5, 0.1), explode_t * 5.0);
+
+    // Bridge rail S-curve segments
+    let seg_count = 12;
+    let mut i = 0;
+    while i < seg_count {
+        let fi = i as f64;
+        let frac = fi / (seg_count as f64 - 1.0);
+        let sx = (frac - 0.5) * 6.0;
+        let sz = frac * frac * 2.0 - frac;
+        let sy = 1.0 + frac * 0.3;
+
+        // Buckle deformation near center
+        let dist_from_center = (frac - 0.5).abs();
+        let buckle_influence = fmax(0.0, 1.0 - dist_from_center * 4.0);
+        let buckle_offset = buckle_t * buckle_influence * buckle_influence;
+
+        let explode_push = explode_t * buckle_influence * 2.0;
+        let angle = rand_unit(i, 0, 0) * 2.0 * PI;
+        let elev = rand_unit(i, 1, 0) * PI * 0.5;
+
+        let px = sx + explode_push * angle.cos() * 0.5;
+        let py = sy + buckle_offset * 0.3 + explode_push * elev.sin();
+        let pz = sz + explode_push * angle.sin() * 0.5;
+
+        let rx = explode_t * rand_unit(i, 2, 0) * 3.0;
+        let ry = explode_t * rand_unit(i, 3, 0) * 2.0;
+
+        let xf = xf_at(Vec3::new(px, py, pz), rx, ry, 0.0);
+        let seg_mat = if buckle_influence > 0.5 && explode_t > 0.1 {
+            glow_mat
+        } else {
+            rail_mat
+        };
+        add_box(&mut scene, xf, 0.6, 0.08, 0.12, seg_mat);
+        i += 1;
+    }
+
+    // Central buckle mechanism pieces
+    let buckle_pieces = 8;
+    i = 0;
+    while i < buckle_pieces {
+        let fi = i as f64;
+        let ang = fi / (buckle_pieces as f64) * 2.0 * PI;
+        let radius = 0.3 + explode_t * 1.5;
+        let bx = radius * ang.cos();
+        let by = 1.2 + explode_t * rand_unit(i, 10, 0) * 1.5 - explode_t * explode_t * 0.5;
+        let bz = radius * ang.sin();
+
+        let spin = t * 5.0 + fi;
+        let xf = xf_at(Vec3::new(bx, by, bz), spin, spin * 0.7, spin * 0.3);
+        let piece_mat = if i < 3 { buckle_mat } else { debris_mat };
+        add_box(&mut scene, xf, 0.15, 0.15, 0.08, piece_mat);
+        i += 1;
+    }
+
+    // Explosion sparks / particles
+    let spark_count = 16;
+    i = 0;
+    while i < spark_count {
+        let fi = i as f64;
+        let ang = rand_unit(i, 20, 0) * 2.0 * PI;
+        let elev = rand_unit(i, 21, 0) * PI;
+        let speed = 1.0 + rand_unit(i, 22, 0) * 2.0;
+        let dist = explode_t * speed;
+
+        let sx = dist * elev.cos() * ang.cos();
+        let sy = 1.2 + dist * elev.sin() - explode_t * explode_t * 1.5;
+        let sz = dist * elev.cos() * ang.sin();
+
+        if sy > 0.0 {
+            let xf = xf_at(Vec3::new(sx, sy, sz), 0.0, 0.0, 0.0);
+            let spark_size = 0.03 * (1.0 - explode_t * 0.5);
+            add_sphere(&mut scene, xf, spark_size, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+        }
+        i += 1;
+    }
+
+    // Ground plane
+    let ground_mat = pbr(Color::new(0.2, 0.2, 0.22), 0.8, 0.1, 3);
+    let ground_xf = xf_at(Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0);
+    add_box(&mut scene, ground_xf, 10.0, 0.1, 10.0, ground_mat);
+
+    // Camera with shake
+    let cam_shake_x = shake * (t * 47.0).sin();
+    let cam_shake_y = shake * (t * 53.0).cos();
+    let cam_dist = 4.5 - explode_t * 1.0;
+    let cam_height = 2.0 + explode_t * 0.5;
+    let eye = Vec3::new(cam_shake_x, cam_height + cam_shake_y, cam_dist);
+    let target = Vec3::new(0.0, 1.2, 0.0);
+
+    let camera = Camera::perspective(55.0, 16.0 / 9.0)
+        .with_position(eye)
+        .with_target(target);
+
+    (scene, camera)
+}

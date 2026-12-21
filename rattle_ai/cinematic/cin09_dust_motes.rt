@@ -1,0 +1,72 @@
+// AnimeRattle AI-Native Module: cin09_dust_motes (cinematic)
+// Verified compiling with real bin/rattle
+
+fn add_dust_motes(scene: &mut Scene, center: Vec3, t: f64) {
+    let count = 120;
+    let spread = 6.0;
+
+    let mut i = 0;
+    while i < count {
+        let fi = i as f64;
+
+        let seed_x = rand_unit(i, 0, 0) * 2.0 - 1.0;
+        let seed_y = rand_unit(i, 1, 0) * 2.0 - 1.0;
+        let seed_z = rand_unit(i, 2, 0) * 2.0 - 1.0;
+
+        let drift_x = (seed_x * spread + t * 0.15 + fi * 0.07).rem_euclid(spread * 2.0) - spread;
+        let drift_y = (seed_y * spread + t * 0.05 + fi * 0.11).rem_euclid(spread * 2.0) - spread;
+        let drift_z = (seed_z * spread + t * 0.08 + fi * 0.13).rem_euclid(spread * 2.0) - spread;
+
+        let wobble_x = (t * 1.3 + fi * 0.7).sin() * 0.12;
+        let wobble_y = (t * 0.9 + fi * 1.1).cos() * 0.18;
+        let wobble_z = (t * 1.1 + fi * 0.5).sin() * 0.10;
+
+        let offset = Vec3::new(drift_x + wobble_x, drift_y + wobble_y, drift_z + wobble_z);
+        let pos = center.add(offset);
+
+        let size_seed = rand_unit(i, 3, 0);
+        let radius = 0.008 + size_seed * 0.025;
+
+        let pulse = (t * 2.0 + fi * 0.6).sin() * 0.5 + 0.5;
+        let emissive_strength = 1.5 + pulse * 2.0;
+
+        let mote = PBRMaterial::new(Color::new(1.0, 0.88, 0.45))
+            .with_roughness(0.2)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(1.0, 0.92, 0.55), emissive_strength);
+
+        let xf = xf_at(pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, radius, Vec3::new(1.0, 1.0, 1.0), mote);
+
+        i += 1;
+    }
+
+    let cluster_count = 18;
+    let mut c = 0;
+    while c < cluster_count {
+        let fc = c as f64;
+        let cx_seed = rand_unit(c, 10, 0) * 2.0 - 1.0;
+        let cy_seed = rand_unit(c, 11, 0) * 2.0 - 1.0;
+        let cz_seed = rand_unit(c, 12, 0) * 2.0 - 1.0;
+
+        let bx = cx_seed * spread * 0.7 + (t * 0.1 + fc * 0.3).sin() * 0.5;
+        let by = cy_seed * spread * 0.5 + (t * 0.07 + fc * 0.2).cos() * 0.4;
+        let bz = cz_seed * spread * 0.7 + (t * 0.09 + fc * 0.4).sin() * 0.3;
+
+        let offset = Vec3::new(bx, by, bz);
+        let pos = center.add(offset);
+
+        let cluster_size = 0.015 + rand_unit(c, 13, 0) * 0.02;
+        let glow = 1.0 + (t * 1.5 + fc * 0.9).sin() * 0.8;
+
+        let cluster_mat = PBRMaterial::new(Color::new(1.0, 0.82, 0.35))
+            .with_roughness(0.15)
+            .with_metalness(0.1)
+            .with_emissive(Color::new(1.0, 0.88, 0.4), glow);
+
+        let xf = xf_at(pos, 0.0, 0.0, 0.0);
+        add_sphere(scene, xf, cluster_size, Vec3::new(1.0, 1.0, 1.0), cluster_mat);
+
+        c += 1;
+    }
+}

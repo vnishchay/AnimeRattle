@@ -1,0 +1,42 @@
+// AnimeRattle AI-Native Module: c24_char_worker_full (char2d)
+// Verified compiling with real bin/rattle
+
+fn spawn_worker_2d(scene: &mut Scene, pos: Vec3, yaw: f64, lean: f64, mood: f64, t: f64) {
+    let bob = (t * 3.0).sin() * 0.02;
+    let sway = (t * 1.5).sin() * 0.03;
+    let base = xf_at(pos, 0.0, yaw, lean);
+    let body = xf_child(base, Vec3::new(0.0, 0.35 + bob, 0.0), 0.0, sway, 0.0);
+    let head = xf_child(body, Vec3::new(0.0, 0.28, 0.0), 0.0, 0.0, 0.0);
+    let hat = xf_child(head, Vec3::new(0.0, 0.12, 0.0), 0.0, 0.0, 0.0);
+    let brim = xf_child(hat, Vec3::new(0.0, 0.0, 0.04), 0.0, 0.0, 0.0);
+    let face = xf_child(head, Vec3::new(0.0, 0.0, 0.07), 0.0, 0.0, 0.0);
+    let eye_l = xf_child(face, Vec3::new(-0.03, 0.02, 0.0), 0.0, 0.0, 0.0);
+    let eye_r = xf_child(face, Vec3::new(0.03, 0.02, 0.0), 0.0, 0.0, 0.0);
+    let mouth_y = 0.01 * mood;
+    let mouth = xf_child(face, Vec3::new(0.0, -0.03 + mouth_y, 0.0), 0.0, 0.0, 0.0);
+    let arm_r = xf_child(body, Vec3::new(0.18, 0.05, 0.0), 0.0, 0.0, -0.3 + (t * 2.0).sin() * 0.1);
+    let crowbar = xf_child(arm_r, Vec3::new(0.0, -0.15, 0.0), 0.1, 0.0, 0.0);
+    let crowbar_tip = xf_child(crowbar, Vec3::new(0.0, -0.12, 0.0), 0.0, 0.0, 0.0);
+    let leg_l = xf_child(base, Vec3::new(-0.06, 0.08, 0.0), 0.0, 0.0, 0.0);
+    let leg_r = xf_child(base, Vec3::new(0.06, 0.08, 0.0), 0.0, 0.0, 0.0);
+    let shadow_xf = xf_at(pos.add(Vec3::new(0.0, 0.005, 0.0)), 0.0, yaw, 0.0);
+    let ink = pbr(Color::new(0.05, 0.05, 0.05), 0.9, 0.0, 0);
+    let skin = pbr(Color::new(0.9, 0.75, 0.65), 0.6, 0.0, 0);
+    let hat_mat = pbr(Color::new(0.2, 0.15, 0.1), 0.8, 0.0, 0);
+    let shirt = pbr(Color::new(0.2, 0.3, 0.6), 0.7, 0.0, 0);
+    let metal = pbr(Color::new(0.6, 0.6, 0.65), 0.3, 0.8, 0);
+    let shadow_mat = PBRMaterial::new(Color::new(0.0, 0.0, 0.0)).with_roughness(1.0).with_metalness(0.0);
+    add_ellipsoid(scene, shadow_xf, 0.2, 0.005, 0.15, shadow_mat);
+    add_box(scene, leg_l, 0.06, 0.16, 0.06, ink);
+    add_box(scene, leg_r, 0.06, 0.16, 0.06, ink);
+    add_box(scene, body, 0.2, 0.25, 0.12, shirt);
+    add_box(scene, arm_r, 0.05, 0.2, 0.05, shirt);
+    add_ellipsoid(scene, head, 0.08, 0.09, 0.08, skin);
+    add_ellipsoid(scene, eye_l, 0.015, 0.015, 0.01, ink);
+    add_ellipsoid(scene, eye_r, 0.015, 0.015, 0.01, ink);
+    add_box(scene, mouth, 0.04, 0.01, 0.01, ink);
+    add_ellipsoid(scene, hat, 0.09, 0.06, 0.09, hat_mat);
+    add_box(scene, brim, 0.18, 0.015, 0.12, hat_mat);
+    add_box(scene, crowbar, 0.02, 0.25, 0.02, metal);
+    add_box(scene, crowbar_tip, 0.04, 0.04, 0.02, metal);
+}

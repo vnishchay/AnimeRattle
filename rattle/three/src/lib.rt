@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Unified Three.js-compatible facade for AnimeRattle.
+//!
+//! Re-exports every public item from the library crates:
+//!   * math      - Vec2/3/4, Quat, Euler, Mat4, Ray, Box3, Color
+//!   * core      - Object3D, Group, Scene, Fog, Environment, Clock
+//!   * geometry  - BufferGeometry, primitive geometries, Mesh
+//!   * materials - MeshBasic/Standard/PhysicalMaterial, ProceduralTexture
+//!   * lights    - Directional/Point/Spot/RectArea/HemisphereLight,
+//!                 StudioEnvironment, Light
+//!   * cameras   - PerspectiveCamera, OrthographicCamera
+//!   * animation - KeyframeTrack, Easing, AnimationClip, AnimationMixer
+//!   * accel     - Triangle, BvhNode, Bvh (binned SAH)
+//!   * renderer  - PathTracerConfig, RenderPass, AcEsToneMapper,
+//!                 ATrousDenoiser, Renderer, SceneIR JSON export
+//!
+//! Typical usage mirrors Three.js:
+//!
+//! ```rattle
+//! use three::{
+//!     AcEsToneMapper, BoxGeometry, Color, Light, Mesh, MeshPhysicalMaterial,
+//!     PathTracerConfig, PerspectiveCamera, RenderScene, Renderer, Scene,
+//!     StudioEnvironment, Vec3,
+//! };
+//!
+//! let mut studio = StudioEnvironment::softbox();
+//! let mut render_scene = RenderScene::new();
+//! for light in studio.lights() { render_scene.add_light(light); }
+//! let glass = Mesh::physical(
+//!     BoxGeometry::new(1.0, 1.0, 1.0),
+//!     MeshPhysicalMaterial::new(Color::hex(0xffffff)).with_transmission(0.9),
+//! );
+//! render_scene.add_mesh(glass.at(0.0, 0.5, 0.0));
+//! let camera = PerspectiveCamera::new(45.0, 16.0 / 9.0);
+//! let config = PathTracerConfig::new(640, 360).with_samples(32);
+//! let mut renderer = Renderer::with_config(config);
+//! let frame = renderer.render(&render_scene, &camera);
+//! ```
+
+#![dialect(Rust)]
+
+pub use rattle_math::*;
+pub use rattle_core::*;
+pub use rattle_materials::*;
+pub use rattle_geometry::*;
+pub use rattle_lights::*;
+pub use rattle_cameras::*;
+pub use rattle_animation::*;
+pub use rattle_accel::*;
+pub use rattle_renderer::*;
+
+/// Semantic version of the AnimeRattle Three.js facade.
+pub const VERSION: &'static str = "0.1.0";
+
+/// Creates a ready-to-use renderer for the given resolution.
+pub fn create_renderer(width: u32, height: u32) -> Renderer {
+    Renderer::new(width, height)
+}
+
+/// Creates the default studio softbox environment.
+pub fn studio_environment() -> StudioEnvironment {
+    StudioEnvironment::softbox()
+}
+
+/// Creates a renderer with the default three-point studio rig attached.
+pub fn studio_render_scene(preset: &str) -> RenderScene {
+    let studio = StudioEnvironment::from_preset(preset);
+    studio_scene(&studio)
+}

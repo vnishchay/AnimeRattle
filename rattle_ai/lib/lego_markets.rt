@@ -1,0 +1,129 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Markets, Street Food Carts, Cafes & Bazaar Props
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn k_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn k_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(k_rot(local.scale(scale), yaw))
+}
+
+/// Parametric Market / Bazaar Stall (0=Spice Bazaar, 1=Fruit Stand, 2=Flower Cart, 3=Street Food)
+pub fn lego_market_stall(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, awning_col: Color) {
+    let wood = pbr(Color::new(0.46, 0.28, 0.14), 0.68, 0.0, 2);
+    let awning = pbr(awning_col, 0.65, 0.0, 1);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 0.55, 0.0)), 0.0, yaw, 0.0), 3.2 * scale, 1.1 * scale, 1.5 * scale, 0.04 * scale, wood);
+    let mut s = -1.0;
+    while s <= 1.0 {
+        add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(s * 1.45, 1.45, -0.62)), 0.0, yaw, 0.0), 0.06 * scale, 2.4 * scale, wood);
+        add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(s * 1.45, 1.38, 0.62)), 0.0, yaw, 0.0), 0.06 * scale, 2.2 * scale, wood);
+        s = s + 2.0;
+    }
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.55, 0.0)), 0.18, yaw, 0.0), 3.5 * scale, 0.16 * scale, 2.0 * scale, 0.04 * scale, awning);
+
+    // Goods mounds on counter
+    let mut i = -1;
+    while i <= 1 {
+        let gcol = if style == 0 {
+            if i == -1 { Color::new(0.95, 0.68, 0.10) } else if i == 0 { Color::new(0.86, 0.18, 0.12) } else { Color::new(0.96, 0.42, 0.10) }
+        } else if style == 1 {
+            if i == -1 { Color::new(0.92, 0.20, 0.16) } else if i == 0 { Color::new(0.98, 0.78, 0.12) } else { Color::new(0.28, 0.76, 0.24) }
+        } else if style == 2 {
+            if i == -1 { Color::new(1.0, 0.38, 0.62) } else if i == 0 { Color::new(0.98, 0.88, 0.24) } else { Color::new(0.68, 0.36, 0.96) }
+        } else {
+            Color::new(0.82, 0.56, 0.26)
+        };
+        add_sphere(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new((i as f64) * 0.92, 1.24, 0.05)), 0.0, yaw, 0.0), 0.36 * scale, Vec3::new(1.0, 0.72, 1.0), pbr(gcol, 0.55, 0.0, 0));
+        i += 1;
+    }
+}
+
+/// Neon Night Ramen / Street Noodle Stand
+pub fn lego_ramen_stand(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.32, 0.20, 0.12), 0.65, 0.0, 2);
+    let red_noren = pbr(Color::new(0.82, 0.14, 0.16), 0.70, 0.0, 0);
+    let lantern = PBRMaterial::new(Color::new(1.0, 0.32, 0.18)).with_emissive(Color::new(1.0, 0.38, 0.16), 4.2);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 0.55, 0.0)), 0.0, yaw, 0.0), 3.4 * scale, 1.1 * scale, 1.6 * scale, 0.04 * scale, wood);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.55, 0.0)), 0.0, yaw, 0.0), 3.8 * scale, 0.28 * scale, 2.1 * scale, 0.04 * scale, wood);
+    let mut i = -1;
+    while i <= 1 {
+        add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new((i as f64) * 1.05, 2.10, 0.92)), 0.0, yaw, 0.0), 0.85 * scale, 0.62 * scale, 0.06 * scale, 0.02 * scale, red_noren);
+        i += 1;
+    }
+    add_sphere(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(-1.75, 2.05, 0.95)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(0.85, 1.35, 0.85), lantern);
+    add_sphere(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(1.75, 2.05, 0.95)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(0.85, 1.35, 0.85), lantern);
+}
+
+/// Corner Coffee Shop & Outdoor Bistro Table
+pub fn lego_coffee_shop(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let brick = pbr(Color::new(0.58, 0.30, 0.22), 0.65, 0.0, 5);
+    let awning = pbr(Color::new(0.14, 0.42, 0.26), 0.60, 0.0, 1);
+    let win = PBRMaterial::new(Color::new(1.0, 0.90, 0.66)).with_emissive(Color::new(1.0, 0.84, 0.50), 2.0);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.1, 0.0)), 0.0, yaw, 0.0), 5.6 * scale, 4.2 * scale, 4.4 * scale, 0.06 * scale, brick);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 1.55, 2.22)), 0.0, yaw, 0.0), 4.2 * scale, 2.1 * scale, 0.08 * scale, 0.03 * scale, win);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.85, 2.75)), 0.35, yaw, 0.0), 5.2 * scale, 0.16 * scale, 1.25 * scale, 0.04 * scale, awning);
+}
+
+/// Outdoor Bistro Table & Patio Umbrella
+pub fn lego_bistro_umbrella(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, col: Color) {
+    let iron = pbr(Color::new(0.18, 0.19, 0.22), 0.35, 0.82, 0);
+    let top = pbr(Color::new(0.92, 0.90, 0.86), 0.25, 0.0, 4);
+    let fabric = pbr(col, 0.68, 0.0, 1);
+    add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 1.25, 0.0)), 0.0, yaw, 0.0), 0.045 * scale, 2.5 * scale, iron);
+    add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 0.78, 0.0)), 0.0, yaw, 0.0), 0.62 * scale, 0.08 * scale, top);
+    add_sphere(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.48, 0.0)), 0.0, yaw, 0.0), 1.35 * scale, Vec3::new(1.0, 0.32, 1.0), fabric);
+}
+
+/// Stacked Wooden Cargo Crates & Oak Barrels
+pub fn lego_barrels_crates(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let wood = pbr(Color::new(0.56, 0.36, 0.18), 0.72, 0.0, 2);
+    let oak = pbr(Color::new(0.42, 0.24, 0.12), 0.68, 0.0, 2);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(-0.6, 0.45, 0.0)), 0.0, yaw, 0.0), 0.90 * scale, 0.90 * scale, 0.90 * scale, 0.04 * scale, wood);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.38, 0.45, -0.1)), 0.0, yaw + 0.2, 0.0), 0.86 * scale, 0.86 * scale, 0.86 * scale, 0.04 * scale, wood);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(-0.15, 1.30, -0.05)), 0.0, yaw - 0.15, 0.0), 0.82 * scale, 0.82 * scale, 0.82 * scale, 0.04 * scale, wood);
+    add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(1.25, 0.50, 0.35)), 0.0, yaw, 0.0), 0.38 * scale, 1.0 * scale, oak);
+}
+
+/// Bakery Display Storefront
+pub fn lego_bakery_shop(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let cream = pbr(Color::new(0.96, 0.90, 0.78), 0.52, 0.0, 15);
+    let pink = pbr(Color::new(0.92, 0.48, 0.58), 0.55, 0.0, 1);
+    let warm = PBRMaterial::new(Color::new(1.0, 0.90, 0.62)).with_emissive(Color::new(1.0, 0.82, 0.44), 2.2);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.0, 0.0)), 0.0, yaw, 0.0), 5.2 * scale, 4.0 * scale, 4.0 * scale, 0.06 * scale, cream);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 1.45, 2.02)), 0.0, yaw, 0.0), 3.8 * scale, 1.9 * scale, 0.08 * scale, 0.03 * scale, warm);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 2.65, 2.55)), 0.35, yaw, 0.0), 4.8 * scale, 0.16 * scale, 1.2 * scale, 0.04 * scale, pink);
+}
+
+/// Street Vending Machine (glowing beverage front)
+pub fn lego_vending_machine(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color) {
+    let body = pbr(paint, 0.22, 0.35, 0);
+    let display = PBRMaterial::new(Color::new(0.92, 0.96, 1.0)).with_emissive(Color::new(0.85, 0.94, 1.0), 2.8);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 1.05, 0.0)), 0.0, yaw, 0.0), 1.15 * scale, 2.10 * scale, 0.82 * scale, 0.05 * scale, body);
+    add_round_box(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, 0.42)), 0.0, yaw, 0.0), 0.92 * scale, 1.05 * scale, 0.04 * scale, 0.02 * scale, display);
+}
+
+/// Festival Paper Lantern Garland Arch
+pub fn lego_lantern_arch(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let pole = pbr(Color::new(0.24, 0.16, 0.12), 0.65, 0.0, 2);
+    add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(-2.8, 1.8, 0.0)), 0.0, yaw, 0.0), 0.08 * scale, 3.6 * scale, pole);
+    add_cylinder(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(2.8, 1.8, 0.0)), 0.0, yaw, 0.0), 0.08 * scale, 3.6 * scale, pole);
+    let mut i = -2;
+    while i <= 2 {
+        let fi = i as f64;
+        let sag = (fi * fi) * 0.08;
+        let col = if i % 2 == 0 { Color::new(1.0, 0.32, 0.18) } else { Color::new(1.0, 0.80, 0.20) };
+        let lmat = PBRMaterial::new(col).with_emissive(col, 4.0);
+        add_sphere(scene, xf_at(k_pos(pos, yaw, scale, Vec3::new(fi * 1.05, 3.05 + sag, 0.0)), 0.0, yaw, 0.0), 0.24 * scale, Vec3::new(0.9, 1.2, 0.9), lmat);
+        i += 1;
+    }
+}

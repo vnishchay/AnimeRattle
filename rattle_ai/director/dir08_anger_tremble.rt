@@ -1,0 +1,31 @@
+// AnimeRattle AI-Native Module: dir08_anger_tremble (director)
+// Verified compiling with real bin/rattle
+
+fn anger_tremble(t: f64, intensity: f64) -> Vec3 {
+    let freq1 = 47.0;
+    let freq2 = 73.0;
+    let freq3 = 31.0;
+
+    let tx = (t * freq1).sin() * 0.6
+           + (t * freq2).sin() * 0.3
+           + (t * freq3).sin() * 0.1;
+
+    let ty = (t * freq2 + 1.3).sin() * 0.4
+           + (t * freq1 + 2.7).sin() * 0.35
+           + (t * freq3 + 0.9).sin() * 0.25;
+
+    let tz = (t * freq3 + 0.5).sin() * 0.3
+           + (t * freq1 + 3.1).sin() * 0.2;
+
+    let jitter_x = (t * 113.0).sin() * (t * 67.0).cos() * 0.15;
+    let jitter_y = (t * 89.0).cos() * (t * 53.0).sin() * 0.15;
+    let jitter_z = (t * 97.0).sin() * (t * 43.0).cos() * 0.1;
+
+    let amp = intensity * 0.05;
+
+    Vec3::new(
+        (tx + jitter_x) * amp,
+        (ty + jitter_y) * amp,
+        (tz + jitter_z) * amp
+    )
+}

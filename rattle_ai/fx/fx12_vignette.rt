@@ -1,0 +1,11 @@
+// AnimeRattle AI-Native Module: fx12_vignette (fx)
+// Verified compiling with real bin/rattle
+
+fn apply_vignette(col: Color, u: f64, v: f64, strength: f64) -> Color {
+    let cx = u - 0.5;
+    let cy = v - 0.5;
+    let dist_sq = cx * cx + cy * cy;
+    let falloff = 1.0 - strength * dist_sq * 2.0;
+    let factor = clamp01(falloff);
+    col.scale(factor)
+}

@@ -1,0 +1,111 @@
+// AnimeRattle AI-Native Module: w06_trestle_bridge (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_trestle_bridge(scene: &mut Scene, z_near: f64, z_far: f64) {
+    let deck_y = 80.0;
+    let deck_w = 8.0;
+    let deck_thick = 0.4;
+    let span = z_far - z_near;
+    let mid_z = (z_near + z_far) * 0.5;
+
+    let steel = pbr(Color::new(0.35, 0.37, 0.42), 0.55, 0.85, 0);
+    let dark_steel = pbr(Color::new(0.25, 0.27, 0.30), 0.60, 0.90, 0);
+    let deck_mat = pbr(Color::new(0.40, 0.38, 0.35), 0.75, 0.30, 0);
+    let concrete = pbr(Color::new(0.55, 0.53, 0.50), 0.85, 0.05, 0);
+
+    // Deck surface
+    add_box(scene, xf_at(Vec3::new(0.0, deck_y, mid_z), 0.0, 0.0, 0.0),
+            deck_w, deck_thick, span, deck_mat);
+
+    // Guardrails
+    let rail_h = 1.2;
+    let rail_thick = 0.08;
+    for side in [-1.0, 1.0] {
+        let rx = side * (deck_w * 0.5 - 0.15);
+        add_box(scene, xf_at(Vec3::new(rx, deck_y + rail_h * 0.5, mid_z), 0.0, 0.0, 0.0),
+                rail_thick, rail_h, span, steel);
+        // Top rail
+        add_box(scene, xf_at(Vec3::new(rx, deck_y + rail_h, mid_z), 0.0, 0.0, 0.0),
+                rail_thick * 2.0, rail_thick, span, steel);
+    }
+
+    // Truss girders (top chord, bottom chord, verticals, diagonals)
+    let girder_h = 6.0;
+    let girder_x = deck_w * 0.5 + 0.3;
+    let panel_len = 8.0;
+    let n_panels = (span / panel_len) as i32;
+
+    let mut i = 0;
+    while i <= n_panels {
+        let pz = z_near + (i as f64) * panel_len;
+        if pz > z_far + 0.1 { break; }
+
+        for side in [-1.0, 1.0] {
+            let gx = side * girder_x;
+            // Vertical post
+            add_box(scene, xf_at(Vec3::new(gx, deck_y + girder_h * 0.5, pz), 0.0, 0.0, 0.0),
+                    0.25, girder_h, 0.25, dark_steel);
+        }
+
+        // Cross bracing at panel points
+        add_box(scene, xf_at(Vec3::new(0.0, deck_y + girder_h, pz), 0.0, 0.0, 0.0),
+                girder_x * 2.0 + 0.5, 0.2, 0.2, dark_steel);
+
+        i += 1;
+    }
+
+    // Top and bottom chords along both sides
+    for side in [-1.0, 1.0] {
+        let gx = side * girder_x;
+        add_box(scene, xf_at(Vec3::new(gx, deck_y + girder_h, mid_z), 0.0, 0.0, 0.0),
+                0.3, 0.3, span, steel);
+        add_box(scene, xf_at(Vec3::new(gx, deck_y + 0.1, mid_z), 0.0, 0.0, 0.0),
+                0.3, 0.3, span, steel);
+    }
+
+    // Diagonal bracing between panels
+    i = 0;
+    while i < n_panels {
+        let pz = z_near + (i as f64) * panel_len + panel_len * 0.5;
+        let diag_len = (girder_h * girder_h + panel_len * panel_len).sqrt();
+        let angle = (panel_len / girder_h).atan();
+
+        for side in [-1.0, 1.0] {
+            let gx = side * girder_x;
+            let ry = if i % 2 == 0 { angle } else { -angle };
+            add_box(scene, xf_at(Vec3::new(gx, deck_y + girder_h * 0.5, pz), ry, 0.0, 0.0),
+                    0.15, diag_len, 0.15, dark_steel);
+        }
+        i += 1;
+    }
+
+    // Deep canyon piers
+    let pier_spacing = 40.0;
+    let n_piers = (span / pier_spacing) as i32;
+    let pier_base_y = -120.0;
+    let pier_height = deck_y - pier_base_y;
+    let pier_mid_y = (deck_y + pier_base_y) * 0.5;
+
+    i = 0;
+    while i <= n_piers {
+        let pz = z_near + (i as f64) * pier_spacing;
+        if pz > z_far + 0.1 { break; }
+
+        // Two columns per pier
+        for side in [-1.0, 1.0] {
+            let px = side * 3.0;
+            add_box(scene, xf_at(Vec3::new(px, pier_mid_y, pz), 0.0, 0.0, 0.0),
+                    2.5, pier_height, 3.0, concrete);
+        }
+
+        // Pier cap
+        add_box(scene, xf_at(Vec3::new(0.0, deck_y - 1.0, pz), 0.0, 0.0, 0.0),
+                10.0, 1.5, 3.5, concrete);
+
+        // Lateral bracing between columns
+        add_box(scene, xf_at(Vec3::new(0.0, pier_mid_y, pz), 0.0, 0.0, 0.0),
+                6.0, 0.4, 0.4, concrete);
+
+        i += 1;
+    }
+}

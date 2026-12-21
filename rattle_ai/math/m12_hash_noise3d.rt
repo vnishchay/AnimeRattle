@@ -1,0 +1,78 @@
+// AnimeRattle AI-Native Module: m12_hash_noise3d (math)
+// Verified compiling with real bin/rattle
+
+fn hash3(ix: i32, iy: i32, iz: i32) -> f64 {
+    let mut h = ix.wrapping_mul(374761393)
+        ^ iy.wrapping_mul(1103515245)
+        ^ iz.wrapping_mul(668265263);
+    h = h ^ (h >> 13);
+    h = h.wrapping_mul(1274126177);
+    h = h ^ (h >> 16);
+    (h as f64) * 5.423409e-11
+}
+
+fn hash3f(ix: i32, iy: i32, iz: i32) -> f64 {
+    let mut h = ix.wrapping_mul(374761393)
+        ^ iy.wrapping_mul(1103515245)
+        ^ iz.wrapping_mul(668265263);
+    h = h ^ (h >> 13);
+    h = h.wrapping_mul(1274126177);
+    h = h ^ (h >> 16);
+    let bits = 0x3F800000_u32 | ((h as u32) & 0x007F_FFFF_u32);
+    (bits as f64) - 1.0
+}
+
+fn smoothstep(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + t * (b - a)
+}
+
+fn noise3(p: Vec3) -> f64 {
+    let ix = p.x.floor() as i32;
+    let iy = p.y.floor() as i32;
+    let iz = p.z.floor() as i32;
+    let fx = p.x - p.x.floor();
+    let fy = p.y - p.y.floor();
+    let fz = p.z - p.z.floor();
+    let ux = smoothstep(fx);
+    let uy = smoothstep(fy);
+    let uz = smoothstep(fz);
+
+    let n000 = hash3f(ix,     iy,     iz);
+    let n100 = hash3f(ix + 1, iy,     iz);
+    let n010 = hash3f(ix,     iy + 1, iz);
+    let n110 = hash3f(ix + 1, iy + 1, iz);
+    let n001 = hash3f(ix,     iy,     iz + 1);
+    let n101 = hash3f(ix + 1, iy,     iz + 1);
+    let n011 = hash3f(ix,     iy + 1, iz + 1);
+    let n111 = hash3f(ix + 1, iy + 1, iz + 1);
+
+    let nx00 = lerp(n000, n100, ux);
+    let nx10 = lerp(n010, n110, ux);
+    let nx01 = lerp(n001, n101, ux);
+    let nx11 = lerp(n011, n111, ux);
+
+    let nxy0 = lerp(nx00, nx10, uy);
+    let nxy1 = lerp(nx01, nx11, uy);
+
+    lerp(nxy0, nxy1, uz)
+}
+
+fn fbm3(p: Vec3) -> f64 {
+    let mut value = 0.0;
+    let mut amplitude = 1.0;
+    let mut frequency = 1.0;
+    let mut max_amp = 0.0;
+    let mut i = 0;
+    while i < 3 {
+        value += amplitude * noise3(p.scale(frequency));
+        max_amp += amplitude;
+        amplitude *= 0.5;
+        frequency *= 2.0;
+        i += 1;
+    }
+    value / max_amp
+}

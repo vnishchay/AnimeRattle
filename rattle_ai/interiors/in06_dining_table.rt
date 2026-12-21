@@ -1,0 +1,88 @@
+// AnimeRattle AI-Native Module: in06_dining_table (interiors)
+// Verified compiling with real bin/rattle
+
+fn add_dining_table(scene: &mut Scene, pos: Vec3) {
+    let table_h = 0.76;
+    let top_w = 1.80;
+    let top_d = 0.95;
+    let top_thick = 0.045;
+
+    // Warm oak material
+    let oak = pbr(Color::new(0.72, 0.52, 0.30), 0.55, 0.0, 2);
+    let oak_dark = pbr(Color::new(0.58, 0.40, 0.22), 0.60, 0.0, 2);
+
+    // Table top
+    let top_xf = xf_at(pos.add(Vec3::new(0.0, table_h, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, top_w, top_thick, top_d, oak);
+
+    // Apron (structural rails under the top)
+    let apron_h = 0.08;
+    let apron_t = 0.03;
+    let apron_y = table_h - top_thick * 0.5 - apron_h * 0.5;
+
+    // Long aprons (front & back)
+    let apron_fxf = xf_at(pos.add(Vec3::new(0.0, apron_y, top_d * 0.5 - apron_t)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_fxf, top_w - 0.12, apron_h, apron_t, oak_dark);
+    let apron_bxf = xf_at(pos.add(Vec3::new(0.0, apron_y, -(top_d * 0.5 - apron_t))), 0.0, 0.0, 0.0);
+    add_box(scene, apron_bxf, top_w - 0.12, apron_h, apron_t, oak_dark);
+
+    // Short aprons (left & right)
+    let apron_lxf = xf_at(pos.add(Vec3::new(-(top_w * 0.5 - apron_t), apron_y, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_lxf, apron_t, apron_h, top_d - 0.12, oak_dark);
+    let apron_rxf = xf_at(pos.add(Vec3::new(top_w * 0.5 - apron_t, apron_y, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, apron_rxf, apron_t, apron_h, top_d - 0.12, oak_dark);
+
+    // Tapered legs (4 corners) — approximated with stacked boxes
+    let leg_top_w = 0.065;
+    let leg_bot_w = 0.040;
+    let leg_h = table_h - top_thick;
+    let inset = 0.08;
+    let lx = top_w * 0.5 - inset;
+    let lz = top_d * 0.5 - inset;
+    let segments = 5;
+
+    let corners: [(f64, f64); 4] = [
+        (lx, lz),
+        (-lx, lz),
+        (lx, -lz),
+        (-lx, -lz),
+    ];
+
+    let mut ci = 0;
+    while ci < 4 {
+        let cx = corners[ci].0;
+        let cz = corners[ci].1;
+        let mut si = 0;
+        while si < segments {
+            let t0 = si as f64 / segments as f64;
+            let t1 = (si + 1) as f64 / segments as f64;
+            let tmid = (t0 + t1) * 0.5;
+            let w = leg_top_w + (leg_bot_w - leg_top_w) * tmid;
+            let seg_h = leg_h / segments as f64;
+            let seg_y = leg_h - (tmid * leg_h);
+            let leg_xf = xf_at(pos.add(Vec3::new(cx, seg_y, cz)), 0.0, 0.0, 0.0);
+            add_box(scene, leg_xf, w, seg_h, w, oak_dark);
+            si += 1;
+        }
+        ci += 1;
+    }
+
+    // Linen table runner (long strip down the center)
+    let runner_mat = pbr(Color::new(0.92, 0.89, 0.82), 0.85, 0.0, 1);
+    let runner_w = 0.40;
+    let runner_thick = 0.004;
+    let runner_xf = xf_at(pos.add(Vec3::new(0.0, table_h + top_thick * 0.5 + runner_thick * 0.5, 0.0)), 0.0, 0.0, 0.0);
+    add_box(scene, runner_xf, runner_w, runner_thick, top_d + 0.06, runner_mat);
+
+    // Subtle runner texture strips (decorative lines)
+    let strip_mat = pbr(Color::new(0.82, 0.78, 0.70), 0.80, 0.0, 1);
+    let strip_thick = 0.002;
+    let strip_y = table_h + top_thick * 0.5 + runner_thick + strip_thick * 0.5;
+    let mut si2 = 0;
+    while si2 < 3 {
+        let offset = (si2 as f64 - 1.0) * 0.12;
+        let sxf = xf_at(pos.add(Vec3::new(offset, strip_y, 0.0)), 0.0, 0.0, 0.0);
+        add_box(scene, sxf, 0.015, strip_thick, top_d + 0.04, strip_mat);
+        si2 += 1;
+    }
+}

@@ -1,0 +1,157 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.1 — Multi-World Reusable Entities Mega-Showcase (8.0s, 4 Shots)
+// ============================================================================
+// Shot 0 (0-2s): Royal Mughal Palace + Live 3D SPH Fountain + Elephant + Sun & Clouds
+// Shot 1 (2-4s): Street Life — Cars, Bikes, Tuk-Tuk, Houses, Villa, Coffee Shop
+// Shot 2 (4-6s): Hilltop Fort + Drawbridge + Temple + Suspension Bridge + Rainbow
+// Shot 3 (6-8s): Starry Night — Crescent Moon, Stars, Comet, Minka, Sakura & Wave Pond
+// ============================================================================
+
+use studio_engine::{
+    Camera, Color, PBRMaterial, PointLight, Scene, Vec3,
+    HEIGHT, SKY_ALPINE_NOON, SKY_NIGHT_AURORA, SKY_SUNSET, WIDTH,
+    add_box, pbr, render_movie, xf_at,
+};
+use lego_cars_bikes::{lego_bike_hero, lego_car_hero, lego_truck_bus};
+use lego_houses::lego_house_hero;
+use lego_forts_palaces::{lego_chhatri_pavilion, lego_fort_hero, lego_moat_drawbridge, lego_palace_hero};
+use lego_sky_celestial::{
+    lego_cloud_hero, lego_moon_hero, lego_rainbow_arch, lego_ringed_planet,
+    lego_shooting_comet, lego_starfield_3d, lego_sun_hero,
+};
+use lego_fluid_worlds::{lego_palace_fountain_sph, lego_wave_pond_grid};
+use lego_monuments::lego_shikhara_temple;
+use lego_markets::{lego_coffee_shop, lego_lantern_arch, lego_market_stall};
+use lego_roads_bridges::{lego_boulevard_lamp, lego_road_segment, lego_suspension_bridge};
+use lego_flora_world::{lego_flower_garden, lego_tree_hero};
+use lego_living_world::{lego_animal_bird_flock, lego_animal_elephant, lego_animal_horse};
+
+const MOVIE_FRAMES: usize = 192; // 8.0s @ 24 fps
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+
+    if t < 2.0 {
+        // SHOT 0: Royal Palace + Live SPH Fountain + Elephant + Golden Sun & Clouds
+        let u = t / 2.0;
+        scene.set_sky_preset(SKY_SUNSET);
+        scene.sun.direction = Vec3::new(0.45, 0.35, -0.82).normalize();
+        scene.sun.color = Color::new(1.0, 0.78, 0.45);
+        scene.sun.intensity = 3.5;
+
+        let courtyard = pbr(Color::new(0.84, 0.74, 0.60), 0.45, 0.0, 1);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -8.0), 0.0, 0.0, 0.0), 42.0, 0.4, 42.0, courtyard);
+
+        lego_palace_hero(&mut scene, Vec3::new(0.0, 0.0, -14.0), 0.0, 0.92, 0);
+        lego_chhatri_pavilion(&mut scene, Vec3::new(-7.5, 0.0, -7.0), 0.3, 0.85);
+        lego_chhatri_pavilion(&mut scene, Vec3::new(7.5, 0.0, -7.0), -0.3, 0.85);
+        lego_palace_fountain_sph(&mut scene, Vec3::new(0.0, 0.0, -4.5), 0.85, t + 0.5);
+        lego_animal_elephant(&mut scene, Vec3::new(-3.6, 0.0, -3.5), 0.55, 0.85);
+        lego_tree_hero(&mut scene, Vec3::new(5.4, 0.0, -5.5), 0.0, 0.95, 2);
+        lego_sun_hero(&mut scene, Vec3::new(5.5, 11.5, -24.0), 1.3, 1, t);
+        lego_cloud_hero(&mut scene, Vec3::new(-5.0, 10.5, -20.0), 1.6, 1, t);
+        lego_animal_bird_flock(&mut scene, Vec3::new(-1.0 + u * 3.0, 8.2, -11.0), 0.9, t);
+
+        let cam = Camera::perspective(48.0, aspect)
+            .with_position(Vec3::new(-1.2 + u * 2.4, 3.6 - u * 0.4, 6.2 - u * 1.1))
+            .with_target(Vec3::new(0.0, 2.6, -9.0));
+        (scene, cam)
+    } else if t < 4.0 {
+        // SHOT 1: Vibrant Street — Cars, Bikes, Tuk-Tuk, Houses, Glass Villa, Coffee Shop
+        let tl = t - 2.0;
+        let u = tl / 2.0;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(0.55, 0.82, 0.38).normalize();
+        scene.sun.intensity = 3.2;
+
+        let grass = pbr(Color::new(0.24, 0.52, 0.22), 0.85, 0.0, 6);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -8.0), 0.0, 0.0, 0.0), 46.0, 0.4, 46.0, grass);
+        lego_road_segment(&mut scene, Vec3::new(0.0, 0.0, -6.0), 0.0, 1.0, 28.0);
+
+        // Moving vehicles along the boulevard!
+        lego_car_hero(&mut scene, Vec3::new(-1.3, 0.0, 1.2 - u * 3.2), 3.1416, 0.85, 1, Color::new(0.90, 0.14, 0.16));
+        lego_car_hero(&mut scene, Vec3::new(1.3, 0.0, -9.5 + u * 3.0), 0.0, 0.85, 4, Color::new(0.12, 0.20, 0.42));
+        lego_bike_hero(&mut scene, Vec3::new(1.35, 0.0, -2.2 + u * 2.6), 0.0, 0.95, 0, Color::new(0.96, 0.48, 0.10));
+        lego_bike_hero(&mut scene, Vec3::new(-1.25, 0.0, -6.8 - u * 1.8), 3.1416, 0.90, 4, Color::new(0.14, 0.58, 0.26));
+        lego_truck_bus(&mut scene, Vec3::new(-1.3, 0.0, -14.5 + u * 2.2), 0.0, 0.72, 1, Color::new(0.14, 0.44, 0.86));
+
+        // Houses, villa, coffee shop, market & trees lining both sides
+        lego_house_hero(&mut scene, Vec3::new(-6.8, 0.0, -5.5), 1.5708, 0.82, 2, Color::new(0.94, 0.92, 0.88), Color::new(0.20, 0.22, 0.26));
+        lego_house_hero(&mut scene, Vec3::new(6.6, 0.0, -5.0), -1.5708, 0.82, 0, Color::new(0.96, 0.86, 0.68), Color::new(0.76, 0.24, 0.16));
+        lego_coffee_shop(&mut scene, Vec3::new(6.4, 0.0, -12.5), -1.5708, 0.82);
+        lego_market_stall(&mut scene, Vec3::new(-5.2, 0.0, -11.5), 1.5708, 0.85, 0, Color::new(0.92, 0.22, 0.18));
+        lego_boulevard_lamp(&mut scene, Vec3::new(3.4, 0.0, -3.0), 0.0, 0.85);
+        lego_boulevard_lamp(&mut scene, Vec3::new(-3.4, 0.0, -8.5), 0.0, 0.85);
+        lego_tree_hero(&mut scene, Vec3::new(-5.6, 0.0, -1.5), 0.0, 0.85, 0);
+        lego_cloud_hero(&mut scene, Vec3::new(-3.5, 11.0, -20.0), 1.5, 0, t);
+        lego_cloud_hero(&mut scene, Vec3::new(4.5, 12.2, -22.0), 1.3, 0, t);
+
+        let cam = Camera::perspective(48.0, aspect)
+            .with_position(Vec3::new(0.6 - u * 1.2, 3.4, 6.8 - u * 1.6))
+            .with_target(Vec3::new(0.0, 1.8, -7.5));
+        (scene, cam)
+    } else if t < 6.0 {
+        // SHOT 2: Medieval Fort + Drawbridge + Temple + Suspension Bridge + Rainbow
+        let tl = t - 4.0;
+        let u = tl / 2.0;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(-0.45, 0.78, 0.42).normalize();
+        scene.sun.intensity = 3.2;
+
+        let meadow = pbr(Color::new(0.26, 0.50, 0.22), 0.85, 0.0, 6);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -12.0), 0.0, 0.0, 0.0), 50.0, 0.4, 50.0, meadow);
+
+        lego_fort_hero(&mut scene, Vec3::new(-4.8, 0.0, -14.0), 0.22, 0.78, 0);
+        lego_moat_drawbridge(&mut scene, Vec3::new(-3.8, 0.0, -7.8), 0.22, 0.78);
+        lego_shikhara_temple(&mut scene, Vec3::new(5.5, 0.0, -13.5), -0.25, 0.78, Color::new(0.86, 0.60, 0.40));
+        lego_suspension_bridge(&mut scene, Vec3::new(0.0, 0.0, -28.0), 0.0, 0.78, Color::new(0.84, 0.22, 0.16));
+        lego_animal_horse(&mut scene, Vec3::new(-0.6 + u * 1.4, 0.0, -4.2), 1.3, 0.95, Color::new(0.56, 0.34, 0.18));
+        lego_flower_garden(&mut scene, Vec3::new(2.8, 0.0, -5.2), 0.0, 0.95, Color::new(1.0, 0.42, 0.62));
+        lego_tree_hero(&mut scene, Vec3::new(-7.5, 0.0, -5.0), 0.0, 0.95, 1);
+        lego_rainbow_arch(&mut scene, Vec3::new(0.0, 1.5, -24.0), 11.0);
+        lego_cloud_hero(&mut scene, Vec3::new(-6.0, 12.5, -22.0), 1.5, 0, t);
+
+        let cam = Camera::perspective(50.0, aspect)
+            .with_position(Vec3::new(-1.5 + u * 3.0, 4.4 - u * 0.5, 5.5 - u * 1.0))
+            .with_target(Vec3::new(0.0, 3.0, -13.0));
+        (scene, cam)
+    } else {
+        // SHOT 3: Starry Night — Crescent Moon, Stars, Comet, Planet, Minka, Sakura & Wave Pond
+        let tl = t - 6.0;
+        let u = tl / 2.0;
+        scene.set_sky_preset(SKY_NIGHT_AURORA);
+        scene.sun.intensity = 0.75;
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.0, 3.2, -5.0),
+            color: Color::new(1.0, 0.78, 0.42),
+            intensity: 12.0,
+        });
+
+        let night_stone = pbr(Color::new(0.14, 0.16, 0.22), 0.65, 0.0, 5);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -8.0), 0.0, 0.0, 0.0), 42.0, 0.4, 42.0, night_stone);
+
+        lego_wave_pond_grid(&mut scene, Vec3::new(0.0, 0.0, -3.8), 0.95, tl + 0.5);
+        lego_house_hero(&mut scene, Vec3::new(0.0, 0.0, -11.5), 0.0, 0.92, 5, Color::new(0.92, 0.88, 0.78), Color::new(0.16, 0.18, 0.24));
+        lego_lantern_arch(&mut scene, Vec3::new(0.0, 0.0, -7.2), 0.0, 0.95);
+        lego_tree_hero(&mut scene, Vec3::new(-5.2, 0.0, -8.5), 0.0, 1.05, 3);
+        lego_tree_hero(&mut scene, Vec3::new(5.2, 0.0, -8.5), 0.0, 1.05, 3);
+
+        // Celestial Night Sky
+        lego_moon_hero(&mut scene, Vec3::new(-3.8, 10.2, -22.0), 1.45, 1);
+        lego_ringed_planet(&mut scene, Vec3::new(5.2, 11.2, -26.0), 1.05, Color::new(0.86, 0.66, 0.44));
+        lego_shooting_comet(&mut scene, Vec3::new(1.0 + u * 2.5, 11.8 - u * 1.2, -20.0), 1.1, tl);
+        lego_starfield_3d(&mut scene, Vec3::new(0.0, 11.0, -23.0), 9.5, 36, tl);
+
+        let cam = Camera::perspective(50.0, aspect)
+            .with_position(Vec3::new(-1.0 + u * 2.0, 2.8, 5.2 - u * 0.8))
+            .with_target(Vec3::new(0.0, 3.6, -11.0));
+        (scene, cam)
+    }
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

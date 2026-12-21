@@ -1,0 +1,104 @@
+// AnimeRattle AI-Native Module: fx05_aerial_fog (fx)
+// Verified compiling with real bin/rattle
+
+fn apply_aerial_fog(col: Color, dist: f64, fog_col: Color, density: f64) -> Color {
+    let fog_factor = 1.0 - (-dist * density).exp();
+    col.mix(fog_col, clamp01(fog_factor))
+}
+
+fn apply_aerial_fog_height(col: Color, dist: f64, ray_y: f64, fog_col: Color, density: f64, height_falloff: f64) -> Color {
+    let height_factor = (-ray_y * height_falloff).exp();
+    let effective_density = density * height_factor;
+    let fog_factor = 1.0 - (-dist * effective_density).exp();
+    col.mix(fog_col, clamp01(fog_factor))
+}
+
+fn apply_multi_layer_fog(col: Color, dist: f64, fog_col: Color, density: f64, layers: usize) -> Color {
+    let mut result = col;
+    let mut i = 0;
+    while i < layers {
+        let fi = i as f64;
+        let layer_density = density * (1.0 + fi * 0.5);
+        let layer_factor = 1.0 - (-dist * layer_density * 0.3).exp();
+        let layer_col = fog_col.scale(1.0 - fi * 0.1);
+        result = result.mix(layer_col, clamp01(layer_factor));
+        i += 1;
+    }
+    result
+}
+
+fn fog_scatter_color(base_fog: Color, sun_dir: Vec3, view_dir: Vec3, sun_color: Color) -> Color {
+    let dot_sv = view_dir.scale(-1.0).dot(sun_dir);
+    let scatter = clamp01(dot_sv * 0.5 + 0.5);
+    let scatter_pow = scatter * scatter * scatter;
+    base_fog.mix(sun_color, scatter_pow * 0.4)
+}
+
+fn apply_inscattered_fog(col: Color, dist: f64, fog_col: Color, density: f64, sun_dir: Vec3, view_dir: Vec3, sun_color: Color) -> Color {
+    let scatter_fog = fog_scatter_color(fog_col, sun_dir, view_dir, sun_color);
+    let fog_factor = 1.0 - (-dist * density).exp();
+    col.mix(scatter_fog, clamp01(fog_factor))
+}
+
+fn build_fog_scene() -> Scene {
+    let mut scene = Scene::new();
+    let warm_haze = Color::new(0.85, 0.75, 0.65);
+    scene.ambient_sky = Color::new(0.4, 0.45, 0.55);
+    scene.ambient_ground = Color::new(0.15, 0.12, 0.1);
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -0.8, 0.5).normalize(),
+        color: Color::new(1.0, 0.95, 0.8),
+        intensity: 2.5,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, -0.2, -0.8).normalize(),
+        color: Color::new(0.6, 0.7, 0.9),
+        intensity: 0.8,
+    };
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 5.0, 0.0),
+        color: Color::new(1.0, 0.9, 0.7),
+        intensity: 3.0,
+    });
+    scene
+}
+
+fn render_aerial_fog_demo() -> (Scene, Camera) {
+    let mut scene = build_fog_scene();
+    let fog_col = Color::new(0.82, 0.72, 0.62);
+    let fog_density = 0.015;
+
+    let ground_mat = pbr(Color::new(0.35, 0.4, 0.3), 0.9, 0.0, 0);
+    add_box(&mut scene, xf_at(Vec3::zero(), 0.0, 0.0, 0.0), 200.0, 0.5, 200.0, ground_mat);
+
+    let rock_mat = pbr(Color::new(0.5, 0.45, 0.4), 0.85, 0.0, 1);
+    let mut i = 0;
+    while i < 30 {
+        let fi = i as f64;
+        let rx = rand_unit(i, 0, 0) * 80.0 - 40.0;
+        let rz = rand_unit(i, 1, 0) * 80.0 - 40.0;
+        let rh = rand_unit(i, 2, 0) * 3.0 + 1.0;
+        let rw = rand_unit(i, 3, 0) * 2.0 + 0.5;
+        add_box(&mut scene, xf_at(Vec3::new(rx, rh * 0.5, rz), 0.0, fi * 0.7, 0.0), rw, rh, rw, rock_mat);
+        i += 1;
+    }
+
+    let tree_mat = pbr(Color::new(0.2, 0.35, 0.15), 0.8, 0.0, 2);
+    let trunk_mat = pbr(Color::new(0.3, 0.2, 0.1), 0.9, 0.0, 0);
+    i = 0;
+    while i < 15 {
+        let fi = i as f64;
+        let tx = rand_unit(i, 10, 0) * 60.0 - 30.0;
+        let tz = rand_unit(i, 11, 0) * 60.0 - 30.0;
+        let th = rand_unit(i, 12, 0) * 4.0 + 3.0;
+        add_box(&mut scene, xf_at(Vec3::new(tx, th * 0.5, tz), 0.0, 0.0, 0.0), 0.3, th, 0.3, trunk_mat);
+        add_ellipsoid(&mut scene, xf_at(Vec3::new(tx, th + 1.0, tz), 0.0, fi, 0.0), 1.5, 2.0, 1.5, tree_mat);
+        i += 1;
+    }
+
+    let camera = Camera::perspective(60.0, 16.0 / 9.0)
+        .with_position(Vec3::new(0.0, 8.0, -20.0))
+        .with_target(Vec3::new(0.0, 2.0, 10.0));
+
+    (scene, camera)
+}

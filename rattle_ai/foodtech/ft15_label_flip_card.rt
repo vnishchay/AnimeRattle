@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: ft15_label_flip_card (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_label_flip_pack(scene: &mut Scene, pos: Vec3, t: f64) {
+    let flip_angle = t * PI;
+    let wobble = (t * 4.0 * PI).sin() * 0.03;
+
+    // Main packet body - thin box
+    let packet_mat = pbr(Color::new(0.9, 0.15, 0.1), 0.35, 0.0, 0);
+    let xf_body = xf_at(pos.add(Vec3::new(0.0, 0.5, 0.0)), wobble, flip_angle, 0.0);
+    add_box(scene, xf_body, 0.7, 0.9, 0.08, packet_mat);
+
+    // Front label panel (slightly offset forward)
+    let front_mat = pbr(Color::new(0.95, 0.92, 0.85), 0.5, 0.0, 0);
+    let xf_front = xf_child(xf_body, Vec3::new(0.0, 0.0, 0.045), 0.0, 0.0, 0.0);
+    add_box(scene, xf_front, 0.55, 0.7, 0.01, front_mat);
+
+    // Front "claim" text lines (3 horizontal bars)
+    let text_mat = pbr(Color::new(0.1, 0.1, 0.1), 0.6, 0.0, 0);
+    let mut i = 0.0f64;
+    while i < 3.0 {
+        let y_off = 0.15 - i * 0.15;
+        let bar_w = 0.4 - i * 0.08;
+        let xf_line = xf_child(xf_front, Vec3::new(0.0, y_off, 0.008), 0.0, 0.0, 0.0);
+        add_box(scene, xf_line, bar_w, 0.04, 0.005, text_mat);
+        i = i + 1.0;
+    }
+
+    // Back label panel (offset backward)
+    let back_mat = pbr(Color::new(0.85, 0.88, 0.9), 0.5, 0.0, 0);
+    let xf_back = xf_child(xf_body, Vec3::new(0.0, 0.0, -0.045), 0.0, PI, 0.0);
+    add_box(scene, xf_back, 0.55, 0.7, 0.01, back_mat);
+
+    // Back "ingredient" text lines (5 thinner bars)
+    let ing_mat = pbr(Color::new(0.2, 0.2, 0.2), 0.6, 0.0, 0);
+    let mut j = 0.0f64;
+    while j < 5.0 {
+        let y_off = 0.25 - j * 0.12;
+        let bar_w = 0.35 - (j % 2.0) * 0.06;
+        let xf_iline = xf_child(xf_back, Vec3::new(0.0, y_off, 0.008), 0.0, 0.0, 0.0);
+        add_box(scene, xf_iline, bar_w, 0.025, 0.005, ing_mat);
+        j = j + 1.0;
+    }
+
+    // Top crimp seal
+    let crimp_mat = pbr(Color::new(0.7, 0.1, 0.08), 0.4, 0.1, 0);
+    let xf_crimp = xf_child(xf_body, Vec3::new(0.0, 0.48, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_crimp, 0.6, 0.06, 0.06, crimp_mat);
+
+    // Bottom crimp seal
+    let xf_bcrimp = xf_child(xf_body, Vec3::new(0.0, -0.48, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_bcrimp, 0.6, 0.06, 0.06, crimp_mat);
+
+    // Tear notch indicators on sides
+    let notch_mat = pbr(Color::new(0.95, 0.8, 0.0), 0.3, 0.0, 0);
+    let xf_notch_l = xf_child(xf_body, Vec3::new(-0.36, 0.35, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_notch_l, 0.04, 0.02, 0.06, notch_mat);
+    let xf_notch_r = xf_child(xf_body, Vec3::new(0.36, 0.35, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, xf_notch_r, 0.04, 0.02, 0.06, notch_mat);
+
+    // Subtle emissive glow on front when facing camera
+    let facing = flip_angle.cos();
+    if facing > 0.0 {
+        let glow_mat = PBRMaterial::new(Color::new(1.0, 0.9, 0.7))
+            .with_roughness(0.3)
+            .with_emissive(Color::new(1.0, 0.85, 0.5), facing * 0.3);
+        let xf_glow = xf_child(xf_front, Vec3::new(0.0, 0.28, 0.01), 0.0, 0.0, 0.0);
+        add_box(scene, xf_glow, 0.45, 0.08, 0.005, glow_mat);
+    }
+}

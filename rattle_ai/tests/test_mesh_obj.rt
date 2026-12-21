@@ -1,0 +1,1962 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! REAL Rattle-compiled Three.js-style 3D Railroad Canyon Hero Scene.
+//!
+//! Pure Rattle implementation of a compact Three.js-style scene API:
+//!   Scene / Camera / Mesh / Sphere / Box / PBRMaterial / DirectionalLight /
+//!   PointLight / Renderer
+//!
+//! The Renderer is an analytic ray tracer (ellipsoids + oriented boxes, BVH,
+//! GGX metallic-roughness direct lighting, analytic hemisphere fill, jittered
+//! sun soft shadows, ACES filmic tone mapping) that streams raw RGB24 frames
+//! (360x640, 60 frames @ 24 fps) to stdout.
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use std::io::{self, Write};
+use std::thread;
+
+// ---------------------------------------------------------------------------
+// Math: Vec3, Color, Mat3, Xform
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Vec3 {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+impl Vec3 {
+    fn new(x: f64, y: f64, z: f64) -> Vec3 {
+        Vec3 { x: x, y: y, z: z }
+    }
+    fn zero() -> Vec3 {
+        Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    }
+    fn add(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+    fn sub(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
+    fn scale(self, s: f64) -> Vec3 {
+        Vec3::new(self.x * s, self.y * s, self.z * s)
+    }
+    fn dot(self, o: Vec3) -> f64 {
+        self.x * o.x + self.y * o.y + self.z * o.z
+    }
+    fn cross(self, o: Vec3) -> Vec3 {
+        Vec3::new(
+            self.y * o.z - self.z * o.y,
+            self.z * o.x - self.x * o.z,
+            self.x * o.y - self.y * o.x,
+        )
+    }
+    fn length(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+    fn normalize(self) -> Vec3 {
+        let l = self.length();
+        if l < 1e-12 {
+            return Vec3::new(0.0, 1.0, 0.0);
+        }
+        self.scale(1.0 / l)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Color {
+    r: f64,
+    g: f64,
+    b: f64,
+}
+
+impl Color {
+    fn new(r: f64, g: f64, b: f64) -> Color {
+        Color { r: r, g: g, b: b }
+    }
+    fn zero() -> Color {
+        Color { r: 0.0, g: 0.0, b: 0.0 }
+    }
+    fn add(self, o: Color) -> Color {
+        Color::new(self.r + o.r, self.g + o.g, self.b + o.b)
+    }
+    fn scale(self, s: f64) -> Color {
+        Color::new(self.r * s, self.g * s, self.b * s)
+    }
+    fn mul(self, o: Color) -> Color {
+        Color::new(self.r * o.r, self.g * o.g, self.b * o.b)
+    }
+    fn mix(self, o: Color, t: f64) -> Color {
+        let k = clamp01(t);
+        Color::new(
+            self.r + (o.r - self.r) * k,
+            self.g + (o.g - self.g) * k,
+            self.b + (o.b - self.b) * k,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Mat3 {
+    ex: Vec3,
+    ey: Vec3,
+    ez: Vec3,
+}
+
+impl Mat3 {
+    fn identity() -> Mat3 {
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn rot_x(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, c, s),
+            ez: Vec3::new(0.0, -s, c),
+        }
+    }
+    fn rot_y(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, 0.0, -s),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(s, 0.0, c),
+        }
+    }
+    fn rot_z(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, s, 0.0),
+            ey: Vec3::new(-s, c, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn mul(self, o: Mat3) -> Mat3 {
+        Mat3 {
+            ex: self.mul_vec(o.ex),
+            ey: self.mul_vec(o.ey),
+            ez: self.mul_vec(o.ez),
+        }
+    }
+    fn mul_vec(self, v: Vec3) -> Vec3 {
+        self.ex.scale(v.x).add(self.ey.scale(v.y)).add(self.ez.scale(v.z))
+    }
+    fn transpose_mul_vec(self, v: Vec3) -> Vec3 {
+        Vec3::new(v.dot(self.ex), v.dot(self.ey), v.dot(self.ez))
+    }
+}
+
+fn euler_mat(rx: f64, ry: f64, rz: f64) -> Mat3 {
+    Mat3::rot_z(rz).mul(Mat3::rot_y(ry)).mul(Mat3::rot_x(rx))
+}
+
+#[derive(Clone, Copy)]
+struct Xform {
+    pos: Vec3,
+    rot: Mat3,
+}
+
+fn xf_at(pos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform { pos: pos, rot: euler_mat(rx, ry, rz) }
+}
+
+fn xf_child(parent: Xform, lpos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform {
+        pos: parent.pos.add(parent.rot.mul_vec(lpos)),
+        rot: parent.rot.mul(euler_mat(rx, ry, rz)),
+    }
+}
+
+fn fmin(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn fmax(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn clamp01(x: f64) -> f64 {
+    if x < 0.0 {
+        0.0
+    } else if x > 1.0 {
+        1.0
+    } else {
+        x
+    }
+}
+
+fn fract(x: f64) -> f64 {
+    x - x.floor()
+}
+
+fn rand_unit(px: usize, py: usize, k: usize) -> f64 {
+    let mut s: u64 = (px as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (py as u64).wrapping_mul(0xC2B2AE3D27D4EB4F)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+// ---------------------------------------------------------------------------
+// Three.js-style geometry + PBR material + scene graph
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Sphere {
+    radius: f64,
+}
+
+impl Sphere {
+    fn new(radius: f64) -> Sphere {
+        Sphere { radius: radius }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Box {
+    w: f64,
+    h: f64,
+    d: f64,
+}
+
+impl Box {
+    fn new(w: f64, h: f64, d: f64) -> Box {
+        Box { w: w, h: h, d: d }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PBRMaterial {
+    albedo: Color,
+    roughness: f64,
+    metalness: f64,
+    emissive: Color,
+    emissive_strength: f64,
+    pattern: u32,
+}
+
+impl PBRMaterial {
+    fn new(albedo: Color) -> PBRMaterial {
+        PBRMaterial {
+            albedo: albedo,
+            roughness: 0.6,
+            metalness: 0.0,
+            emissive: Color::zero(),
+            emissive_strength: 0.0,
+            pattern: 0,
+        }
+    }
+    fn with_roughness(self, r: f64) -> PBRMaterial {
+        let mut m = self;
+        m.roughness = r;
+        m
+    }
+    fn with_metalness(self, mval: f64) -> PBRMaterial {
+        let mut m = self;
+        m.metalness = mval;
+        m
+    }
+    fn with_emissive(self, color: Color, strength: f64) -> PBRMaterial {
+        let mut m = self;
+        m.emissive = color;
+        m.emissive_strength = strength;
+        m
+    }
+    fn with_pattern(self, p: u32) -> PBRMaterial {
+        let mut m = self;
+        m.pattern = p;
+        m
+    }
+}
+
+fn pbr(albedo: Color, roughness: f64, metalness: f64, pattern: u32) -> PBRMaterial {
+    PBRMaterial::new(albedo).with_roughness(roughness).with_metalness(metalness).with_pattern(pattern)
+}
+
+#[derive(Clone, Copy)]
+struct Mesh {
+    kind: u32, // 0 = ellipsoid (Sphere), 1 = oriented box (Box)
+    center: Vec3,
+    rot: Mat3,
+    ext: Vec3, // radii or half extents in local space
+    mat: PBRMaterial,
+}
+
+impl Mesh {
+    fn sphere(xf: Xform, sphere: Sphere, scale: Vec3, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 0,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(sphere.radius * scale.x, sphere.radius * scale.y, sphere.radius * scale.z),
+            mat: mat,
+        }
+    }
+    fn box_mesh(xf: Xform, b: Box, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 1,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(b.w * 0.5, b.h * 0.5, b.d * 0.5),
+            mat: mat,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DirectionalLight {
+    direction: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+#[derive(Clone, Copy)]
+struct PointLight {
+    position: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+struct Scene {
+    meshes: Vec<Mesh>,
+    sun: DirectionalLight,
+    rim: DirectionalLight,
+    point_lights: Vec<PointLight>,
+    ambient_sky: Color,
+    ambient_ground: Color,
+    lamp_position: Vec3,
+}
+
+impl Scene {
+    fn new() -> Scene {
+        Scene {
+            meshes: Vec::new(),
+            sun: DirectionalLight {
+                direction: Vec3::new(-5.5, 9.5, 4.8).normalize(),
+                color: Color::new(1.0, 0.8862745098, 0.7215686275),
+                intensity: 2.6,
+            },
+            rim: DirectionalLight {
+                direction: Vec3::new(3.4, 3.8, -4.2).normalize(),
+                color: Color::new(1.0, 0.8235294118, 0.6274509804),
+                intensity: 0.85,
+            },
+            point_lights: Vec::new(),
+            ambient_sky: Color::new(0.55, 0.68, 0.92),
+            ambient_ground: Color::new(0.52, 0.30, 0.18),
+            lamp_position: Vec3::zero(),
+        }
+    }
+    fn add_mesh(&mut self, m: Mesh) {
+        self.meshes.push(m);
+    }
+    fn add_point_light(&mut self, l: PointLight) {
+        self.point_lights.push(l);
+    }
+}
+
+struct Camera {
+    position: Vec3,
+    target: Vec3,
+    fov: f64,
+    aspect: f64,
+}
+
+impl Camera {
+    fn perspective(fov: f64, aspect: f64) -> Camera {
+        Camera {
+            position: Vec3::zero(),
+            target: Vec3::new(0.0, 0.0, -1.0),
+            fov: fov,
+            aspect: aspect,
+        }
+    }
+    fn with_position(self, p: Vec3) -> Camera {
+        let mut c = self;
+        c.position = p;
+        c
+    }
+    fn with_target(self, t: Vec3) -> Camera {
+        let mut c = self;
+        c.target = t;
+        c
+    }
+}
+
+fn add_box(scene: &mut Scene, xf: Xform, w: f64, h: f64, d: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::box_mesh(xf, Box::new(w, h, d), mat));
+}
+
+fn add_sphere(scene: &mut Scene, xf: Xform, radius: f64, scale: Vec3, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(radius), scale, mat));
+}
+
+fn add_ellipsoid(scene: &mut Scene, xf: Xform, rx: f64, ry: f64, rz: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(1.0), Vec3::new(rx, ry, rz), mat));
+}
+
+// ---------------------------------------------------------------------------
+// Analytic intersection: oriented box, ellipsoid, BVH
+// ---------------------------------------------------------------------------
+
+fn slab_bounds(
+    ox: f64, oy: f64, oz: f64,
+    idx: f64, idy: f64, idz: f64,
+    mnx: f64, mny: f64, mnz: f64,
+    mxx: f64, mxy: f64, mxz: f64,
+) -> f64 {
+    let mut tmin = 0.0005f64;
+    let mut tmax = 1e9f64;
+    let mut t1 = (mnx - ox) * idx;
+    let mut t2 = (mxx - ox) * idx;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mny - oy) * idy;
+    t2 = (mxy - oy) * idy;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mnz - oz) * idz;
+    t2 = (mxz - oz) * idz;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    tmin
+}
+
+fn hit_mesh(m: &Mesh, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> f64 {
+    let rel = Vec3::new(ox - m.center.x, oy - m.center.y, oz - m.center.z);
+    let lo = m.rot.transpose_mul_vec(rel);
+    let ld = m.rot.transpose_mul_vec(Vec3::new(dx, dy, dz));
+    if m.kind == 1 {
+        return slab_bounds(
+            lo.x, lo.y, lo.z,
+            (1.0 / ld.x), (1.0 / ld.y), (1.0 / ld.z),
+            -m.ext.x, -m.ext.y, -m.ext.z,
+            m.ext.x, m.ext.y, m.ext.z,
+        );
+    }
+    let sox = lo.x / m.ext.x;
+    let soy = lo.y / m.ext.y;
+    let soz = lo.z / m.ext.z;
+    let sdx = ld.x / m.ext.x;
+    let sdy = ld.y / m.ext.y;
+    let sdz = ld.z / m.ext.z;
+    let a = sdx * sdx + sdy * sdy + sdz * sdz;
+    let b = sox * sdx + soy * sdy + soz * sdz;
+    let c = sox * sox + soy * soy + soz * soz - 1.0;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return -1.0;
+    }
+    let sq = disc.sqrt();
+    let t = (-b - sq) / a;
+    if t > 0.0005 {
+        return t;
+    }
+    let t2 = (-b + sq) / a;
+    if t2 > 0.0005 {
+        return t2;
+    }
+    -1.0
+}
+
+fn mesh_normal(m: &Mesh, p: Vec3) -> Vec3 {
+    let rel = p.sub(m.center);
+    let q = m.rot.transpose_mul_vec(rel);
+    if m.kind == 1 {
+        let ax = q.x.abs() / m.ext.x;
+        let ay = q.y.abs() / m.ext.y;
+        let az = q.z.abs() / m.ext.z;
+        let mut ln = Vec3::new(0.0, 1.0, 0.0);
+        if ax >= ay && ax >= az {
+            ln = Vec3::new(if q.x >= 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+        } else if ay >= az {
+            ln = Vec3::new(0.0, if q.y >= 0.0 { 1.0 } else { -1.0 }, 0.0);
+        } else {
+            ln = Vec3::new(0.0, 0.0, if q.z >= 0.0 { 1.0 } else { -1.0 });
+        }
+        return m.rot.mul_vec(ln).normalize();
+    }
+    let g = Vec3::new(
+        q.x / (m.ext.x * m.ext.x),
+        q.y / (m.ext.y * m.ext.y),
+        q.z / (m.ext.z * m.ext.z),
+    );
+    return m.rot.mul_vec(g).normalize();
+}
+
+#[derive(Clone, Copy)]
+struct AABB {
+    mn: Vec3,
+    mx: Vec3,
+}
+
+fn mesh_bounds(m: &Mesh) -> AABB {
+    let rx = m.rot.ex.x.abs() * m.ext.x + m.rot.ey.x.abs() * m.ext.y + m.rot.ez.x.abs() * m.ext.z;
+    let ry = m.rot.ex.y.abs() * m.ext.x + m.rot.ey.y.abs() * m.ext.y + m.rot.ez.y.abs() * m.ext.z;
+    let rz = m.rot.ex.z.abs() * m.ext.x + m.rot.ey.z.abs() * m.ext.y + m.rot.ez.z.abs() * m.ext.z;
+    AABB {
+        mn: Vec3::new(m.center.x - rx, m.center.y - ry, m.center.z - rz),
+        mx: Vec3::new(m.center.x + rx, m.center.y + ry, m.center.z + rz),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BvhNode {
+    mnx: f64,
+    mny: f64,
+    mnz: f64,
+    mxx: f64,
+    mxy: f64,
+    mxz: f64,
+    left: i32,
+    right: i32,
+    start: u32,
+    count: u32,
+}
+
+struct BvhData {
+    idx: Vec<usize>,
+    nodes: Vec<BvhNode>,
+    root: i32,
+}
+
+fn build_node(
+    meshes: &Vec<Mesh>,
+    idx: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<BvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1e30, 1e30, 1e30);
+    let mut mx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut cmn = Vec3::new(1e30, 1e30, 1e30);
+    let mut cmx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut i = start;
+    while i < end {
+        let m = &meshes[idx[i]];
+        let b = mesh_bounds(m);
+        if b.mn.x < mn.x { mn.x = b.mn.x; }
+        if b.mn.y < mn.y { mn.y = b.mn.y; }
+        if b.mn.z < mn.z { mn.z = b.mn.z; }
+        if b.mx.x > mx.x { mx.x = b.mx.x; }
+        if b.mx.y > mx.y { mx.y = b.mx.y; }
+        if b.mx.z > mx.z { mx.z = b.mx.z; }
+        if m.center.x < cmn.x { cmn.x = m.center.x; }
+        if m.center.y < cmn.y { cmn.y = m.center.y; }
+        if m.center.z < cmn.z { cmn.z = m.center.z; }
+        if m.center.x > cmx.x { cmx.x = m.center.x; }
+        if m.center.y > cmx.y { cmx.y = m.center.y; }
+        if m.center.z > cmx.z { cmx.z = m.center.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(BvhNode {
+        mnx: mn.x, mny: mn.y, mnz: mn.z,
+        mxx: mx.x, mxy: mx.y, mxz: mx.z,
+        left: -1, right: -1, start: start as u32, count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end - 1;
+    while l <= r {
+        let m = &meshes[idx[l]];
+        let cv = if axis == 0 {
+            m.center.x
+        } else if axis == 1 {
+            m.center.y
+        } else {
+            m.center.z
+        };
+        if cv < midv {
+            l += 1;
+        } else {
+            let t = idx[l];
+            idx[l] = idx[r];
+            idx[r] = t;
+            r -= 1;
+        }
+    }
+    let mut split = l;
+    if split == start || split == end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_node(meshes, idx, start, split, nodes);
+    let right = build_node(meshes, idx, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+fn build_bvh(meshes: &Vec<Mesh>) -> BvhData {
+    let n = meshes.len();
+    let mut idx: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    while k < n {
+        idx.push(k);
+        k += 1;
+    }
+    let mut nodes: Vec<BvhNode> = Vec::new();
+    let root = build_node(meshes, &mut idx, 0, n, &mut nodes);
+    BvhData { idx: idx, nodes: nodes, root: root }
+}
+
+#[derive(Clone, Copy)]
+struct Hit {
+    hit: bool,
+    t: f64,
+    index: usize,
+}
+
+fn trace(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    stack: &mut Vec<i32>,
+) -> Hit {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    let mut best = 1e9f64;
+    let mut bi = 0usize;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > best {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                if t > 0.0 && t < best {
+                    best = t;
+                    bi = pi;
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    if best < 1e8 {
+        return Hit { hit: true, t: best, index: bi };
+    }
+    Hit { hit: false, t: 0.0, index: 0 }
+}
+
+fn occluded(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    max_t: f64,
+    ignore: usize,
+    stack: &mut Vec<i32>,
+) -> bool {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > max_t {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                if pi != ignore {
+                    let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                    if t > 0.0008 && t < max_t {
+                        return true;
+                    }
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Shading: procedural patterns, GGX PBR direct light, sky, tone map
+// ---------------------------------------------------------------------------
+
+fn pattern_albedo(mat: &PBRMaterial, p: Vec3) -> Color {
+    let a = mat.albedo;
+    if mat.pattern == 1 {
+        let warp = 0.55 * (p.x * 1.4 + p.z * 0.8).sin() + 0.25 * (p.z * 2.3).sin();
+        let band = 0.5 + 0.5 * ((p.y * 8.5 + warp).sin());
+        let band2 = 0.5 + 0.5 * ((p.y * 23.0 + warp * 1.7 + 0.7).sin());
+        let fine = 0.5 + 0.5 * ((p.y * 37.0 + p.x * 4.0 + p.z * 9.0).sin());
+        let f = 0.64 + 0.30 * band + 0.16 * band2 + 0.08 * fine;
+        return Color::new(a.r * f, a.g * (f * 0.95), a.b * (f * 0.90));
+    }
+    if mat.pattern == 2 {
+        let grain = 0.5 + 0.5 * ((p.x * 26.0 + p.y * 21.0 + 0.6 * (p.z * 14.0).sin()).sin());
+        let f = 0.68 + 0.38 * grain;
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 3 {
+        let n1 = fract((p.x * 127.1 + p.y * 311.7 + p.z * 74.7).sin() * 43758.5453);
+        let n2 = fract((p.x * 269.5 - p.z * 183.3 + p.y * 97.1 + 1.7).sin() * 43758.5453);
+        let n = 0.55 * n1 + 0.45 * n2;
+        let coarse = 0.5 + 0.5 * ((p.x * 5.0 + p.z * 4.0 + p.y * 3.0).sin());
+        let f = 0.74 + 0.30 * n + 0.10 * coarse;
+        return Color::new(a.r * f, a.g * (f * 0.96), a.b * (f * 0.90));
+    }
+    if mat.pattern == 4 {
+        let f = 0.92 + 0.12 * ((p.y * 55.0 + p.x * 9.0 + p.z * 7.0).sin());
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 5 {
+        let f = 0.92
+            + 0.11 * ((p.x * 60.0 + p.y * 45.0).sin()) * ((p.z * 50.0).sin() * 0.5 + 0.5);
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    a
+}
+
+fn shade_direct(mat: &PBRMaterial, n: Vec3, v: Vec3, l: Vec3, light: Color) -> Color {
+    let ndl = n.dot(l);
+    if ndl <= 0.0 {
+        return Color::zero();
+    }
+    let h = v.add(l).normalize();
+    let ndh = fmax(n.dot(h), 0.0);
+    let ndv = fmax(n.dot(v), 0.001);
+    let vdh = fmax(v.dot(h), 0.0);
+    let rough = fmax(mat.roughness, 0.045);
+    let a = rough * rough;
+    let a2 = a * a;
+    let dden = ndh * ndh * (a2 - 1.0) + 1.0;
+    let ndf = a2 / (PI * dden * dden + 1e-6);
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let g1l = ndl / (ndl * (1.0 - k) + k);
+    let g1v = ndv / (ndv * (1.0 - k) + k);
+    let g = g1l * g1v;
+    let omv = 1.0 - vdh;
+    let omv2 = omv * omv;
+    let omv5 = omv2 * omv2 * omv;
+    let metal = mat.metalness;
+    let f0r = 0.04 + (mat.albedo.r - 0.04) * metal;
+    let f0g = 0.04 + (mat.albedo.g - 0.04) * metal;
+    let f0b = 0.04 + (mat.albedo.b - 0.04) * metal;
+    let fr = f0r + (1.0 - f0r) * omv5;
+    let fg = f0g + (1.0 - f0g) * omv5;
+    let fb = f0b + (1.0 - f0b) * omv5;
+    let spec_scale = fmin(ndf * g / (4.0 * ndl * ndv + 1e-4), 4.0) * 0.5;
+    let diff_scale = (1.0 - metal) * (1.0 / PI);
+    let dr = (mat.albedo.r * diff_scale + fr * spec_scale) * ndl * light.r;
+    let dg = (mat.albedo.g * diff_scale + fg * spec_scale) * ndl * light.g;
+    let db = (mat.albedo.b * diff_scale + fb * spec_scale) * ndl * light.b;
+    Color::new(dr, dg, db)
+}
+
+fn sky_color(rd: Vec3, sun_dir: Vec3) -> Color {
+    let horizon = Color::new(0.58, 0.78, 0.99);
+    let zenith = Color::new(0.06, 0.26, 0.84);
+    let mut c = horizon.mix(zenith, clamp01(rd.y * 1.25).sqrt());
+    let sd = fmax(rd.dot(sun_dir), 0.0);
+    let s2 = sd * sd;
+    let s4 = s2 * s2;
+    let s8 = s4 * s4;
+    c = c.add(Color::new(1.0, 0.78, 0.45).scale(s8 * 0.22 + s8 * s8 * 0.35));
+    if rd.y > 0.02 {
+        let inv = 1.0 / (rd.y + 0.18);
+        let cx = rd.x * inv * 1.2;
+        let cz = rd.z * inv * 1.2;
+        let n1 = (cx * 1.7 + 0.8 * (cz * 1.3).sin()).sin();
+        let n2 = (cz * 2.9 - 0.6 * (cx * 2.1).sin() + 1.7).sin();
+        let n3 = ((cx + cz) * 4.1 + 0.5).sin();
+        let cloud = 0.45 + 0.26 * n1 + 0.15 * n2 + 0.07 * n3;
+        if cloud > 0.74 {
+            let a = fmin((cloud - 0.74) * 1.45, 0.55);
+            c = c.mix(Color::new(1.0, 0.97, 0.94), a * fmin(rd.y * 3.0, 1.0));
+        }
+    }
+    if rd.y < 0.0 {
+        c = c.mix(Color::new(0.85, 0.55, 0.32), fmin(-rd.y * 2.0, 0.8));
+    }
+    c
+}
+
+fn tonemap_channel(x: f64) -> u8 {
+    let v = fmax(x, 0.0);
+    let mapped = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+    let g = clamp01(mapped).sqrt();
+    (g * 255.0 + 0.5) as u8
+}
+
+fn shade(
+    scene: &Scene,
+    bvh: &BvhData,
+    hit: &Hit,
+    rd: Vec3,
+    cam_pos: Vec3,
+    sun_dir: Vec3,
+    sun_rgb: Color,
+    rim_dir: Vec3,
+    rim_rgb: Color,
+    stack: &mut Vec<i32>,
+) -> Color {
+    let p = cam_pos.add(rd.scale(hit.t));
+    let m = scene.meshes[hit.index];
+    let mut n = mesh_normal(&m, p);
+    if n.dot(rd) > 0.0 {
+        n = n.scale(-1.0);
+    }
+    let v = rd.scale(-1.0);
+    let mut mat = m.mat;
+    mat.albedo = pattern_albedo(&m.mat, p);
+    let mut col = mat.emissive.scale(mat.emissive_strength);
+
+    let hemi_t = clamp01(0.5 + 0.5 * n.y);
+    let hemi = scene.ambient_ground.mix(scene.ambient_sky, hemi_t).scale(0.42);
+    let diff_k = 1.0 - 0.55 * mat.metalness;
+    col = col.add(mat.albedo.mul(hemi).scale(diff_k));
+
+    if mat.metalness > 0.0 {
+        let rdir = rd.scale(-1.0).add(n.scale(2.0 * n.dot(rd)));
+        let env_t = clamp01(0.5 + 0.5 * rdir.y);
+        let env = scene.ambient_ground.mix(scene.ambient_sky, env_t).scale(0.62);
+        let gloss = 0.32 + 0.5 * (1.0 - mat.roughness);
+        col = col.add(env.mul(mat.albedo).scale(mat.metalness * gloss));
+    }
+
+    let sp = p.add(n.scale(0.004));
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, sun_dir.x, sun_dir.y, sun_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, sun_dir, sun_rgb));
+    }
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, rim_dir.x, rim_dir.y, rim_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, rim_dir, rim_rgb));
+    }
+
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let lp = scene.point_lights[li];
+        let tol = lp.position.sub(p);
+        let d2 = tol.dot(tol);
+        if d2 > 0.0001 {
+            let dist = d2.sqrt();
+            let l = tol.scale(1.0 / dist);
+            let att = 1.0 / (1.0 + 0.35 * d2);
+            col = col.add(shade_direct(&mat, n, v, l, lp.color.scale(lp.intensity * att)));
+        }
+        li += 1;
+    }
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+struct Renderer {
+    width: usize,
+    height: usize,
+    samples: usize,
+    exposure: f64,
+}
+
+impl Renderer {
+    fn new(width: usize, height: usize, samples: usize) -> Renderer {
+        Renderer { width: width, height: height, samples: samples, exposure: 0.82 }
+    }
+
+    fn render(&self, scene: &Scene, camera: &Camera) -> Vec<u8> {
+        let mut out: Vec<u8> = Vec::with_capacity(self.width * self.height * 3);
+        let bvh = build_bvh(&scene.meshes);
+        let cam_pos = camera.position;
+        let fwd = camera.target.sub(cam_pos).normalize();
+        let right = fwd.cross(Vec3::new(0.0, 1.0, 0.0)).normalize();
+        let up = right.cross(fwd).normalize();
+        let ht = camera.fov * 0.5 * PI / 180.0;
+        let half_h = ht.sin() / ht.cos();
+        let half_w = half_h * camera.aspect;
+
+        let sun_base = scene.sun.direction.normalize();
+        let mut st1 = sun_base.cross(Vec3::new(0.0, 1.0, 0.0));
+        if st1.length() < 1e-4 {
+            st1 = Vec3::new(1.0, 0.0, 0.0);
+        }
+        st1 = st1.normalize();
+        let st2 = sun_base.cross(st1).normalize();
+        let sun_rgb = scene.sun.color.scale(scene.sun.intensity);
+        let rim_dir = scene.rim.direction.normalize();
+        let rim_rgb = scene.rim.color.scale(scene.rim.intensity);
+
+        let to_lamp = scene.lamp_position.sub(cam_pos);
+        let lamp_dist = to_lamp.length();
+        let lamp_dir = to_lamp.scale(1.0 / fmax(lamp_dist, 1e-4));
+
+        let cols = if self.samples >= 8 {
+            4usize
+        } else if self.samples >= 4 {
+            2usize
+        } else {
+            1usize
+        };
+        let mut rows = self.samples / cols;
+        if rows < 1 {
+            rows = 1;
+        }
+        let inv_spp = 1.0 / (self.samples as f64);
+        let mut stack: Vec<i32> = Vec::new();
+
+        let mut py = 0usize;
+        while py < self.height {
+            let mut px = 0usize;
+            while px < self.width {
+                let mut cr = 0.0f64;
+                let mut cg = 0.0f64;
+                let mut cb = 0.0f64;
+                let mut s = 0usize;
+                while s < self.samples {
+                    let cx = s % cols;
+                    let cy = (s / cols) % rows;
+                    let jx = rand_unit(px, py, s * 5 + 1);
+                    let jy = rand_unit(px, py, s * 5 + 2);
+                    let ox = (cx as f64 + jx) / (cols as f64);
+                    let oy = (cy as f64 + jy) / (rows as f64);
+                    let ndcx = (2.0 * ((px as f64 + ox) / (self.width as f64)) - 1.0) * half_w;
+                    let ndcy = (1.0 - 2.0 * ((py as f64 + oy) / (self.height as f64))) * half_h;
+                    let rd = fwd.add(right.scale(ndcx)).add(up.scale(ndcy)).normalize();
+                    let hit = trace(
+                        scene, &bvh,
+                        cam_pos.x, cam_pos.y, cam_pos.z,
+                        rd.x, rd.y, rd.z,
+                        &mut stack,
+                    );
+                    let mut col = Color::zero();
+                    if hit.hit {
+                        let j1 = rand_unit(px, py, 1000 + s * 5 + 3) * 2.0 - 1.0;
+                        let j2 = rand_unit(px, py, 1000 + s * 5 + 4) * 2.0 - 1.0;
+                        let ldir = sun_base.add(st1.scale(j1 * 0.035)).add(st2.scale(j2 * 0.035)).normalize();
+                        col = shade(
+                            scene, &bvh, &hit, rd, cam_pos,
+                            ldir, sun_rgb, rim_dir, rim_rgb, &mut stack,
+                        );
+                    } else {
+                        col = sky_color(rd, sun_base);
+                    }
+                    if !hit.hit {
+                        let g = fmax(rd.dot(lamp_dir), 0.0);
+                        let g2 = g * g;
+                        let g4 = g2 * g2;
+                        let g8 = g4 * g4;
+                        let g16 = g8 * g8;
+                        let g32 = g16 * g16;
+                        let g64 = g32 * g32;
+                        let g128 = g64 * g64;
+                        let g256 = g128 * g128;
+                        let g512 = g256 * g256;
+                        let halo = g128 * 0.04 + g256 * 0.34 + g512 * 0.85;
+                        col = col.add(Color::new(1.0, 0.72, 0.30).scale(halo));
+                    }
+                    cr += col.r;
+                    cg += col.g;
+                    cb += col.b;
+                    s += 1;
+                }
+                out.push(tonemap_channel(cr * inv_spp * self.exposure));
+                out.push(tonemap_channel(cg * inv_spp * self.exposure));
+                out.push(tonemap_channel(cb * inv_spp * self.exposure));
+                px += 1;
+            }
+            py += 1;
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Scene content: stratified canyon, track with expansion gap, locomotive,
+// striped-cap worker, set dressing, lights and animation
+// ---------------------------------------------------------------------------
+
+// Pure Rattle triangle mesh, BVH, OBJ loader, and ridged-fBM terrain generator.
+// Requires Vec3, Color, PBRMaterial from base_engine.rt or studio_engine.rt.
+// No `fn main()`; safe to concatenate or compile as a library crate.
+
+#[derive(Clone, Copy)]
+pub struct Tri {
+    pub v0: Vec3,
+    pub v1: Vec3,
+    pub v2: Vec3,
+    pub n0: Vec3,
+    pub n1: Vec3,
+    pub n2: Vec3,
+    pub mat: PBRMaterial,
+}
+
+pub struct TriMesh {
+    pub tris: Vec<Tri>,
+}
+
+pub fn hit_tri(t: &Tri, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3) {
+    let e1 = t.v1.sub(t.v0);
+    let e2 = t.v2.sub(t.v0);
+    let pvec = rd.cross(e2);
+    let det = e1.dot(pvec);
+    if det.abs() < 1.0e-12 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let inv_det = 1.0 / det;
+    let tvec = ro.sub(t.v0);
+    let u = tvec.dot(pvec) * inv_det;
+    if u < -1.0e-7 || u > 1.0 + 1.0e-7 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let qvec = tvec.cross(e1);
+    let v = rd.dot(qvec) * inv_det;
+    if v < -1.0e-7 || u + v > 1.0 + 2.0e-7 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let dist = e2.dot(qvec) * inv_det;
+    if dist <= 1.0e-7 || dist > t_max {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let w = 1.0 - u - v;
+    let n = t.n0.scale(w)
+        .add(t.n1.scale(u))
+        .add(t.n2.scale(v))
+        .normalize();
+    (dist, n)
+}
+
+#[derive(Clone, Copy)]
+pub struct TriBvhNode {
+    pub mn: Vec3,
+    pub mx: Vec3,
+    pub left: i32,
+    pub right: i32,
+    pub start: u32,
+    pub count: u32,
+}
+
+pub struct TriBvh {
+    pub order: Vec<usize>,
+    pub nodes: Vec<TriBvhNode>,
+    pub root: i32,
+}
+
+fn tri_bounds(t: &Tri) -> (Vec3, Vec3) {
+    let mut mn = Vec3::new(t.v0.x, t.v0.y, t.v0.z);
+    let mut mx = Vec3::new(t.v0.x, t.v0.y, t.v0.z);
+    if t.v1.x < mn.x { mn.x = t.v1.x; }
+    if t.v1.y < mn.y { mn.y = t.v1.y; }
+    if t.v1.z < mn.z { mn.z = t.v1.z; }
+    if t.v1.x > mx.x { mx.x = t.v1.x; }
+    if t.v1.y > mx.y { mx.y = t.v1.y; }
+    if t.v1.z > mx.z { mx.z = t.v1.z; }
+    if t.v2.x < mn.x { mn.x = t.v2.x; }
+    if t.v2.y < mn.y { mn.y = t.v2.y; }
+    if t.v2.z < mn.z { mn.z = t.v2.z; }
+    if t.v2.x > mx.x { mx.x = t.v2.x; }
+    if t.v2.y > mx.y { mx.y = t.v2.y; }
+    if t.v2.z > mx.z { mx.z = t.v2.z; }
+    (mn, mx)
+}
+
+fn tri_centroid(t: &Tri) -> Vec3 {
+    Vec3::new(
+        (t.v0.x + t.v1.x + t.v2.x) * (1.0 / 3.0),
+        (t.v0.y + t.v1.y + t.v2.y) * (1.0 / 3.0),
+        (t.v0.z + t.v1.z + t.v2.z) * (1.0 / 3.0),
+    )
+}
+
+fn tri_centroid_axis(c: Vec3, axis: i32) -> f64 {
+    if axis == 0 {
+        c.x
+    } else if axis == 1 {
+        c.y
+    } else {
+        c.z
+    }
+}
+
+fn build_tri_bvh_node(
+    mesh: &TriMesh,
+    order: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<TriBvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1.0e30, 1.0e30, 1.0e30);
+    let mut mx = Vec3::new(-1.0e30, -1.0e30, -1.0e30);
+    let mut cmn = Vec3::new(1.0e30, 1.0e30, 1.0e30);
+    let mut cmx = Vec3::new(-1.0e30, -1.0e30, -1.0e30);
+    let mut i = start;
+    while i < end {
+        let t = &mesh.tris[order[i]];
+        let b = tri_bounds(t);
+        if b.0.x < mn.x { mn.x = b.0.x; }
+        if b.0.y < mn.y { mn.y = b.0.y; }
+        if b.0.z < mn.z { mn.z = b.0.z; }
+        if b.1.x > mx.x { mx.x = b.1.x; }
+        if b.1.y > mx.y { mx.y = b.1.y; }
+        if b.1.z > mx.z { mx.z = b.1.z; }
+        let c = tri_centroid(t);
+        if c.x < cmn.x { cmn.x = c.x; }
+        if c.y < cmn.y { cmn.y = c.y; }
+        if c.z < cmn.z { cmn.z = c.z; }
+        if c.x > cmx.x { cmx.x = c.x; }
+        if c.y > cmx.y { cmx.y = c.y; }
+        if c.z > cmx.z { cmx.z = c.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(TriBvhNode {
+        mn: mn,
+        mx: mx,
+        left: -1,
+        right: -1,
+        start: start as u32,
+        count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end;
+    while l < r {
+        let t = &mesh.tris[order[l]];
+        let cv = tri_centroid_axis(tri_centroid(t), axis);
+        if cv < midv {
+            l += 1;
+        } else {
+            r -= 1;
+            if l != r {
+                let tmp = order[l];
+                order[l] = order[r];
+                order[r] = tmp;
+            }
+        }
+    }
+    let mut split = l;
+    if split <= start || split >= end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_tri_bvh_node(mesh, order, start, split, nodes);
+    let right = build_tri_bvh_node(mesh, order, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+pub fn build_tri_bvh(mesh: &TriMesh) -> TriBvh {
+    let n = mesh.tris.len();
+    let mut order: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < n {
+        order.push(i);
+        i += 1;
+    }
+    let mut nodes: Vec<TriBvhNode> = Vec::new();
+    if n == 0 {
+        return TriBvh { order: order, nodes: nodes, root: -1 };
+    }
+    let root = build_tri_bvh_node(mesh, &mut order, 0, n, &mut nodes);
+    TriBvh { order: order, nodes: nodes, root: root }
+}
+
+fn bvh_slab_axis(
+    o: f64,
+    d: f64,
+    mn: f64,
+    mx: f64,
+    tmin: &mut f64,
+    tmax: &mut f64,
+) -> bool {
+    if d.abs() < 1.0e-15 {
+        return o >= mn && o <= mx;
+    }
+    let inv = 1.0 / d;
+    let mut t1 = (mn - o) * inv;
+    let mut t2 = (mx - o) * inv;
+    if t1 > t2 {
+        let tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+    }
+    if t1 > *tmin {
+        *tmin = t1;
+    }
+    if t2 < *tmax {
+        *tmax = t2;
+    }
+    *tmin <= *tmax
+}
+
+pub fn trace_tri_bvh(
+    bvh: &TriBvh,
+    mesh: &TriMesh,
+    ro: Vec3,
+    rd: Vec3,
+    t_max: f64,
+) -> (f64, Vec3) {
+    if bvh.root < 0 || mesh.tris.len() == 0 || t_max <= 0.0 {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    let mut best = t_max;
+    let mut best_n = Vec3::new(0.0, 1.0, 0.0);
+    let mut found = false;
+    let mut stack: Vec<i32> = Vec::new();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let mut tmin = 0.0;
+        let mut tmax = best;
+        if !bvh_slab_axis(ro.x, rd.x, nd.mn.x, nd.mx.x, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if !bvh_slab_axis(ro.y, rd.y, nd.mn.y, nd.mx.y, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if !bvh_slab_axis(ro.z, rd.z, nd.mn.z, nd.mx.z, &mut tmin, &mut tmax) {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let tri = &mesh.tris[bvh.order[j]];
+                let hit = hit_tri(tri, ro, rd, best);
+                if hit.0 > 0.0 && (!found || hit.0 < best) {
+                    best = hit.0;
+                    best_n = hit.1;
+                    found = true;
+                }
+                j += 1;
+            }
+        } else {
+            if nd.left >= 0 {
+                stack.push(nd.left);
+            }
+            if nd.right >= 0 {
+                stack.push(nd.right);
+            }
+        }
+    }
+    if !found {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    (best, best_n)
+}
+
+#[derive(Clone, Copy)]
+struct RawTri {
+    i0: usize,
+    i1: usize,
+    i2: usize,
+    n0: i32,
+    n1: i32,
+    n2: i32,
+}
+
+fn obj_is_space(b: u8) -> bool {
+    b == 32 || b == 9 || b == 13 || b == 12
+}
+
+fn obj_token_end(bytes: &[u8], end: usize, start: usize) -> usize {
+    let mut q = start;
+    while q < end {
+        let b = bytes[q];
+        if obj_is_space(b) || b == b'#' {
+            break;
+        }
+        q += 1;
+    }
+    q
+}
+
+fn obj_parse_f64(bytes: &[u8], a: usize, b: usize) -> f64 {
+    if b <= a {
+        return 0.0;
+    }
+    let s = std::str::from_utf8(&bytes[a..b]).unwrap_or("0");
+    s.parse::<f64>().unwrap_or(0.0)
+}
+
+fn obj_parse_i32(bytes: &[u8], a: usize, b: usize) -> i32 {
+    let mut i = a;
+    let mut neg = false;
+    if i < b && bytes[i] == b'+' {
+        i += 1;
+    } else if i < b && bytes[i] == b'-' {
+        neg = true;
+        i += 1;
+    }
+    let mut val: i64 = 0;
+    while i < b {
+        let c = bytes[i];
+        if c < b'0' || c > b'9' {
+            break;
+        }
+        val = val * 10 + (c - b'0') as i64;
+        i += 1;
+    }
+    let signed = if neg { -val } else { val };
+    signed as i32
+}
+
+fn obj_resolve_index(raw: i32, count: usize) -> i32 {
+    if raw == 0 {
+        return -1;
+    }
+    let idx: i64 = if raw > 0 {
+        raw as i64 - 1
+    } else {
+        count as i64 + raw as i64
+    };
+    if idx < 0 || idx >= count as i64 {
+        return -1;
+    }
+    idx as i32
+}
+
+fn obj_read_f64(bytes: &[u8], end: usize, p: &mut usize) -> (bool, f64) {
+    while *p < end && obj_is_space(bytes[*p]) {
+        *p += 1;
+    }
+    if *p >= end {
+        return (false, 0.0);
+    }
+    let start = *p;
+    let stop = obj_token_end(bytes, end, start);
+    *p = stop;
+    (true, obj_parse_f64(bytes, start, stop))
+}
+
+pub fn parse_obj_str(src: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> TriMesh {
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut normals: Vec<Vec3> = Vec::new();
+    let mut raw: Vec<RawTri> = Vec::new();
+    let mut line_start: usize = 0;
+    while line_start < n {
+        let mut line_end = line_start;
+        while line_end < n && bytes[line_end] != 10 && bytes[line_end] != 13 {
+            line_end += 1;
+        }
+        let mut p = line_start;
+        while p < line_end && obj_is_space(bytes[p]) {
+            p += 1;
+        }
+        if p < line_end && bytes[p] != b'#' {
+            let tok_end = obj_token_end(bytes, line_end, p);
+            let tok_len = tok_end - p;
+            if tok_len == 1 && bytes[p] == b'v' {
+                let mut q = tok_end;
+                let r0 = obj_read_f64(bytes, line_end, &mut q);
+                let r1 = obj_read_f64(bytes, line_end, &mut q);
+                let r2 = obj_read_f64(bytes, line_end, &mut q);
+                if r0.0 && r1.0 && r2.0 {
+                    positions.push(Vec3::new(r0.1, r1.1, r2.1));
+                }
+            } else if tok_len == 2 && bytes[p] == b'v' && bytes[p + 1] == b'n' {
+                let mut q = tok_end;
+                let r0 = obj_read_f64(bytes, line_end, &mut q);
+                let r1 = obj_read_f64(bytes, line_end, &mut q);
+                let r2 = obj_read_f64(bytes, line_end, &mut q);
+                if r0.0 && r1.0 && r2.0 {
+                    normals.push(Vec3::new(r0.1, r1.1, r2.1));
+                }
+            } else if tok_len == 1 && bytes[p] == b'f' {
+                let mut fv: Vec<usize> = Vec::new();
+                let mut fnv: Vec<i32> = Vec::new();
+                let mut fp = tok_end;
+                while fp < line_end {
+                    while fp < line_end && obj_is_space(bytes[fp]) {
+                        fp += 1;
+                    }
+                    if fp >= line_end || bytes[fp] == b'#' {
+                        break;
+                    }
+                    let te = obj_token_end(bytes, line_end, fp);
+                    let p0 = fp;
+                    let mut s0e = te;
+                    let mut s2s = te;
+                    let mut s2e = te;
+                    let mut q = fp;
+                    let mut part = 0;
+                    let mut cur = fp;
+                    while q <= te {
+                        if q == te || bytes[q] == b'/' {
+                            if part == 0 {
+                                s0e = q;
+                            } else if part == 2 {
+                                s2s = cur;
+                                s2e = q;
+                            }
+                            part += 1;
+                            cur = q + 1;
+                        }
+                        q += 1;
+                    }
+                    let raw_v = obj_parse_i32(bytes, p0, s0e);
+                    let vi = obj_resolve_index(raw_v, positions.len());
+                    if vi >= 0 {
+                        fv.push(vi as usize);
+                        let mut ni: i32 = -1;
+                        if s2e > s2s {
+                            let raw_n = obj_parse_i32(bytes, s2s, s2e);
+                            ni = obj_resolve_index(raw_n, normals.len());
+                        }
+                        fnv.push(ni);
+                    }
+                    fp = te;
+                }
+                if fv.len() >= 3 {
+                    let mut k = 1;
+                    while k + 1 < fv.len() {
+                        raw.push(RawTri {
+                            i0: fv[0],
+                            i1: fv[k],
+                            i2: fv[k + 1],
+                            n0: fnv[0],
+                            n1: fnv[k],
+                            n2: fnv[k + 1],
+                        });
+                        k += 1;
+                    }
+                }
+            }
+        }
+        line_start = line_end;
+        while line_start < n && (bytes[line_start] == 10 || bytes[line_start] == 13) {
+            line_start += 1;
+        }
+    }
+    let mut smooth: Vec<Vec3> = Vec::new();
+    let mut s = 0;
+    while s < positions.len() {
+        smooth.push(Vec3::new(0.0, 0.0, 0.0));
+        s += 1;
+    }
+    let mut r = 0;
+    while r < raw.len() {
+        let rt = raw[r];
+        let p0 = positions[rt.i0];
+        let p1 = positions[rt.i1];
+        let p2 = positions[rt.i2];
+        let fnorm = p1.sub(p0).cross(p2.sub(p0));
+        smooth[rt.i0] = smooth[rt.i0].add(fnorm);
+        smooth[rt.i1] = smooth[rt.i1].add(fnorm);
+        smooth[rt.i2] = smooth[rt.i2].add(fnorm);
+        r += 1;
+    }
+    let mut tris: Vec<Tri> = Vec::new();
+    r = 0;
+    while r < raw.len() {
+        let rt = raw[r];
+        let p0 = positions[rt.i0].scale(scale).add(offset);
+        let p1 = positions[rt.i1].scale(scale).add(offset);
+        let p2 = positions[rt.i2].scale(scale).add(offset);
+        let n0 = if rt.n0 >= 0 {
+            normals[rt.n0 as usize].normalize()
+        } else {
+            smooth[rt.i0].normalize()
+        };
+        let n1 = if rt.n1 >= 0 {
+            normals[rt.n1 as usize].normalize()
+        } else {
+            smooth[rt.i1].normalize()
+        };
+        let n2 = if rt.n2 >= 0 {
+            normals[rt.n2 as usize].normalize()
+        } else {
+            smooth[rt.i2].normalize()
+        };
+        tris.push(Tri {
+            v0: p0,
+            v1: p1,
+            v2: p2,
+            n0: n0,
+            n1: n1,
+            n2: n2,
+            mat: mat,
+        });
+        r += 1;
+    }
+    TriMesh { tris: tris }
+}
+
+pub fn load_obj_file(path: &str, scale: f64, offset: Vec3, mat: PBRMaterial) -> TriMesh {
+    match std::fs::read_to_string(path) {
+        Ok(src) => parse_obj_str(src.as_str(), scale, offset, mat),
+        Err(_) => TriMesh { tris: Vec::new() },
+    }
+}
+
+fn terrain_hash(ix: i64, iz: i64) -> f64 {
+    let mut h: u64 = (ix as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (iz as u64).wrapping_mul(0xC2B2AE3D27D4EB4F);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xFF51AFD7ED558CCD);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xC4CEB9FE1A85EC53);
+    h ^= h >> 33;
+    ((h >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+fn terrain_noise2(x: f64, z: f64) -> f64 {
+    let ix = x.floor();
+    let iz = z.floor();
+    let fx = x - ix;
+    let fz = z - iz;
+    let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
+    let uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
+    let x0 = ix as i64;
+    let z0 = iz as i64;
+    let v00 = terrain_hash(x0, z0);
+    let v10 = terrain_hash(x0 + 1, z0);
+    let v01 = terrain_hash(x0, z0 + 1);
+    let v11 = terrain_hash(x0 + 1, z0 + 1);
+    let a = v00 + (v10 - v00) * ux;
+    let b = v01 + (v11 - v01) * ux;
+    (a + (b - a) * uz) * 2.0 - 1.0
+}
+
+fn terrain_ridged_fbm(x: f64, z: f64) -> f64 {
+    let mut sum = 0.0;
+    let mut amp = 0.55;
+    let mut freq = 1.0;
+    let mut norm = 0.0;
+    let mut oct = 0;
+    while oct < 5 {
+        let fo = oct as f64;
+        let n = terrain_noise2(x * freq + fo * 17.3, z * freq - fo * 9.1);
+        let ridge = 1.0 - n.abs();
+        sum += ridge * ridge * amp;
+        norm += amp;
+        freq *= 2.03;
+        amp *= 0.5;
+        oct += 1;
+    }
+    if norm > 0.0 {
+        sum / norm
+    } else {
+        0.0
+    }
+}
+
+fn terrain_height(x: f64, z: f64) -> f64 {
+    terrain_ridged_fbm(x * 0.16 + 4.3, z * 0.16 - 1.7)
+}
+
+pub fn build_terrain_mesh(
+    cols: usize,
+    rows: usize,
+    width: f64,
+    depth: f64,
+    height_scale: f64,
+    mat: PBRMaterial,
+) -> TriMesh {
+    if cols == 0 || rows == 0 {
+        return TriMesh { tris: Vec::new() };
+    }
+    let stride = cols + 1;
+    let mut heights: Vec<f64> = Vec::new();
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut iz = 0;
+    while iz <= rows {
+        let fz = (iz as f64) / (rows as f64);
+        let z = (fz - 0.5) * depth;
+        let mut ix = 0;
+        while ix <= cols {
+            let fx = (ix as f64) / (cols as f64);
+            let x = (fx - 0.5) * width;
+            let h = height_scale * terrain_height(x, z);
+            heights.push(h);
+            positions.push(Vec3::new(x, h, z));
+            ix += 1;
+        }
+        iz += 1;
+    }
+    let dx = width / (cols as f64);
+    let dz = depth / (rows as f64);
+    let mut normals: Vec<Vec3> = Vec::new();
+    iz = 0;
+    while iz <= rows {
+        let mut ix = 0;
+        while ix <= cols {
+            let idx = iz * stride + ix;
+            let hc = heights[idx];
+            let hl = if ix > 0 { heights[idx - 1] } else { hc };
+            let hr = if ix < cols { heights[idx + 1] } else { hc };
+            let hd = if iz > 0 { heights[idx - stride] } else { hc };
+            let hu = if iz < rows { heights[idx + stride] } else { hc };
+            let sx = if ix > 0 && ix < cols { 2.0 * dx } else { dx };
+            let sz = if iz > 0 && iz < rows { 2.0 * dz } else { dz };
+            let dhdx = if sx.abs() > 1.0e-12 { (hr - hl) / sx } else { 0.0 };
+            let dhdz = if sz.abs() > 1.0e-12 { (hu - hd) / sz } else { 0.0 };
+            normals.push(Vec3::new(-dhdx, 1.0, -dhdz).normalize());
+            ix += 1;
+        }
+        iz += 1;
+    }
+    let mut tris: Vec<Tri> = Vec::new();
+    let mut j = 0;
+    while j < rows {
+        let mut i = 0;
+        while i < cols {
+            let i00 = j * stride + i;
+            let i10 = i00 + 1;
+            let i01 = i00 + stride;
+            let i11 = i01 + 1;
+            tris.push(Tri {
+                v0: positions[i00],
+                v1: positions[i01],
+                v2: positions[i10],
+                n0: normals[i00],
+                n1: normals[i01],
+                n2: normals[i10],
+                mat: mat,
+            });
+            tris.push(Tri {
+                v0: positions[i10],
+                v1: positions[i01],
+                v2: positions[i11],
+                n0: normals[i10],
+                n1: normals[i01],
+                n2: normals[i11],
+                mat: mat,
+            });
+            i += 1;
+        }
+        j += 1;
+    }
+    TriMesh { tris: tris }
+}
+// Self-test: mesh_obj.rt
+// ---------------------------------------------------------------------------
+
+fn tmo_close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol
+}
+
+fn tmo_assert(cond: bool, label: &str) {
+    if !cond {
+        panic!("MESH_OBJ_ASSERT_FAIL");
+    }
+}
+
+fn tmo_finite(x: f64) -> bool {
+    (x == x) && (x.abs() < 1.0e30)
+}
+
+fn tmo_vec_finite(v: Vec3) -> bool {
+    tmo_finite(v.x) && tmo_finite(v.y) && tmo_finite(v.z)
+}
+
+fn tmo_vec_close(a: Vec3, b: Vec3, tol: f64) -> bool {
+    tmo_close(a.x, b.x, tol) && tmo_close(a.y, b.y, tol) && tmo_close(a.z, b.z, tol)
+}
+
+fn tmo_rand(i: usize, k: usize) -> f64 {
+    let mut s: u64 = (i as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9)
+        ^ 0xD1B54A32D192ED03;
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+fn tmo_brute_hit(mesh: &TriMesh, ro: Vec3, rd: Vec3, t_max: f64) -> (f64, Vec3) {
+    let mut best = t_max;
+    let mut best_n = Vec3::new(0.0, 1.0, 0.0);
+    let mut found = false;
+    let mut i = 0;
+    while i < mesh.tris.len() {
+        let h = hit_tri(&mesh.tris[i], ro, rd, best);
+        if h.0 > 0.0 && (!found || h.0 < best) {
+            best = h.0;
+            best_n = h.1;
+            found = true;
+        }
+        i += 1;
+    }
+    if !found {
+        return (-1.0, Vec3::new(0.0, 1.0, 0.0));
+    }
+    (best, best_n)
+}
+
+fn test_obj_parsing() {
+    let mat = pbr(Color::new(0.70, 0.50, 0.30), 0.8, 0.0, 3);
+
+    let cube_src = "v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\nvt 0 0\nvn 0 0 1\nf 1/1/1 4/1/1 3/1/1 2/1/1\nf 5/1/1 6/1/1 7/1/1 8/1/1\nf 1//1 2//1 6//1 5//1\nf 2//1 3//1 7//1 6//1\nf 3//1 4//1 8//1 7//1\nf 4 1 5 8\n";
+    let cube = parse_obj_str(cube_src, 2.0, Vec3::new(1.0, 0.0, -1.0), mat);
+    tmo_assert(cube.tris.len() == 12, "cube quad fan triangulation");
+    let mut mnx = 1.0e30;
+    let mut mny = 1.0e30;
+    let mut mnz = 1.0e30;
+    let mut mxx = -1.0e30;
+    let mut mxy = -1.0e30;
+    let mut mxz = -1.0e30;
+    let mut k = 0;
+    while k < cube.tris.len() {
+        let t = &cube.tris[k];
+        tmo_assert(tmo_vec_finite(t.v0), "cube v0 finite");
+        tmo_assert(tmo_vec_finite(t.v1), "cube v1 finite");
+        tmo_assert(tmo_vec_finite(t.v2), "cube v2 finite");
+        tmo_assert(tmo_close(t.n0.length(), 1.0, 1.0e-9), "cube n0 unit");
+        tmo_assert(tmo_close(t.n1.length(), 1.0, 1.0e-9), "cube n1 unit");
+        tmo_assert(tmo_close(t.n2.length(), 1.0, 1.0e-9), "cube n2 unit");
+        if t.v0.x < mnx { mnx = t.v0.x; }
+        if t.v1.x < mnx { mnx = t.v1.x; }
+        if t.v2.x < mnx { mnx = t.v2.x; }
+        if t.v0.y < mny { mny = t.v0.y; }
+        if t.v1.y < mny { mny = t.v1.y; }
+        if t.v2.y < mny { mny = t.v2.y; }
+        if t.v0.z < mnz { mnz = t.v0.z; }
+        if t.v1.z < mnz { mnz = t.v1.z; }
+        if t.v2.z < mnz { mnz = t.v2.z; }
+        if t.v0.x > mxx { mxx = t.v0.x; }
+        if t.v1.x > mxx { mxx = t.v1.x; }
+        if t.v2.x > mxx { mxx = t.v2.x; }
+        if t.v0.y > mxy { mxy = t.v0.y; }
+        if t.v1.y > mxy { mxy = t.v1.y; }
+        if t.v2.y > mxy { mxy = t.v2.y; }
+        if t.v0.z > mxz { mxz = t.v0.z; }
+        if t.v1.z > mxz { mxz = t.v1.z; }
+        if t.v2.z > mxz { mxz = t.v2.z; }
+        k += 1;
+    }
+    tmo_assert(tmo_close(mnx, -1.0, 1.0e-9) && tmo_close(mxx, 3.0, 1.0e-9), "cube x bounds");
+    tmo_assert(tmo_close(mny, -2.0, 1.0e-9) && tmo_close(mxy, 2.0, 1.0e-9), "cube y bounds");
+    tmo_assert(tmo_close(mnz, -3.0, 1.0e-9) && tmo_close(mxz, 1.0, 1.0e-9), "cube z bounds");
+    tmo_assert(tmo_vec_close(cube.tris[0].n0, Vec3::new(0.0, 0.0, 1.0), 1.0e-9), "cube explicit normal");
+
+    let pyramid_src = "v 0 1 0\nv -2 0 -2\nv 2 0 -2\nv 2 0 2\nv -2 0 2\nvt 0 0\nvn 0 0 -1\nf 1/1/1 2/1/1 3/1/1\nf 1//1 3//1 4//1\nf 1/1 4/1 5/1\nf 1 5 2\nf -1 -2 -3 -4\n";
+    let pyramid = parse_obj_str(pyramid_src, 1.0, Vec3::zero(), mat);
+    tmo_assert(pyramid.tris.len() == 6, "pyramid face triangulation");
+    tmo_assert(tmo_vec_close(pyramid.tris[0].v0, Vec3::new(0.0, 1.0, 0.0), 1.0e-9), "pyramid apex vertex");
+    tmo_assert(tmo_close(pyramid.tris[0].n0.z, -1.0, 1.0e-9), "pyramid explicit normal");
+    let mut p = 0;
+    while p < pyramid.tris.len() {
+        let t = &pyramid.tris[p];
+        tmo_assert(tmo_close(t.n0.length(), 1.0, 1.0e-9), "pyramid n0 unit");
+        tmo_assert(tmo_close(t.n1.length(), 1.0, 1.0e-9), "pyramid n1 unit");
+        tmo_assert(tmo_close(t.n2.length(), 1.0, 1.0e-9), "pyramid n2 unit");
+        p += 1;
+    }
+
+    let tmp_path = "/tmp/animerattle_mesh_obj_selftest.obj";
+    match std::fs::write(tmp_path, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n") {
+        Ok(_) => {
+            let loaded = load_obj_file(tmp_path, 1.0, Vec3::zero(), mat);
+            tmo_assert(loaded.tris.len() == 1, "load_obj_file parses triangle");
+            let _ = std::fs::remove_file(tmp_path);
+        }
+        Err(_) => {
+            panic!("MESH_OBJ_TMP_WRITE_FAIL");
+        }
+    }
+    let missing = load_obj_file("/tmp/animerattle_mesh_obj_missing_file.obj", 1.0, Vec3::zero(), mat);
+    tmo_assert(missing.tris.len() == 0, "load_obj_file missing returns empty");
+}
+
+fn test_direct_tri_hit() {
+    let mat = pbr(Color::new(0.5, 0.5, 0.5), 0.6, 0.0, 0);
+    let t = Tri {
+        v0: Vec3::new(0.0, 0.0, 0.0),
+        v1: Vec3::new(1.0, 0.0, 0.0),
+        v2: Vec3::new(0.0, 1.0, 0.0),
+        n0: Vec3::new(0.0, 0.0, 1.0),
+        n1: Vec3::new(0.0, 0.0, 1.0),
+        n2: Vec3::new(0.0, 0.0, 1.0),
+        mat: mat,
+    };
+    let h = hit_tri(&t, Vec3::new(0.25, 0.25, 2.0), Vec3::new(0.0, 0.0, -1.0), 100.0);
+    tmo_assert(tmo_close(h.0, 2.0, 1.0e-9), "direct tri hit distance");
+    tmo_assert(tmo_vec_close(h.1, Vec3::new(0.0, 0.0, 1.0), 1.0e-9), "direct tri normal");
+    let miss = hit_tri(&t, Vec3::new(2.0, 2.0, 2.0), Vec3::new(0.0, 0.0, -1.0), 100.0);
+    tmo_assert(miss.0 < 0.0, "direct tri miss");
+    let clipped = hit_tri(&t, Vec3::new(0.25, 0.25, 2.0), Vec3::new(0.0, 0.0, -1.0), 1.0);
+    tmo_assert(clipped.0 < 0.0, "direct tri t_max clip");
+}
+
+fn test_terrain_mesh() -> TriMesh {
+    let mat = pbr(Color::new(0.55, 0.38, 0.22), 0.9, 0.0, 3);
+    let mesh = build_terrain_mesh(20, 20, 24.0, 18.0, 5.0, mat);
+    tmo_assert(mesh.tris.len() == 800, "20x20 terrain has 800 triangles");
+    let mut mny = 1.0e30;
+    let mut mxy = -1.0e30;
+    let mut k = 0;
+    while k < mesh.tris.len() {
+        let t = &mesh.tris[k];
+        tmo_assert(tmo_vec_finite(t.v0), "terrain v0 finite");
+        tmo_assert(tmo_vec_finite(t.v1), "terrain v1 finite");
+        tmo_assert(tmo_vec_finite(t.v2), "terrain v2 finite");
+        tmo_assert(tmo_close(t.n0.length(), 1.0, 1.0e-6), "terrain n0 unit");
+        tmo_assert(tmo_close(t.n1.length(), 1.0, 1.0e-6), "terrain n1 unit");
+        tmo_assert(tmo_close(t.n2.length(), 1.0, 1.0e-6), "terrain n2 unit");
+        tmo_assert(t.n0.y > 0.0 && t.n1.y > 0.0 && t.n2.y > 0.0, "terrain normals up");
+        if t.v0.y < mny { mny = t.v0.y; }
+        if t.v1.y < mny { mny = t.v1.y; }
+        if t.v2.y < mny { mny = t.v2.y; }
+        if t.v0.y > mxy { mxy = t.v0.y; }
+        if t.v1.y > mxy { mxy = t.v1.y; }
+        if t.v2.y > mxy { mxy = t.v2.y; }
+        k += 1;
+    }
+    tmo_assert(mxy - mny > 0.05, "terrain has ridged relief");
+    let g = mesh.tris[0].v1.sub(mesh.tris[0].v0).cross(mesh.tris[0].v2.sub(mesh.tris[0].v0));
+    tmo_assert(g.y > 0.0, "terrain winding faces up");
+    mesh
+}
+
+fn test_bvh_matches_bruteforce(terrain: &TriMesh) {
+    let bvh = build_tri_bvh(terrain);
+    tmo_assert(bvh.root >= 0, "terrain bvh root");
+    tmo_assert(bvh.nodes.len() > 0, "terrain bvh nodes");
+
+    let mut hits = 0;
+    let mut misses = 0;
+    let mut r = 0;
+    while r < 48 {
+        let rx = (tmo_rand(r, 1) - 0.5) * 12.0;
+        let rz = (tmo_rand(r, 2) - 0.5) * 12.0;
+        let tx = (tmo_rand(r, 3) - 0.5) * 14.0;
+        let tz = (tmo_rand(r, 4) - 0.5) * 14.0;
+        let ro = Vec3::new(rx, 18.0, rz);
+        let rd = Vec3::new(tx, 0.0, tz).sub(ro).normalize();
+        let brute = tmo_brute_hit(terrain, ro, rd, 1000.0);
+        let fast = trace_tri_bvh(&bvh, terrain, ro, rd, 1000.0);
+        tmo_assert((fast.0 < 0.0) == (brute.0 < 0.0), "bvh vs brute hit/miss");
+        if brute.0 > 0.0 {
+            tmo_assert(tmo_close(fast.0, brute.0, 1.0e-6), "bvh vs brute distance");
+            tmo_assert(tmo_vec_close(fast.1, brute.1, 1.0e-6), "bvh vs brute normal");
+            hits += 1;
+        } else {
+            misses += 1;
+        }
+        r += 1;
+    }
+    tmo_assert(hits == 48, "downward test rays hit terrain");
+
+    let mut m = 0;
+    while m < 8 {
+        let ro = Vec3::new((tmo_rand(m, 10) - 0.5) * 4.0, 20.0, (tmo_rand(m, 11) - 0.5) * 4.0);
+        let rd = Vec3::new(tmo_rand(m, 12) - 0.5, 0.8, tmo_rand(m, 13) - 0.5).normalize();
+        let brute = tmo_brute_hit(terrain, ro, rd, 1000.0);
+        let fast = trace_tri_bvh(&bvh, terrain, ro, rd, 1000.0);
+        tmo_assert(brute.0 < 0.0 && fast.0 < 0.0, "upward rays miss both");
+        misses += 1;
+        m += 1;
+    }
+    tmo_assert(misses == 8, "miss ray count");
+
+    let empty = TriMesh { tris: Vec::new() };
+    let empty_bvh = build_tri_bvh(&empty);
+    let e = trace_tri_bvh(&empty_bvh, &empty, Vec3::zero(), Vec3::new(0.0, 0.0, -1.0), 10.0);
+    tmo_assert(e.0 < 0.0, "empty bvh misses");
+}
+
+fn main() {
+    test_obj_parsing();
+    test_direct_tri_hit();
+    let terrain = test_terrain_mesh();
+    test_bvh_matches_bruteforce(&terrain);
+    println!("MESH_OBJ_ALL_PASS");
+}

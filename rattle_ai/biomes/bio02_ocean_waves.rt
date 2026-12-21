@@ -1,0 +1,83 @@
+// AnimeRattle AI-Native Module: bio02_ocean_waves (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_ocean_waves(scene: &mut Scene, t: f64) {
+    let deep = pbr(Color::new(0.02, 0.06, 0.18), 0.15, 0.0, 0);
+    let mid = pbr(Color::new(0.04, 0.12, 0.28), 0.2, 0.0, 0);
+    let shallow = pbr(Color::new(0.06, 0.22, 0.38), 0.25, 0.0, 0);
+    let foam = PBRMaterial::new(Color::new(0.9, 0.95, 1.0))
+        .with_roughness(0.8)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.6, 0.7, 0.8), 0.15);
+
+    let grid_size = 14;
+    let spacing = 2.2;
+    let half = (grid_size as f64) * 0.5 * spacing;
+
+    let mut ix = 0;
+    while ix < grid_size {
+        let mut iz = 0;
+        while iz < grid_size {
+            let px = (ix as f64) * spacing - half;
+            let pz = (iz as f64) * spacing - half;
+
+            let wave1 = (px * 0.3 + t * 1.2).sin() * 0.6;
+            let wave2 = (pz * 0.25 + t * 0.9 + 1.5).sin() * 0.4;
+            let wave3 = ((px + pz) * 0.18 + t * 1.8).sin() * 0.3;
+            let wave4 = ((px * 0.5 - pz * 0.3) + t * 2.5).sin() * 0.15;
+            let wave5 = ((px * 0.7 + pz * 0.6) + t * 0.7).sin() * 0.2;
+
+            let total_wave = wave1 + wave2 + wave3 + wave4 + wave5;
+            let py = total_wave * 0.5;
+
+            let crest = total_wave > 0.7;
+            let high_crest = total_wave > 1.1;
+
+            let mat = if high_crest {
+                foam
+            } else if crest {
+                PBRMaterial::new(Color::new(0.5, 0.7, 0.85))
+                    .with_roughness(0.4)
+                    .with_metalness(0.0)
+                    .with_emissive(Color::new(0.3, 0.4, 0.5), 0.05)
+            } else if total_wave > 0.0 {
+                shallow
+            } else {
+                if total_wave < -0.5 { deep } else { mid }
+            };
+
+            let stretch_y = 1.0 + total_wave.abs() * 0.3;
+            let xf = xf_at(Vec3::new(px, py - 0.3, pz), 0.0, 0.0, 0.0);
+            add_box(scene, xf, spacing * 0.95, 0.3 * stretch_y, spacing * 0.95, mat);
+
+            if high_crest {
+                let spray_x = px + (rand_unit(ix, iz, 0) - 0.5) * 0.8;
+                let spray_z = pz + (rand_unit(ix, iz, 1) - 0.5) * 0.8;
+                let spray_y = py + 0.4 + rand_unit(ix, iz, 2) * 0.3;
+                let sxf = xf_at(Vec3::new(spray_x, spray_y, spray_z), 0.0, 0.0, 0.0);
+                add_sphere(scene, sxf, 0.12, Vec3::new(1.0, 0.6, 1.0), foam);
+            }
+
+            iz += 1;
+        }
+        ix += 1;
+    }
+
+    let foam_mat = PBRMaterial::new(Color::new(0.85, 0.92, 1.0))
+        .with_roughness(0.9)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.4, 0.5, 0.6), 0.1);
+
+    let mut fi = 0;
+    while fi < 40 {
+        let angle = (fi as f64) * 0.618033 * 2.0 * PI + t * 0.3;
+        let radius = 3.0 + (fi as f64) * 0.4 + (t * 0.5 + fi as f64).sin() * 1.5;
+        let fx = angle.cos() * radius;
+        let fz = angle.sin() * radius;
+        let fy = ((fx * 0.3 + t * 1.2).sin() + (fz * 0.25 + t * 0.9).sin()) * 0.25 + 0.1;
+        let fxf = xf_at(Vec3::new(fx, fy, fz), 0.0, t * 0.5 + fi as f64, 0.0);
+        let scale_f = 0.15 + (t * 2.0 + fi as f64).sin() * 0.08;
+        add_sphere(scene, fxf, scale_f, Vec3::new(1.5, 0.3, 1.5), foam_mat);
+        fi += 1;
+    }
+}

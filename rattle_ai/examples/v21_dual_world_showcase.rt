@@ -1,0 +1,98 @@
+#![dialect(Rust)]
+use studio_engine::{add_box, ease_in_out, ease_out_cubic, shot_u, xf_at, pbr, render_movie_with_overlay,
+    Camera, Char2D, Color, PBRMaterial, Scene, Vec3, MOOD_HAPPY, MOOD_CALM, POSE_WAVE, POSE_POINT, PROP_NONE};
+use mograph2d::draw_text_overlay;
+use vfx_clean::{add_cherry_blossoms, add_floating_lanterns, add_swirling_portal};
+
+fn block(s: &mut Scene, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, m: PBRMaterial) {
+    add_box(s, xf_at(Vec3::new(x,y,z),0.0,0.0,0.0),w,h,d,m);
+}
+
+fn frame(t: f64) -> (Scene, Camera) {
+    let mut s = Scene::new();
+    s.time = t;
+    let ink = pbr(Color::new(0.018,0.014,0.032),0.34,0.38,0);
+    let cam = Camera::perspective(53.0,0.5625);
+    if t < 2.0 {
+        let u = ease_in_out(shot_u(t,0.0,2.0));
+        s.sky_sun = Vec3::new(0.064,0.065,-1.0).normalize();
+        s.fog_density = 0.026;
+        s.ambient_ground = Color::new(0.85,0.29,0.12);
+        let water = PBRMaterial::water(Color::new(0.025,0.065,0.12)).with_water(0.034);
+        block(&mut s,0.0,-0.1,-18.0,58.0,0.2,70.0,water);
+        let red = pbr(Color::new(0.78,0.048,0.012),0.31,0.12,0);
+        let gold = red.with_emissive(Color::new(1.0,0.38,0.066),4.2);
+        let mut x = -1.0;
+        while x <= 1.0 {
+            block(&mut s,x*1.42,2.0,-2.0,0.29,4.0,0.29,red);
+            block(&mut s,x*1.42,0.36,-2.0,0.34,0.74,0.34,ink);
+            block(&mut s,x*1.42,3.88,-2.0,0.44,0.15,0.46,ink);
+            add_box(&mut s,xf_at(Vec3::new(x*1.98,4.25,-2.0),0.0,0.0,x*0.17),0.96,0.16,0.56,ink);
+            block(&mut s,x*1.78,0.45,0.2,0.28,0.92,0.28,ink);
+            block(&mut s,x*1.78,1.09,0.2,0.32,0.36,0.32,gold);
+            block(&mut s,x*1.78,1.32,0.2,0.59,0.12,0.59,ink);
+            block(&mut s,x*1.78,1.45,0.2,0.24,0.16,0.24,ink);
+            x = x + 2.0;
+        }
+        block(&mut s,0.0,3.39,-2.0,4.03,0.17,0.22,red);
+        block(&mut s,0.0,3.72,-2.0,0.32,0.52,0.19,red);
+        block(&mut s,0.0,4.02,-2.0,4.38,0.22,0.38,red);
+        block(&mut s,0.0,4.17,-2.0,3.1,0.16,0.56,ink);
+        let wood = pbr(Color::new(0.29,0.107,0.038),0.57,0.0,0);
+        let mut i = 0;
+        while i < 12 {
+            block(&mut s,-0.77,0.13,1.0+0.32*(i as f64),1.72,0.17,0.308,wood);
+            i = i + 1;
+        }
+        add_floating_lanterns(&mut s,Vec3::new(0.0,4.6,-4.5),3.6,9,t);
+        add_cherry_blossoms(&mut s,Vec3::new(0.0,2.4,1.0),2.52,24,t);
+        s.add_char(Char2D::scientist(Vec3::new(-0.67,0.215,1.56),0.04,MOOD_HAPPY,t)
+            .with_prop(PROP_NONE).with_glasses(false).with_pose(POSE_WAVE).with_height(1.57));
+        return (s,cam.with_position(Vec3::new(0.42-0.62*u,1.44+0.86*u,9.1-1.52*u))
+            .with_target(Vec3::new(0.0,1.63,-1.0)));
+    }
+    let a = -0.36 + 0.72*ease_in_out(shot_u(t,2.0,4.0));
+    s.sun.color = Color::new(0.18,0.42,1.0);
+    s.rim.color = Color::new(1.0,0.02,0.45);
+    s.ambient_sky = Color::new(0.045,0.04,0.16);
+    s.fog_density = 0.003;
+    block(&mut s,0.0,-0.1,0.0,38.0,0.2,45.0,PBRMaterial::mirror(Color::new(0.09,0.12,0.19),0.08));
+    block(&mut s,0.0,7.0,-13.0,36.0,15.0,1.0,ink);
+    let mut j = 0;
+    while j < 12 {
+        let side = if j%2 == 0 { -1.0 } else { 1.0 };
+        let z = 2.0-2.6*((j/2) as f64);
+        let hue = if j%2 == 0 { Color::new(0.0,0.83,1.0) } else { Color::new(1.0,0.006,0.42) };
+        let neon = ink.with_emissive(hue,3.8);
+        block(&mut s,side*4.65,6.0,z,3.6,12.0,2.46,ink);
+        block(&mut s,side*2.84,4.7,z+1.2,0.076,9.0,0.12,neon);
+        block(&mut s,side*2.78,0.24,z,0.08,0.06,2.32,neon);
+        j = j + 1;
+    }
+    add_swirling_portal(&mut s,Vec3::new(0.0,2.14,0.0),1.63,t);
+    s.add_char(Char2D::scientist(Vec3::new(-0.86,0.0,1.45),0.06,MOOD_CALM,t)
+        .with_pose(POSE_POINT).with_glasses(true).with_prop(PROP_NONE).with_height(1.66));
+    (s,cam.with_position(Vec3::new(8.1*a.sin(),1.25-0.65*a,8.1*a.cos()))
+        .with_target(Vec3::new(0.0,1.48,0.0)))
+}
+
+fn overlay(rgb: &mut Vec<u8>, w: usize, h: usize, t: f64, _cam: &Camera) {
+    let local = if t < 2.0 { t } else { t-2.0 };
+    let y = (245.0-70.0*ease_out_cubic(shot_u(local,0.0,0.46))) as i32;
+    let label = if t < 2.0 { "TORII TWILIGHT" } else { "NEON PORTAL" };
+    let tint = if t < 2.0 { Color::new(1.0,0.89,0.65) } else { Color::new(0.42,1.0,1.0) };
+    draw_text_overlay(rgb,w,h,label,540,y,10,tint,Color::new(0.04,0.02,0.09));
+    let mut k = 0;
+    while k < 3600 {
+        let p = ((66+k/900)*w+90+k%900)*3;
+        let v = if (k%900) as f64 <= 900.0*t*24.0/95.0 { 245 } else { 75 };
+        rgb[p] = v;
+        rgb[p+1] = v;
+        rgb[p+2] = v;
+        k = k+1;
+    }
+}
+
+fn main() {
+    render_movie_with_overlay(96,16,frame,overlay);
+}

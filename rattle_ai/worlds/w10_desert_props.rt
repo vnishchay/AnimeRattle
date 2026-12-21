@@ -1,0 +1,90 @@
+// AnimeRattle AI-Native Module: w10_desert_props (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_saguaro(scene: &mut Scene, x: f64, z: f64, height: f64) {
+    let trunk_mat = pbr(Color::new(0.22, 0.45, 0.18), 0.75, 0.0, 0u32);
+    let xf = xf_at(Vec3::new(x, height * 0.5, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf, height * 0.08, height * 0.5, height * 0.08, trunk_mat);
+
+    let arm_mat = pbr(Color::new(0.20, 0.42, 0.16), 0.75, 0.0, 0u32);
+    let arm_len = height * 0.35;
+    let arm_h = height * 0.25;
+
+    let a1x = x + height * 0.12;
+    let a1xf = xf_at(Vec3::new(a1x, height * 0.45, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, a1xf, height * 0.055, arm_h * 0.5, height * 0.055, arm_mat);
+    let a1top = xf_at(Vec3::new(a1x, height * 0.45 + arm_h * 0.5, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, a1top, height * 0.055, height * 0.055, height * 0.055, arm_mat);
+
+    let a2x = x - height * 0.10;
+    let a2xf = xf_at(Vec3::new(a2x, height * 0.55, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, a2xf, height * 0.05, arm_len * 0.4, height * 0.05, arm_mat);
+    let a2top = xf_at(Vec3::new(a2x, height * 0.55 + arm_len * 0.4, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, a2top, height * 0.05, height * 0.05, height * 0.05, arm_mat);
+}
+
+fn add_telegraph_pole(scene: &mut Scene, x: f64, z: f64, pole_h: f64) {
+    let wood_mat = pbr(Color::new(0.35, 0.25, 0.15), 0.85, 0.0, 0u32);
+    let xf = xf_at(Vec3::new(x, pole_h * 0.5, z), 0.0, 0.0, 0.0);
+    add_box(scene, xf, 0.12, pole_h, 0.12, wood_mat);
+
+    let cross_w = 1.4;
+    let cross_y = pole_h * 0.88;
+    let xf1 = xf_at(Vec3::new(x, cross_y, z), 0.0, 0.0, 0.0);
+    add_box(scene, xf1, cross_w, 0.08, 0.08, wood_mat);
+    let xf2 = xf_at(Vec3::new(x, cross_y - 0.25, z), 0.0, 0.0, 0.0);
+    add_box(scene, xf2, cross_w * 0.7, 0.08, 0.08, wood_mat);
+
+    let insul_mat = pbr(Color::new(0.6, 0.65, 0.55), 0.4, 0.0, 0u32);
+    let mut i = 0;
+    while i < 4 {
+        let ox = (i as f64 - 1.5) * 0.35;
+        let ix = xf_at(Vec3::new(x + ox, cross_y + 0.08, z), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, ix, 0.04, 0.06, 0.04, insul_mat);
+        i += 1;
+    }
+}
+
+fn add_canyon_boulder(scene: &mut Scene, x: f64, z: f64, size: f64) {
+    let rock_mat = pbr(Color::new(0.55, 0.42, 0.30), 0.90, 0.0, 0u32);
+    let rx = size * (0.8 + 0.4 * fract(x * 3.7));
+    let ry = size * (0.5 + 0.3 * fract(z * 2.3));
+    let rz = size * (0.7 + 0.5 * fract(x * z * 1.1));
+    let xf = xf_at(Vec3::new(x, ry * 0.4, z), 0.0, fract(x * 5.0) * 6.28, 0.0);
+    add_ellipsoid(scene, xf, rx, ry, rz, rock_mat);
+}
+
+pub fn add_desert_dressing(scene: &mut Scene) {
+    let mut i = 0;
+    while i < 6 {
+        let t = i as f64 / 6.0;
+        let angle = t * 2.0 * PI;
+        let radius = 8.0 + 4.0 * fract(t * 7.3);
+        let cx = radius * angle.cos();
+        let cz = radius * angle.sin();
+        let h = 2.5 + 1.5 * fract(t * 11.0);
+        add_saguaro(scene, cx, cz, h);
+        i += 1;
+    }
+
+    let mut j = 0;
+    while j < 5 {
+        let t = j as f64 / 5.0;
+        let px = -12.0 + t * 24.0;
+        let pz = -6.0 + 2.0 * fract(t * 3.1);
+        add_telegraph_pole(scene, px, pz, 5.0 + 0.5 * fract(t * 9.0));
+        j += 1;
+    }
+
+    let mut k = 0;
+    while k < 10 {
+        let t = k as f64 / 10.0;
+        let a = t * 2.0 * PI + 1.0;
+        let r = 5.0 + 10.0 * fract(t * 13.7);
+        let bx = r * a.cos();
+        let bz = r * a.sin();
+        let sz = 0.4 + 1.2 * fract(t * 5.3);
+        add_canyon_boulder(scene, bx, bz, sz);
+        k += 1;
+    }
+}

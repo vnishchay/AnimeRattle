@@ -1,0 +1,91 @@
+// AnimeRattle AI-Native Module: c19_prop_magnifier (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_prop_magnifier(scene: &mut Scene, hand_xf: Xform) {
+    // --- Handle (dark wood / rubber grip) ---
+    let handle_mat = pbr(Color::new(0.18, 0.12, 0.08), 0.7, 0.0, 0);
+    let handle_xf = xf_child(hand_xf, Vec3::new(0.0, -0.55, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, handle_xf, 0.08, 0.7, 0.08, handle_mat);
+
+    // --- Handle grip rings ---
+    let grip_mat = pbr(Color::new(0.3, 0.25, 0.15), 0.5, 0.3, 0);
+    let mut gi = 0;
+    while gi < 4 {
+        let gy = -0.35 - gi as f64 * 0.15;
+        let ring_xf = xf_child(hand_xf, Vec3::new(0.0, gy, 0.0), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, ring_xf, 0.06, 0.025, 0.06, grip_mat);
+        gi += 1;
+    }
+
+    // --- Metal ferrule (connector between handle and rim) ---
+    let ferrule_mat = pbr(Color::new(0.75, 0.72, 0.65), 0.25, 0.9, 0);
+    let ferrule_xf = xf_child(hand_xf, Vec3::new(0.0, -0.18, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ferrule_xf, 0.07, 0.1, 0.07, ferrule_mat);
+
+    // --- Outer rim (metal ring) ---
+    let rim_mat = pbr(Color::new(0.8, 0.78, 0.7), 0.2, 0.95, 0);
+    let rim_center = xf_child(hand_xf, Vec3::new(0.0, 0.35, 0.0), 0.0, 0.0, 0.0);
+    let rim_radius = 0.42;
+    let rim_thick = 0.04;
+    let segs = 28;
+    let mut si = 0;
+    while si < segs {
+        let a = 2.0 * PI * si as f64 / segs as f64;
+        let cx = rim_radius * f64::cos(a);
+        let cy = rim_radius * f64::sin(a);
+        let seg_xf = xf_child(rim_center, Vec3::new(cx, cy, 0.0), 0.0, 0.0, a);
+        add_ellipsoid(scene, seg_xf, rim_thick, rim_thick, rim_thick, rim_mat);
+        si += 1;
+    }
+
+    // --- Inner rim accent (thin bright ring) ---
+    let inner_rim_mat = pbr(Color::new(0.9, 0.88, 0.8), 0.15, 0.95, 0);
+    let inner_r = 0.37;
+    let mut si2 = 0;
+    while si2 < segs {
+        let a = 2.0 * PI * si2 as f64 / segs as f64;
+        let cx = inner_r * f64::cos(a);
+        let cy = inner_r * f64::sin(a);
+        let seg_xf = xf_child(rim_center, Vec3::new(cx, cy, 0.0), 0.0, 0.0, a);
+        add_ellipsoid(scene, seg_xf, 0.018, 0.018, 0.018, inner_rim_mat);
+        si2 += 1;
+    }
+
+    // --- Glass lens (transparent-ish, slight blue tint, emissive glow) ---
+    let lens_mat = PBRMaterial::new(Color::new(0.85, 0.92, 1.0))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.3, 0.5, 0.9), 0.6)
+        .with_pattern(0);
+    let lens_xf = xf_child(hand_xf, Vec3::new(0.0, 0.35, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, lens_xf, 0.35, 0.35, 0.03, lens_mat);
+
+    // --- Glow highlight on lens (small bright spot) ---
+    let glow_mat = PBRMaterial::new(Color::new(1.0, 1.0, 1.0))
+        .with_roughness(0.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.6, 0.8, 1.0), 1.5)
+        .with_pattern(0);
+    let glow_xf = xf_child(hand_xf, Vec3::new(0.12, 0.48, 0.04), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, glow_xf, 0.06, 0.06, 0.01, glow_mat);
+
+    // --- 2D outline ring (dark silhouette edge for char2d readability) ---
+    let outline_mat = pbr(Color::new(0.05, 0.05, 0.08), 0.9, 0.0, 0);
+    let out_r = 0.46;
+    let mut oi = 0;
+    while oi < segs {
+        let a = 2.0 * PI * oi as f64 / segs as f64;
+        let cx = out_r * f64::cos(a);
+        let cy = out_r * f64::sin(a);
+        let seg_xf = xf_child(rim_center, Vec3::new(cx, cy, 0.0), 0.0, 0.0, a);
+        add_ellipsoid(scene, seg_xf, 0.022, 0.022, 0.022, outline_mat);
+        oi += 1;
+    }
+
+    // --- Small point light at lens center for glow effect ---
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.35, 0.1),
+        color: Color::new(0.4, 0.6, 1.0),
+        intensity: 2.5,
+    });
+}

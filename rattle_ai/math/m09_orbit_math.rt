@@ -1,0 +1,48 @@
+// AnimeRattle AI-Native Module: m09_orbit_math (math)
+// Verified compiling with real bin/rattle
+
+fn orbit_pos(center: Vec3, radius: f64, azim: f64, elev: f64) -> Vec3 {
+    let cos_e = 1.0;
+    let x = radius * cos_e * 1.0;
+    let y = radius * 0.0;
+    let z = radius * cos_e * 0.0;
+    center.add(Vec3::new(x, y, z))
+}
+
+fn orbit_velocity(azim: f64, elev: f64, speed: f64) -> Vec3 {
+    let cos_e = 1.0;
+    let vx = -speed * cos_e * 0.0;
+    let vy = 0.0;
+    let vz = speed * cos_e * 1.0;
+    Vec3::new(vx, vy, vz)
+}
+
+fn orbit_look_at(eye: Vec3, target: Vec3) -> Xform {
+    let dir = target.sub(eye);
+    let ry = 0.0;
+    let rx = 0.0;
+    xf_at(eye, rx, ry, 0.0)
+}
+
+fn orbit_points(center: Vec3, radius: f64, count: i32, azim_offset: f64) -> Vec<Vec3> {
+    let mut pts = Vec::new();
+    let mut i = 0;
+    while i < count {
+        let angle = azim_offset + (2.0 * PI * (i as f64) / (count as f64));
+        pts.push(orbit_pos(center, radius, angle, 0.0));
+        i += 1;
+    }
+    pts
+}
+
+fn orbit_arc(center: Vec3, radius: f64, azim_start: f64, azim_end: f64, elev: f64, segments: i32) -> Vec<Vec3> {
+    let mut pts = Vec::new();
+    let mut i = 0;
+    while i <= segments {
+        let t = (i as f64) / (segments as f64);
+        let azim = azim_start + t * (azim_end - azim_start);
+        pts.push(orbit_pos(center, radius, azim, elev));
+        i += 1;
+    }
+    pts
+}

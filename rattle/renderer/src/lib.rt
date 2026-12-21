@@ -1,0 +1,2355 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! CPU path tracer and Three.js-compatible renderer facade.
+//!
+//! Contents:
+//!   * `PathTracerConfig` - sampling, bounces, denoise and tone-map settings;
+//!   * `FrameBuffer` - linear HDR RGBA image with PPM / RGB24 writers;
+//!   * `RenderPass` + `RenderPassKind` - declarative render graph description;
+//!   * `AcEsToneMapper` - ACES filmic filmic curve (Narkowicz fit);
+//!   * `ATrousDenoiser` - edge-avoiding a-trous wavelet denoiser with normal,
+//!     position and colour edge-stopping weights;
+//!   * `RenderScene`, `SceneIR` - renderable scene bundle and JSON export;
+//!   * `Renderer` - WebGLRenderer-compatible API (`set_size`, `set_pixel_ratio`,
+//!     `set_clear_color`, `render`, `dispose`) plus `render_orthographic`.
+
+#![dialect(Rust)]
+
+use std::io::Write;
+use std::f64::consts::PI;
+use rattle_math::{Box3, Color, Ray, Vec2, Vec3, clamp, lerp};
+use rattle_math::linear_to_srgb;
+use rattle_core::{Environment, Fog, FogMode, Scene};
+use rattle_geometry::Mesh;
+use rattle_materials::{Material, Side};
+use rattle_cameras::{OrthographicCamera, PerspectiveCamera};
+use rattle_lights::{Light, StudioEnvironment};
+use rattle_accel::{Bvh, Hit, Triangle};
+
+const TAU: f64 = 6.283185307179586;
+
+fn text_from(value: &str) -> String {
+    let mut text = String::new();
+    text.push_str(value);
+    text
+}
+
+fn clamp01(value: f64) -> f64 {
+    clamp(value, 0.0, 1.0)
+}
+
+fn max_component(color: Color) -> f64 {
+    color.r.max(color.g).max(color.b)
+}
+
+fn clamp_color(color: Color, limit: f64) -> Color {
+    if limit <= 0.0 {
+        return color;
+    }
+    Color::linear(
+        clamp(color.r, 0.0, limit),
+        clamp(color.g, 0.0, limit),
+        clamp(color.b, 0.0, limit),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// PathTracerConfig
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct PathTracerConfig {
+    pub width: u32,
+    pub height: u32,
+    pub samples_per_pixel: u32,
+    pub max_bounces: u32,
+    pub russian_roulette_start: u32,
+    /// 0 disables indirect clamping.
+    pub clamp_indirect: f64,
+    pub exposure: f64,
+    pub denoise: bool,
+    pub tone_map: bool,
+    pub use_bvh: bool,
+    pub seed: u64,
+    pub adaptive_sampling: bool,
+    pub adaptive_threshold: f64,
+    pub tile_size: u32,
+    pub threads: u32,
+}
+
+impl PathTracerConfig {
+    pub fn new(width: u32, height: u32) -> Self {
+        PathTracerConfig {
+            width,
+            height,
+            samples_per_pixel: 16,
+            max_bounces: 4,
+            russian_roulette_start: 3,
+            clamp_indirect: 10.0,
+            exposure: 1.0,
+            denoise: true,
+            tone_map: true,
+            use_bvh: true,
+            seed: 0x5eed_1234_abcd_ef01,
+            adaptive_sampling: false,
+            adaptive_threshold: 0.05,
+            tile_size: 16,
+            threads: 1,
+        }
+    }
+
+    pub fn with_samples(mut self, samples_per_pixel: u32) -> Self {
+        self.samples_per_pixel = if samples_per_pixel < 1 { 1 } else { samples_per_pixel };
+        self
+    }
+
+    pub fn with_bounces(mut self, max_bounces: u32) -> Self {
+        self.max_bounces = if max_bounces < 1 { 1 } else { max_bounces };
+        self
+    }
+
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
+    }
+
+    pub fn with_denoise(mut self, denoise: bool) -> Self {
+        self.denoise = denoise;
+        self
+    }
+
+    pub fn with_tone_map(mut self, tone_map: bool) -> Self {
+        self.tone_map = tone_map;
+        self
+    }
+
+    pub fn with_exposure(mut self, exposure: f64) -> Self {
+        self.exposure = exposure.max(0.0);
+        self
+    }
+
+    pub fn pixel_count(&self) -> usize {
+        (self.width as usize) * (self.height as usize)
+    }
+
+    pub fn validate(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self.samples_per_pixel > 0
+            && self.max_bounces > 0
+            && self.exposure >= 0.0
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FrameBuffer
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct FrameBuffer {
+    pub width: u32,
+    pub height: u32,
+    /// Linear RGBA pixels, row-major from the top-left.
+    pub pixels: Vec<[f64; 4]>,
+}
+
+impl FrameBuffer {
+    pub fn new(width: u32, height: u32) -> Self {
+        let count = (width as usize) * (height as usize);
+        let mut pixels = Vec::with_capacity(count);
+        for _ in 0..count {
+            pixels.push([0.0, 0.0, 0.0, 1.0]);
+        }
+        FrameBuffer { width, height, pixels }
+    }
+
+    pub fn filled(width: u32, height: u32, color: Color) -> Self {
+        let count = (width as usize) * (height as usize);
+        let mut pixels = Vec::with_capacity(count);
+        for _ in 0..count {
+            pixels.push([color.r, color.g, color.b, 1.0]);
+        }
+        FrameBuffer { width, height, pixels }
+    }
+
+    pub fn pixel_count(&self) -> usize {
+        (self.width as usize) * (self.height as usize)
+    }
+
+    pub fn region(&mut self, x: usize, y: usize) -> [f64; 4] {
+        let index = y * (self.width as usize) + x;
+        self.pixels[index]
+    }
+
+    pub fn get(&self, x: usize, y: usize) -> [f64; 4] {
+        let index = y * (self.width as usize) + x;
+        self.pixels[index]
+    }
+
+    pub fn set(&mut self, x: usize, y: usize, pixel: [f64; 4]) {
+        let index = y * (self.width as usize) + x;
+        self.pixels[index] = pixel;
+    }
+
+    pub fn set_color(&mut self, x: usize, y: usize, color: Color, alpha: f64) {
+        let index = y * (self.width as usize) + x;
+        self.pixels[index] = [color.r, color.g, color.b, alpha];
+    }
+
+    pub fn get_color(&self, x: usize, y: usize) -> Color {
+        let pixel = self.get(x, y);
+        Color::linear(pixel[0], pixel[1], pixel[2])
+    }
+
+    pub fn clear(&mut self, color: Color) {
+        for i in 0..self.pixels.len() {
+            self.pixels[i] = [color.r, color.g, color.b, 1.0];
+        }
+    }
+
+    /// Tone-mapped pixels converted to sRGB 8-bit RGB.
+    pub fn to_rgb8(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.pixels.len() * 3);
+        for pixel in &self.pixels {
+            let color = Color::linear(pixel[0], pixel[1], pixel[2]);
+            let rgb = color.srgb_u8();
+            out.push(rgb[0]);
+            out.push(rgb[1]);
+            out.push(rgb[2]);
+        }
+        out
+    }
+
+    /// Linear pixels converted directly to 8-bit RGB without sRGB encoding.
+    pub fn to_linear_rgb8(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.pixels.len() * 3);
+        for pixel in &self.pixels {
+            out.push(to_byte(pixel[0]));
+            out.push(to_byte(pixel[1]));
+            out.push(to_byte(pixel[2]));
+        }
+        out
+    }
+
+    pub fn write_rgb24<W: Write>(&self, out: &mut W) {
+        let buffer = self.to_rgb8();
+        out.write_all(&buffer).unwrap();
+    }
+
+    pub fn write_ppm<W: Write>(&self, out: &mut W) {
+        let header = format!("P6 {} {} 255\n", self.width, self.height);
+        out.write_all(header.as_bytes()).unwrap();
+        self.write_rgb24(out);
+    }
+}
+
+fn to_byte(channel: f64) -> u8 {
+    let scaled = (clamp01(channel) * 255.0 + 0.5).floor();
+    if scaled < 0.0 {
+        0
+    } else if scaled > 255.0 {
+        255
+    } else {
+        scaled as u8
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RenderPass
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+pub enum RenderPassKind {
+    Opaque,
+    Transparent,
+    ShadowMap,
+    DirectLighting,
+    PathTrace,
+    Denoise,
+    ToneMap,
+    Composite,
+}
+
+impl RenderPassKind {
+    pub fn name(&self) -> &'static str {
+        match self {
+            RenderPassKind::Opaque => "opaque",
+            RenderPassKind::Transparent => "transparent",
+            RenderPassKind::ShadowMap => "shadow_map",
+            RenderPassKind::DirectLighting => "direct_lighting",
+            RenderPassKind::PathTrace => "path_trace",
+            RenderPassKind::Denoise => "denoise",
+            RenderPassKind::ToneMap => "tone_map",
+            RenderPassKind::Composite => "composite",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct RenderPass {
+    pub name: String,
+    pub kind: RenderPassKind,
+    pub inputs: Vec<String>,
+    pub outputs: Vec<String>,
+    pub samples: u32,
+    pub enabled: bool,
+    pub order: u32,
+}
+
+impl RenderPass {
+    pub fn new(name: &str, kind: RenderPassKind, order: u32) -> Self {
+        RenderPass {
+            name: text_from(name),
+            kind,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            samples: 1,
+            enabled: true,
+            order,
+        }
+    }
+
+    pub fn with_samples(mut self, samples: u32) -> Self {
+        self.samples = if samples < 1 { 1 } else { samples };
+        self
+    }
+
+    pub fn with_io(mut self, inputs: Vec<String>, outputs: Vec<String>) -> Self {
+        self.inputs = inputs;
+        self.outputs = outputs;
+        self
+    }
+
+    pub fn enable(&mut self) {
+        self.enabled = true;
+    }
+
+    pub fn disable(&mut self) {
+        self.enabled = false;
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Default render graph for the current configuration.
+    pub fn standard_passes(config: &PathTracerConfig) -> Vec<RenderPass> {
+        vec![
+            RenderPass::new("geometry", RenderPassKind::Opaque, 0)
+                .with_io(Vec::new(), vec![text_from("gbuffer")]),
+            RenderPass::new("shadow_atlas", RenderPassKind::ShadowMap, 1)
+                .with_io(vec![text_from("gbuffer")], vec![text_from("shadow_maps")]),
+            RenderPass::new("direct", RenderPassKind::DirectLighting, 2)
+                .with_io(
+                    vec![text_from("gbuffer"), text_from("shadow_maps")],
+                    vec![text_from("direct_radiance")],
+                ),
+            RenderPass::new("path_trace", RenderPassKind::PathTrace, 3)
+                .with_samples(config.samples_per_pixel)
+                .with_io(
+                    vec![text_from("gbuffer"), text_from("direct_radiance")],
+                    vec![text_from("hdr_color")],
+                ),
+            RenderPass::new("denoise", RenderPassKind::Denoise, 4)
+                .with_io(vec![text_from("hdr_color")], vec![text_from("denoised_color")]),
+            RenderPass::new("tone_map", RenderPassKind::ToneMap, 5)
+                .with_io(vec![text_from("denoised_color")], vec![text_from("ldr_color")]),
+            RenderPass::new("composite", RenderPassKind::Composite, 6)
+                .with_io(vec![text_from("ldr_color")], vec![text_from("output")]),
+        ]
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AcEsToneMapper
+// ---------------------------------------------------------------------------
+
+/// ACES filmic tone mapping using the Narkowicz curve fit:
+/// `f(x) = (x (2.51 x + 0.03)) / (x (2.43 x + 0.59) + 0.14)`.
+#[derive(Clone, Copy)]
+pub struct AcEsToneMapper {
+    pub exposure: f64,
+    pub white_point: f64,
+    pub enabled: bool,
+}
+
+impl AcEsToneMapper {
+    pub fn new(exposure: f64) -> Self {
+        AcEsToneMapper { exposure: exposure.max(0.0), white_point: 16.0, enabled: true }
+    }
+
+    pub fn default_mapper() -> Self {
+        AcEsToneMapper::new(1.0)
+    }
+
+    /// Tone maps one linear channel into `[0, 1]`.
+    pub fn map_channel(&self, value: f64) -> f64 {
+        if !self.enabled {
+            return clamp01(value * self.exposure);
+        }
+        let x = (value * self.exposure).max(0.0);
+        let numerator = x * (2.51 * x + 0.03);
+        let denominator = x * (2.43 * x + 0.59) + 0.14;
+        let mapped = numerator / denominator.max(1e-12);
+        clamp01(mapped)
+    }
+
+    pub fn map_color(&self, color: Color) -> Color {
+        Color::linear(
+            self.map_channel(color.r),
+            self.map_channel(color.g),
+            self.map_channel(color.b),
+        )
+    }
+
+    /// Maps to display sRGB channels (0..1).
+    pub fn map_to_srgb(&self, color: Color) -> [f64; 3] {
+        let mapped = self.map_color(color);
+        [
+            linear_to_srgb(mapped.r),
+            linear_to_srgb(mapped.g),
+            linear_to_srgb(mapped.b),
+        ]
+    }
+
+    pub fn apply_to_buffer(&self, buffer: &mut FrameBuffer) {
+        for i in 0..buffer.pixels.len() {
+            let pixel = buffer.pixels[i];
+            let mapped = self.map_color(Color::linear(pixel[0], pixel[1], pixel[2]));
+            buffer.pixels[i] = [mapped.r, mapped.g, mapped.b, pixel[3]];
+        }
+    }
+
+    pub fn apply_to_rgb(&self, values: &mut [f64]) {
+        for i in 0..values.len() {
+            values[i] = self.map_channel(values[i]);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ATrousDenoiser
+// ---------------------------------------------------------------------------
+
+/// Edge-avoiding a-trous wavelet denoiser.
+///
+/// Each iteration applies a 5x5 Gaussian-like kernel (`1 4 6 4 1 / 16`
+/// separable) with step size `1, 2, 4, ...`, weighting each neighbour by
+/// colour, luminance, normal and position differences.
+#[derive(Clone)]
+pub struct ATrousDenoiser {
+    pub iterations: u32,
+    pub sigma_color: f64,
+    pub sigma_luminance: f64,
+    pub sigma_normal: f64,
+    pub sigma_position: f64,
+    pub step_scale: u32,
+    pub enabled: bool,
+}
+
+fn atrous_kernel(index: i32) -> f64 {
+    if index == -2 || index == 2 {
+        0.0625
+    } else if index == -1 || index == 1 {
+        0.25
+    } else {
+        0.375
+    }
+}
+
+impl ATrousDenoiser {
+    pub fn new(iterations: u32) -> Self {
+        ATrousDenoiser {
+            iterations,
+            sigma_color: 0.35,
+            sigma_luminance: 0.12,
+            sigma_normal: 0.35,
+            sigma_position: 0.08,
+            step_scale: 1,
+            enabled: true,
+        }
+    }
+
+    pub fn with_sigmas(
+        mut self,
+        sigma_color: f64,
+        sigma_normal: f64,
+        sigma_position: f64,
+    ) -> Self {
+        self.sigma_color = sigma_color.max(1e-4);
+        self.sigma_normal = sigma_normal.max(1e-4);
+        self.sigma_position = sigma_position.max(1e-4);
+        self
+    }
+
+    pub fn with_luminance(mut self, sigma_luminance: f64) -> Self {
+        self.sigma_luminance = sigma_luminance.max(1e-4);
+        self
+    }
+
+    fn color_distance(c0: [f64; 4], c1: [f64; 4]) -> f64 {
+        let dr = c0[0] - c1[0];
+        let dg = c0[1] - c1[1];
+        let db = c0[2] - c1[2];
+        dr * dr + dg * dg + db * db
+    }
+
+    fn luminance_of(pixel: [f64; 4]) -> f64 {
+        0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2]
+    }
+
+    /// Colour-only denoising (no auxiliary geometry buffers).
+    pub fn denoise_color_only(&self, input: &FrameBuffer) -> FrameBuffer {
+        self.denoise(input, &[], &[])
+    }
+
+    /// Runs `iterations` a-trous passes. `normals` and `positions` may be empty
+    /// (colour-only) or hold one sample per pixel.
+    pub fn denoise(
+        &self,
+        input: &FrameBuffer,
+        normals: &[Vec3],
+        positions: &[Vec3],
+    ) -> FrameBuffer {
+        if !self.enabled || self.iterations == 0 {
+            return input.clone();
+        }
+        let width = input.width as i32;
+        let height = input.height as i32;
+        let has_normals = normals.len() >= input.pixel_count();
+        let has_positions = positions.len() >= input.pixel_count();
+        let mut current = input.clone();
+        let mut iteration = 0u32;
+        while iteration < self.iterations {
+            let base_step = if self.step_scale < 1 { 1 } else { self.step_scale };
+            let shift = if iteration > 20 { 20 } else { iteration };
+            let step = (base_step as i32) * (1i32 << shift);
+            let mut next = FrameBuffer::new(input.width, input.height);
+            let inv_color = 1.0 / (2.0 * self.sigma_color * self.sigma_color);
+            let inv_lum = 1.0 / (2.0 * self.sigma_luminance * self.sigma_luminance);
+            let inv_normal = 1.0 / (self.sigma_normal * self.sigma_normal);
+            let inv_position = 1.0 / (2.0 * self.sigma_position * self.sigma_position);
+            for y in 0..height {
+                for x in 0..width {
+                    let center = current.get(x as usize, y as usize);
+                    let center_lum = ATrousDenoiser::luminance_of(center);
+                    let center_index = (y * width + x) as usize;
+                    let center_normal = if has_normals { normals[center_index] } else { Vec3::UNIT_Y };
+                    let center_position = if has_positions { positions[center_index] } else { Vec3::ZERO };
+                    let mut sum_rgb = Color::BLACK;
+                    let mut weight_sum = 0.0;
+                    let mut ky = -2i32;
+                    while ky <= 2 {
+                        let mut kx = -2i32;
+                        while kx <= 2 {
+                            let sx = x + kx * step;
+                            let sy = y + ky * step;
+                            let nx = if sx < 0 { 0 } else if sx >= width { width - 1 } else { sx };
+                            let ny = if sy < 0 { 0 } else if sy >= height { height - 1 } else { sy };
+                            let sample = current.get(nx as usize, ny as usize);
+                            let mut weight = atrous_kernel(kx) * atrous_kernel(ky);
+                            let color_delta = ATrousDenoiser::color_distance(center, sample);
+                            weight = weight * (-color_delta * inv_color).exp();
+                            let lum_delta = ATrousDenoiser::luminance_of(sample) - center_lum;
+                            weight = weight * (-lum_delta * lum_delta * inv_lum).exp();
+                            if has_normals {
+                                let sample_index = (ny * width + nx) as usize;
+                                let n = normals[sample_index];
+                                let normal_delta = 1.0 - clamp(center_normal.dot(n), -1.0, 1.0);
+                                weight = weight * (-normal_delta * inv_normal).exp();
+                            }
+                            if has_positions {
+                                let sample_index = (ny * width + nx) as usize;
+                                let p = positions[sample_index];
+                                let pd = p.sub(center_position);
+                                weight = weight * (-pd.dot(pd) * inv_position).exp();
+                            }
+                            sum_rgb = sum_rgb.add(Color::linear(sample[0], sample[1], sample[2]).scale(weight));
+                            weight_sum = weight_sum + weight;
+                            kx = kx + 1;
+                        }
+                        ky = ky + 1;
+                    }
+                    let result = if weight_sum > 1e-12 {
+                        sum_rgb.scale(1.0 / weight_sum)
+                    } else {
+                        Color::linear(center[0], center[1], center[2])
+                    };
+                    next.set_color(x as usize, y as usize, result, center[3]);
+                }
+            }
+            current = next;
+            iteration = iteration + 1;
+        }
+        current
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Random numbers and sampling
+// ---------------------------------------------------------------------------
+
+/// Deterministic xorshift64* generator.
+pub struct Rng {
+    pub state: u64,
+}
+
+impl Rng {
+    pub fn new(seed: u64) -> Self {
+        let state = if seed == 0 { 0x9e37_79b9_7f4a_7c15 } else { seed };
+        Rng { state }
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        let mut x = self.state;
+        x = x ^ (x >> 12);
+        x = x ^ (x << 25);
+        x = x ^ (x >> 27);
+        self.state = x;
+        x.wrapping_mul(2685821657736338717)
+    }
+
+    pub fn next_u32(&mut self) -> u32 {
+        (self.next_u64() >> 32) as u32
+    }
+
+    /// Uniform in `[0, 1)`.
+    pub fn next_f64(&mut self) -> f64 {
+        ((self.next_u64() >> 11) as f64) * (1.0 / 9007199254740992.0)
+    }
+
+    pub fn next_range(&mut self, low: f64, high: f64) -> f64 {
+        low + (high - low) * self.next_f64()
+    }
+
+    /// Points on the unit sphere.
+    pub fn unit_sphere(&mut self) -> Vec3 {
+        let z = 1.0 - 2.0 * self.next_f64();
+        let phi = TAU * self.next_f64();
+        let r = (1.0 - z * z).max(0.0).sqrt();
+        Vec3::new(r * phi.cos(), r * phi.sin(), z)
+    }
+
+    /// Cosine-weighted hemisphere direction around `normal`.
+    pub fn cosine_hemisphere(&mut self, normal: Vec3) -> Vec3 {
+        let n = normal.normalize_or(Vec3::UNIT_Y);
+        let up = if n.z.abs() < 0.999 { Vec3::UNIT_Z } else { Vec3::UNIT_X };
+        let tangent = up.cross(n).normalize_or(Vec3::UNIT_X);
+        let bitangent = n.cross(tangent);
+        let r1 = self.next_f64();
+        let r2 = self.next_f64();
+        let phi = TAU * r1;
+        let sqrt_r2 = r2.sqrt();
+        let x = phi.cos() * sqrt_r2;
+        let y = phi.sin() * sqrt_r2;
+        let z = (1.0 - r2).max(0.0).sqrt();
+        tangent
+            .scale(x)
+            .add(bitangent.scale(y))
+            .add(n.scale(z))
+            .normalize_or(n)
+    }
+
+    /// GGX half-vector around `normal` with roughness in `[0, 1]`.
+    pub fn ggx_half_vector(&mut self, normal: Vec3, roughness: f64) -> Vec3 {
+        let n = normal.normalize_or(Vec3::UNIT_Y);
+        let r = clamp(roughness, 0.04, 1.0);
+        let a = r * r;
+        let a2 = a * a;
+        let r1 = self.next_f64();
+        let r2 = self.next_f64();
+        let phi = TAU * r1;
+        let cos_theta = ((1.0 - r2) / (1.0 + (a2 - 1.0) * r2).max(1e-6)).max(0.0).sqrt();
+        let sin_theta = (1.0 - cos_theta * cos_theta).max(0.0).sqrt();
+        let up = if n.z.abs() < 0.999 { Vec3::UNIT_Z } else { Vec3::UNIT_X };
+        let tangent = up.cross(n).normalize_or(Vec3::UNIT_X);
+        let bitangent = n.cross(tangent);
+        tangent
+            .scale(phi.cos() * sin_theta)
+            .add(bitangent.scale(phi.sin() * sin_theta))
+            .add(n.scale(cos_theta))
+            .normalize_or(n)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RenderScene
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct TriRecord {
+    mesh_index: usize,
+    uv0: Vec2,
+    uv1: Vec2,
+    uv2: Vec2,
+    has_uv: bool,
+}
+
+/// A scene ready for rendering: core scene settings plus meshes and lights.
+pub struct RenderScene {
+    pub scene: Scene,
+    pub meshes: Vec<Mesh>,
+    pub lights: Vec<Light>,
+}
+
+impl RenderScene {
+    pub fn new() -> Self {
+        RenderScene { scene: Scene::new(), meshes: Vec::new(), lights: Vec::new() }
+    }
+
+    pub fn with_scene(scene: Scene) -> Self {
+        RenderScene { scene, meshes: Vec::new(), lights: Vec::new() }
+    }
+
+    pub fn add_mesh(&mut self, mesh: Mesh) -> &mut Self {
+        self.meshes.push(mesh);
+        self
+    }
+
+    pub fn add_light(&mut self, light: Light) -> &mut Self {
+        self.lights.push(light);
+        self
+    }
+
+    pub fn set_background(&mut self, color: Color) {
+        self.scene.set_background(color);
+    }
+
+    pub fn set_fog(&mut self, fog: Fog) {
+        self.scene.set_fog(fog);
+    }
+
+    pub fn set_environment(&mut self, environment: Environment) {
+        self.scene.set_environment(environment);
+    }
+
+    pub fn apply_studio(&mut self, studio: &StudioEnvironment) {
+        self.scene.set_background(studio.background);
+        for light in studio.lights() {
+            self.lights.push(light);
+        }
+    }
+
+    pub fn mesh_count(&self) -> usize {
+        self.meshes.len()
+    }
+
+    pub fn light_count(&self) -> usize {
+        self.lights.len()
+    }
+
+    pub fn bounds(&self) -> Box3 {
+        let mut bounds = Box3::empty();
+        for mesh in &self.meshes {
+            if mesh.visible {
+                bounds.expand_by_box(mesh.bounding_box());
+            }
+        }
+        bounds
+    }
+
+    pub fn triangulate(&self) -> Vec<Triangle> {
+        let mut triangles = Vec::new();
+        for mesh in &self.meshes {
+            if !mesh.visible {
+                continue;
+            }
+            let matrix = mesh.local_matrix();
+            let geometry = &mesh.geometry;
+            let count = geometry.triangle_count();
+            for t in 0..count {
+                let (a, b, c) = geometry.triangle_positions(t);
+                triangles.push(Triangle::new(
+                    matrix.transform_point(a),
+                    matrix.transform_point(b),
+                    matrix.transform_point(c),
+                ));
+            }
+        }
+        triangles
+    }
+
+    pub fn build_bvh(&self) -> Bvh {
+        let triangles = self.triangulate();
+        Bvh::build(triangles.as_slice())
+    }
+}
+
+fn collect_triangles(scene: &RenderScene) -> (Vec<Triangle>, Vec<TriRecord>) {
+    let mut triangles = Vec::new();
+    let mut records = Vec::new();
+    for mesh_index in 0..scene.meshes.len() {
+        let mesh = &scene.meshes[mesh_index];
+        if !mesh.visible {
+            continue;
+        }
+        let matrix = mesh.local_matrix();
+        let geometry = &mesh.geometry;
+        let has_uv = !geometry.uvs.is_empty();
+        let count = geometry.triangle_count();
+        for t in 0..count {
+            let (ia, ib, ic) = geometry.triangle_indices(t);
+            let pa = matrix.transform_point(geometry.position_at(ia as usize));
+            let pb = matrix.transform_point(geometry.position_at(ib as usize));
+            let pc = matrix.transform_point(geometry.position_at(ic as usize));
+            triangles.push(Triangle::new(pa, pb, pc));
+            records.push(TriRecord {
+                mesh_index,
+                uv0: if has_uv { geometry.uv_at(ia as usize) } else { Vec2::ZERO },
+                uv1: if has_uv { geometry.uv_at(ib as usize) } else { Vec2::ZERO },
+                uv2: if has_uv { geometry.uv_at(ic as usize) } else { Vec2::ZERO },
+                has_uv,
+            });
+        }
+    }
+    (triangles, records)
+}
+
+// ---------------------------------------------------------------------------
+// SceneIR (structured scene description + JSON export)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct EnvironmentIR {
+    pub name: String,
+    pub intensity: f64,
+    pub rotation: f64,
+    pub tint: [f64; 3],
+}
+
+#[derive(Clone)]
+pub struct FogIR {
+    pub mode: String,
+    pub color: [f64; 3],
+    pub near: f64,
+    pub far: f64,
+    pub density: f64,
+}
+
+#[derive(Clone)]
+pub struct CameraIR {
+    pub kind: String,
+    pub fov: f64,
+    pub aspect: f64,
+    pub near: f64,
+    pub far: f64,
+    pub aperture: f64,
+    pub focus_dist: f64,
+    pub position: [f64; 3],
+    pub target: [f64; 3],
+    pub up: [f64; 3],
+    pub projection: [f64; 16],
+    pub view: [f64; 16],
+}
+
+#[derive(Clone)]
+pub struct BoundsIR {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
+
+#[derive(Clone)]
+pub struct MaterialIR {
+    pub kind: String,
+    pub color: [f64; 3],
+    pub roughness: f64,
+    pub metalness: f64,
+    pub emissive: [f64; 3],
+    pub emissive_intensity: f64,
+    pub bump_scale: f64,
+    pub opacity: f64,
+    pub transparent: bool,
+    pub side: String,
+    pub wireframe: bool,
+    pub transmission: f64,
+    pub ior: f64,
+    pub clearcoat: f64,
+    pub attenuation_color: [f64; 3],
+    pub attenuation_distance: f64,
+    pub subsurface: f64,
+}
+
+#[derive(Clone)]
+pub struct MeshIR {
+    pub name: String,
+    pub transform: [f64; 16],
+    pub bounds: BoundsIR,
+    pub positions: Vec<f64>,
+    pub normals: Vec<f64>,
+    pub uvs: Vec<f64>,
+    pub indices: Vec<u32>,
+    pub material: MaterialIR,
+}
+
+#[derive(Clone)]
+pub struct LightIR {
+    pub kind: String,
+    pub color: [f64; 3],
+    pub ground_color: [f64; 3],
+    pub intensity: f64,
+    pub position: [f64; 3],
+    pub direction: [f64; 3],
+    pub target: [f64; 3],
+    pub angle: f64,
+    pub penumbra: f64,
+    pub width: f64,
+    pub height: f64,
+    pub distance: f64,
+    pub decay: f64,
+    pub cast_shadow: bool,
+    pub two_sided: bool,
+}
+
+#[derive(Clone)]
+pub struct RenderIR {
+    pub width: u32,
+    pub height: u32,
+    pub samples_per_pixel: u32,
+    pub max_bounces: u32,
+    pub exposure: f64,
+    pub denoise: bool,
+    pub tone_map: bool,
+    pub use_bvh: bool,
+    pub seed: u64,
+    pub clamp_indirect: f64,
+}
+
+#[derive(Clone)]
+pub struct SceneIR {
+    pub version: String,
+    pub name: String,
+    pub background: [f64; 3],
+    pub background_intensity: f64,
+    pub fog: Option<FogIR>,
+    pub environment: Option<EnvironmentIR>,
+    pub camera: Option<CameraIR>,
+    pub meshes: Vec<MeshIR>,
+    pub lights: Vec<LightIR>,
+    pub render: RenderIR,
+}
+
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::FrontSide => "front",
+        Side::BackSide => "back",
+        Side::DoubleSide => "double",
+    }
+}
+
+impl MaterialIR {
+    pub fn from_material(material: &Material) -> Self {
+        match material {
+            Material::Basic(m) => MaterialIR {
+                kind: text_from("basic"),
+                color: m.color.to_linear(),
+                roughness: 1.0,
+                metalness: 0.0,
+                emissive: [0.0, 0.0, 0.0],
+                emissive_intensity: 1.0,
+                bump_scale: 0.0,
+                opacity: m.opacity,
+                transparent: m.transparent,
+                side: text_from(side_name(m.side)),
+                wireframe: m.wireframe,
+                transmission: 0.0,
+                ior: 1.5,
+                clearcoat: 0.0,
+                attenuation_color: [1.0, 1.0, 1.0],
+                attenuation_distance: 1.0,
+                subsurface: 0.0,
+            },
+            Material::Standard(m) => MaterialIR {
+                kind: text_from("standard"),
+                color: m.color.to_linear(),
+                roughness: m.roughness,
+                metalness: m.metalness,
+                emissive: m.emissive.to_linear(),
+                emissive_intensity: m.emissive_intensity,
+                bump_scale: m.bump_scale,
+                opacity: m.opacity,
+                transparent: m.transparent,
+                side: text_from(side_name(m.side)),
+                wireframe: m.wireframe,
+                transmission: 0.0,
+                ior: 1.5,
+                clearcoat: 0.0,
+                attenuation_color: [1.0, 1.0, 1.0],
+                attenuation_distance: 1.0,
+                subsurface: 0.0,
+            },
+            Material::Physical(m) => MaterialIR {
+                kind: text_from("physical"),
+                color: m.color.to_linear(),
+                roughness: m.roughness,
+                metalness: m.metalness,
+                emissive: m.emissive.to_linear(),
+                emissive_intensity: m.emissive_intensity,
+                bump_scale: m.bump_scale,
+                opacity: m.opacity,
+                transparent: m.transparent,
+                side: text_from(side_name(m.side)),
+                wireframe: m.wireframe,
+                transmission: m.transmission,
+                ior: m.ior,
+                clearcoat: m.clearcoat,
+                attenuation_color: m.attenuation_color.to_linear(),
+                attenuation_distance: m.attenuation_distance,
+                subsurface: m.subsurface,
+            },
+        }
+    }
+}
+
+impl MeshIR {
+    pub fn from_mesh(mesh: &Mesh) -> Self {
+        let bounds = mesh.bounding_box();
+        let min = if bounds.is_empty() { Vec3::ZERO } else { bounds.min };
+        let max = if bounds.is_empty() { Vec3::ZERO } else { bounds.max };
+        MeshIR {
+            name: mesh.name.clone(),
+            transform: mesh.local_matrix().elements,
+            bounds: BoundsIR { min: min.to_array(), max: max.to_array() },
+            positions: mesh.geometry.positions.clone(),
+            normals: mesh.geometry.normals.clone(),
+            uvs: mesh.geometry.uvs.clone(),
+            indices: mesh.geometry.indices.clone(),
+            material: MaterialIR::from_material(&mesh.material),
+        }
+    }
+}
+
+impl LightIR {
+    pub fn from_light(light: &Light) -> Self {
+        match light {
+            Light::Directional(l) => LightIR {
+                kind: text_from("directional"),
+                color: l.color.to_linear(),
+                ground_color: [0.0, 0.0, 0.0],
+                intensity: l.intensity,
+                position: l.position.to_array(),
+                direction: l.travel_direction().to_array(),
+                target: Vec3::ZERO.to_array(),
+                angle: 0.0,
+                penumbra: 0.0,
+                width: 0.0,
+                height: 0.0,
+                distance: 0.0,
+                decay: 0.0,
+                cast_shadow: l.cast_shadow,
+                two_sided: false,
+            },
+            Light::Point(l) => LightIR {
+                kind: text_from("point"),
+                color: l.color.to_linear(),
+                ground_color: [0.0, 0.0, 0.0],
+                intensity: l.intensity,
+                position: l.position.to_array(),
+                direction: [0.0, -1.0, 0.0],
+                target: Vec3::ZERO.to_array(),
+                angle: 0.0,
+                penumbra: 0.0,
+                width: 0.0,
+                height: 0.0,
+                distance: l.distance,
+                decay: l.decay,
+                cast_shadow: l.cast_shadow,
+                two_sided: false,
+            },
+            Light::Spot(l) => LightIR {
+                kind: text_from("spot"),
+                color: l.color.to_linear(),
+                ground_color: [0.0, 0.0, 0.0],
+                intensity: l.intensity,
+                position: l.position.to_array(),
+                direction: l.travel_direction().to_array(),
+                target: l.target.to_array(),
+                angle: l.angle,
+                penumbra: l.penumbra,
+                width: 0.0,
+                height: 0.0,
+                distance: l.distance,
+                decay: l.decay,
+                cast_shadow: l.cast_shadow,
+                two_sided: false,
+            },
+            Light::RectArea(l) => LightIR {
+                kind: text_from("rect_area"),
+                color: l.color.to_linear(),
+                ground_color: [0.0, 0.0, 0.0],
+                intensity: l.intensity,
+                position: l.position.to_array(),
+                direction: l.normal().to_array(),
+                target: l.target.to_array(),
+                angle: 0.0,
+                penumbra: 0.0,
+                width: l.width,
+                height: l.height,
+                distance: 0.0,
+                decay: 2.0,
+                cast_shadow: l.cast_shadow,
+                two_sided: l.two_sided,
+            },
+            Light::Hemisphere(l) => LightIR {
+                kind: text_from("hemisphere"),
+                color: l.sky_color.to_linear(),
+                ground_color: l.ground_color.to_linear(),
+                intensity: l.intensity,
+                position: l.position.to_array(),
+                direction: l.up.normalize_or(Vec3::UNIT_Y).to_array(),
+                target: Vec3::ZERO.to_array(),
+                angle: 0.0,
+                penumbra: 0.0,
+                width: 0.0,
+                height: 0.0,
+                distance: 0.0,
+                decay: 0.0,
+                cast_shadow: false,
+                two_sided: false,
+            },
+        }
+    }
+}
+
+impl CameraIR {
+    pub fn from_perspective(camera: &PerspectiveCamera) -> Self {
+        CameraIR {
+            kind: text_from("perspective"),
+            fov: camera.fov,
+            aspect: camera.aspect,
+            near: camera.near,
+            far: camera.far,
+            aperture: camera.aperture,
+            focus_dist: camera.focus_dist,
+            position: camera.position.to_array(),
+            target: camera.target.to_array(),
+            up: camera.up.to_array(),
+            projection: camera.projection_matrix().elements,
+            view: camera.view_matrix().elements,
+        }
+    }
+
+    pub fn from_orthographic(camera: &OrthographicCamera) -> Self {
+        CameraIR {
+            kind: text_from("orthographic"),
+            fov: 0.0,
+            aspect: camera.view_width() / camera.view_height().max(1e-6),
+            near: camera.near,
+            far: camera.far,
+            aperture: 0.0,
+            focus_dist: 0.0,
+            position: camera.position.to_array(),
+            target: camera.target.to_array(),
+            up: camera.up.to_array(),
+            projection: camera.projection_matrix().elements,
+            view: camera.view_matrix().elements,
+        }
+    }
+}
+
+impl SceneIR {
+    pub fn from_scene(
+        scene: &RenderScene,
+        camera: &PerspectiveCamera,
+        config: &PathTracerConfig,
+    ) -> Self {
+        let fog = match &scene.scene.fog {
+            Some(f) => Some(FogIR {
+                mode: text_from(match f.mode {
+                    FogMode::Linear => "linear",
+                    FogMode::Exponential => "exp2",
+                }),
+                color: f.color.to_linear(),
+                near: f.near,
+                far: f.far,
+                density: f.density,
+            }),
+            None => None,
+        };
+        let environment = match &scene.scene.environment {
+            Some(env) => Some(EnvironmentIR {
+                name: env.name.clone(),
+                intensity: env.intensity,
+                rotation: env.rotation,
+                tint: env.tint.to_linear(),
+            }),
+            None => None,
+        };
+        let mut meshes = Vec::with_capacity(scene.meshes.len());
+        for mesh in &scene.meshes {
+            meshes.push(MeshIR::from_mesh(mesh));
+        }
+        let mut lights = Vec::with_capacity(scene.lights.len());
+        for light in &scene.lights {
+            lights.push(LightIR::from_light(light));
+        }
+        SceneIR {
+            version: text_from("1.0"),
+            name: scene.scene.name.clone(),
+            background: scene.scene.background.to_linear(),
+            background_intensity: scene.scene.background_intensity,
+            fog,
+            environment,
+            camera: Some(CameraIR::from_perspective(camera)),
+            meshes,
+            lights,
+            render: RenderIR {
+                width: config.width,
+                height: config.height,
+                samples_per_pixel: config.samples_per_pixel,
+                max_bounces: config.max_bounces,
+                exposure: config.exposure,
+                denoise: config.denoise,
+                tone_map: config.tone_map,
+                use_bvh: config.use_bvh,
+                seed: config.seed,
+                clamp_indirect: config.clamp_indirect,
+            },
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        out.push_str("{\"version\":");
+        push_json_string(&mut out, &self.version);
+        out.push_str(",\"name\":");
+        push_json_string(&mut out, &self.name);
+        out.push_str(",\"background\":");
+        push_json_f64_3(&mut out, self.background);
+        out.push_str(",\"background_intensity\":");
+        push_json_f64(&mut out, self.background_intensity);
+        out.push_str(",\"fog\":");
+        match &self.fog {
+            Some(fog) => push_fog_json(&mut out, fog),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"environment\":");
+        match &self.environment {
+            Some(env) => push_environment_json(&mut out, env),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"camera\":");
+        match &self.camera {
+            Some(camera) => push_camera_json(&mut out, camera),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"meshes\":[");
+        for i in 0..self.meshes.len() {
+            if i > 0 {
+                out.push_str(",");
+            }
+            push_mesh_json(&mut out, &self.meshes[i]);
+        }
+        out.push_str("],\"lights\":[");
+        for i in 0..self.lights.len() {
+            if i > 0 {
+                out.push_str(",");
+            }
+            push_light_json(&mut out, &self.lights[i]);
+        }
+        out.push_str("],\"render\":");
+        push_render_json(&mut out, &self.render);
+        out.push_str("}");
+        out
+    }
+}
+
+fn push_json_string(out: &mut String, value: &str) {
+    out.push_str("\"");
+    for c in value.chars() {
+        if c == '"' {
+            out.push_str("\\\"");
+        } else if c == '\\' {
+            out.push_str("\\\\");
+        } else if c == '\n' {
+            out.push_str("\\n");
+        } else if c == '\r' {
+            out.push_str("\\r");
+        } else if c == '\t' {
+            out.push_str("\\t");
+        } else {
+            out.push(c);
+        }
+    }
+    out.push_str("\"");
+}
+
+fn push_json_f64(out: &mut String, value: f64) {
+    if value.is_finite() {
+        let text = format!("{value}");
+        out.push_str(&text);
+    } else {
+        out.push_str("0");
+    }
+}
+
+fn push_json_bool(out: &mut String, value: bool) {
+    if value {
+        out.push_str("true");
+    } else {
+        out.push_str("false");
+    }
+}
+
+fn push_json_u32(out: &mut String, value: u32) {
+    let text = format!("{value}");
+    out.push_str(&text);
+}
+
+fn push_json_u64(out: &mut String, value: u64) {
+    let text = format!("{value}");
+    out.push_str(&text);
+}
+
+fn push_json_f64_slice(out: &mut String, values: &[f64]) {
+    out.push_str("[");
+    for i in 0..values.len() {
+        if i > 0 {
+            out.push_str(",");
+        }
+        push_json_f64(out, values[i]);
+    }
+    out.push_str("]");
+}
+
+fn push_json_f64_vec(out: &mut String, values: &Vec<f64>) {
+    out.push_str("[");
+    for i in 0..values.len() {
+        if i > 0 {
+            out.push_str(",");
+        }
+        push_json_f64(out, values[i]);
+    }
+    out.push_str("]");
+}
+
+fn push_json_u32_vec(out: &mut String, values: &Vec<u32>) {
+    out.push_str("[");
+    for i in 0..values.len() {
+        if i > 0 {
+            out.push_str(",");
+        }
+        push_json_u32(out, values[i]);
+    }
+    out.push_str("]");
+}
+
+fn push_json_f64_3(out: &mut String, values: [f64; 3]) {
+    out.push_str("[");
+    push_json_f64(out, values[0]);
+    out.push_str(",");
+    push_json_f64(out, values[1]);
+    out.push_str(",");
+    push_json_f64(out, values[2]);
+    out.push_str("]");
+}
+
+fn push_json_f64_16(out: &mut String, values: [f64; 16]) {
+    out.push_str("[");
+    for i in 0..16 {
+        if i > 0 {
+            out.push_str(",");
+        }
+        push_json_f64(out, values[i]);
+    }
+    out.push_str("]");
+}
+
+fn push_fog_json(out: &mut String, fog: &FogIR) {
+    out.push_str("{\"mode\":");
+    push_json_string(out, &fog.mode);
+    out.push_str(",\"color\":");
+    push_json_f64_3(out, fog.color);
+    out.push_str(",\"near\":");
+    push_json_f64(out, fog.near);
+    out.push_str(",\"far\":");
+    push_json_f64(out, fog.far);
+    out.push_str(",\"density\":");
+    push_json_f64(out, fog.density);
+    out.push_str("}");
+}
+
+fn push_environment_json(out: &mut String, env: &EnvironmentIR) {
+    out.push_str("{\"name\":");
+    push_json_string(out, &env.name);
+    out.push_str(",\"intensity\":");
+    push_json_f64(out, env.intensity);
+    out.push_str(",\"rotation\":");
+    push_json_f64(out, env.rotation);
+    out.push_str(",\"tint\":");
+    push_json_f64_3(out, env.tint);
+    out.push_str("}");
+}
+
+fn push_camera_json(out: &mut String, camera: &CameraIR) {
+    out.push_str("{\"kind\":");
+    push_json_string(out, &camera.kind);
+    out.push_str(",\"fov\":");
+    push_json_f64(out, camera.fov);
+    out.push_str(",\"aspect\":");
+    push_json_f64(out, camera.aspect);
+    out.push_str(",\"near\":");
+    push_json_f64(out, camera.near);
+    out.push_str(",\"far\":");
+    push_json_f64(out, camera.far);
+    out.push_str(",\"aperture\":");
+    push_json_f64(out, camera.aperture);
+    out.push_str(",\"focus_dist\":");
+    push_json_f64(out, camera.focus_dist);
+    out.push_str(",\"position\":");
+    push_json_f64_3(out, camera.position);
+    out.push_str(",\"target\":");
+    push_json_f64_3(out, camera.target);
+    out.push_str(",\"up\":");
+    push_json_f64_3(out, camera.up);
+    out.push_str(",\"projection\":");
+    push_json_f64_16(out, camera.projection);
+    out.push_str(",\"view\":");
+    push_json_f64_16(out, camera.view);
+    out.push_str("}");
+}
+
+fn push_material_json(out: &mut String, material: &MaterialIR) {
+    out.push_str("{\"kind\":");
+    push_json_string(out, &material.kind);
+    out.push_str(",\"color\":");
+    push_json_f64_3(out, material.color);
+    out.push_str(",\"roughness\":");
+    push_json_f64(out, material.roughness);
+    out.push_str(",\"metalness\":");
+    push_json_f64(out, material.metalness);
+    out.push_str(",\"emissive\":");
+    push_json_f64_3(out, material.emissive);
+    out.push_str(",\"emissive_intensity\":");
+    push_json_f64(out, material.emissive_intensity);
+    out.push_str(",\"bump_scale\":");
+    push_json_f64(out, material.bump_scale);
+    out.push_str(",\"opacity\":");
+    push_json_f64(out, material.opacity);
+    out.push_str(",\"transparent\":");
+    push_json_bool(out, material.transparent);
+    out.push_str(",\"side\":");
+    push_json_string(out, &material.side);
+    out.push_str(",\"wireframe\":");
+    push_json_bool(out, material.wireframe);
+    out.push_str(",\"transmission\":");
+    push_json_f64(out, material.transmission);
+    out.push_str(",\"ior\":");
+    push_json_f64(out, material.ior);
+    out.push_str(",\"clearcoat\":");
+    push_json_f64(out, material.clearcoat);
+    out.push_str(",\"attenuation_color\":");
+    push_json_f64_3(out, material.attenuation_color);
+    out.push_str(",\"attenuation_distance\":");
+    push_json_f64(out, material.attenuation_distance);
+    out.push_str(",\"subsurface\":");
+    push_json_f64(out, material.subsurface);
+    out.push_str("}");
+}
+
+fn push_mesh_json(out: &mut String, mesh: &MeshIR) {
+    out.push_str("{\"name\":");
+    push_json_string(out, &mesh.name);
+    out.push_str(",\"transform\":");
+    push_json_f64_16(out, mesh.transform);
+    out.push_str(",\"bounds\":{\"min\":");
+    push_json_f64_3(out, mesh.bounds.min);
+    out.push_str(",\"max\":");
+    push_json_f64_3(out, mesh.bounds.max);
+    out.push_str("},\"positions\":");
+    push_json_f64_vec(out, &mesh.positions);
+    out.push_str(",\"normals\":");
+    push_json_f64_vec(out, &mesh.normals);
+    out.push_str(",\"uvs\":");
+    push_json_f64_vec(out, &mesh.uvs);
+    out.push_str(",\"indices\":");
+    push_json_u32_vec(out, &mesh.indices);
+    out.push_str(",\"material\":");
+    push_material_json(out, &mesh.material);
+    out.push_str("}");
+}
+
+fn push_light_json(out: &mut String, light: &LightIR) {
+    out.push_str("{\"kind\":");
+    push_json_string(out, &light.kind);
+    out.push_str(",\"color\":");
+    push_json_f64_3(out, light.color);
+    out.push_str(",\"ground_color\":");
+    push_json_f64_3(out, light.ground_color);
+    out.push_str(",\"intensity\":");
+    push_json_f64(out, light.intensity);
+    out.push_str(",\"position\":");
+    push_json_f64_3(out, light.position);
+    out.push_str(",\"direction\":");
+    push_json_f64_3(out, light.direction);
+    out.push_str(",\"target\":");
+    push_json_f64_3(out, light.target);
+    out.push_str(",\"angle\":");
+    push_json_f64(out, light.angle);
+    out.push_str(",\"penumbra\":");
+    push_json_f64(out, light.penumbra);
+    out.push_str(",\"width\":");
+    push_json_f64(out, light.width);
+    out.push_str(",\"height\":");
+    push_json_f64(out, light.height);
+    out.push_str(",\"distance\":");
+    push_json_f64(out, light.distance);
+    out.push_str(",\"decay\":");
+    push_json_f64(out, light.decay);
+    out.push_str(",\"cast_shadow\":");
+    push_json_bool(out, light.cast_shadow);
+    out.push_str(",\"two_sided\":");
+    push_json_bool(out, light.two_sided);
+    out.push_str("}");
+}
+
+fn push_render_json(out: &mut String, render: &RenderIR) {
+    out.push_str("{\"width\":");
+    push_json_u32(out, render.width);
+    out.push_str(",\"height\":");
+    push_json_u32(out, render.height);
+    out.push_str(",\"samples_per_pixel\":");
+    push_json_u32(out, render.samples_per_pixel);
+    out.push_str(",\"max_bounces\":");
+    push_json_u32(out, render.max_bounces);
+    out.push_str(",\"exposure\":");
+    push_json_f64(out, render.exposure);
+    out.push_str(",\"denoise\":");
+    push_json_bool(out, render.denoise);
+    out.push_str(",\"tone_map\":");
+    push_json_bool(out, render.tone_map);
+    out.push_str(",\"use_bvh\":");
+    push_json_bool(out, render.use_bvh);
+    out.push_str(",\"seed\":");
+    push_json_u64(out, render.seed);
+    out.push_str(",\"clamp_indirect\":");
+    push_json_f64(out, render.clamp_indirect);
+    out.push_str("}");
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+enum CameraSpec {
+    Perspective {
+        fov: f64,
+        aspect: f64,
+        position: Vec3,
+        target: Vec3,
+        up: Vec3,
+        aperture: f64,
+        focus_dist: f64,
+        zoom: f64,
+    },
+    Orthographic {
+        left: f64,
+        right: f64,
+        top: f64,
+        bottom: f64,
+        near: f64,
+        position: Vec3,
+        target: Vec3,
+        up: Vec3,
+        zoom: f64,
+    },
+}
+
+impl CameraSpec {
+    fn from_perspective(camera: &PerspectiveCamera) -> Self {
+        CameraSpec::Perspective {
+            fov: camera.fov,
+            aspect: camera.aspect,
+            position: camera.position,
+            target: camera.target,
+            up: camera.up,
+            aperture: camera.aperture,
+            focus_dist: camera.focus_dist,
+            zoom: camera.zoom,
+        }
+    }
+
+    fn from_orthographic(camera: &OrthographicCamera) -> Self {
+        CameraSpec::Orthographic {
+            left: camera.left,
+            right: camera.right,
+            top: camera.top,
+            bottom: camera.bottom,
+            near: camera.near,
+            position: camera.position,
+            target: camera.target,
+            up: camera.up,
+            zoom: camera.zoom,
+        }
+    }
+
+    fn forward(&self) -> Vec3 {
+        let (position, target) = match self {
+            CameraSpec::Perspective { position, target, .. } => (*position, *target),
+            CameraSpec::Orthographic { position, target, .. } => (*position, *target),
+        };
+        target.sub(position).normalize_or(Vec3::new(0.0, 0.0, -1.0))
+    }
+
+    fn right(&self) -> Vec3 {
+        let up = match self {
+            CameraSpec::Perspective { up, .. } => *up,
+            CameraSpec::Orthographic { up, .. } => *up,
+        };
+        self.forward().cross(up).normalize_or(Vec3::UNIT_X)
+    }
+
+    fn true_up(&self) -> Vec3 {
+        self.right().cross(self.forward()).normalize_or(Vec3::UNIT_Y)
+    }
+
+    fn generate_ray(&self, u: f64, v: f64, lens_u: f64, lens_v: f64) -> Ray {
+        match self {
+            CameraSpec::Perspective { fov, aspect, position, aperture, focus_dist, zoom, .. } => {
+                let forward = self.forward();
+                let right = self.right();
+                let up = self.true_up();
+                let tan_half = ((*fov).to_radians() * 0.5).tan() / *zoom;
+                let half_width = tan_half * *aspect;
+                let ndc_x = (u * 2.0 - 1.0) * half_width;
+                let ndc_y = (1.0 - v * 2.0) * tan_half;
+                let direction = forward
+                    .add(right.scale(ndc_x))
+                    .add(up.scale(ndc_y))
+                    .normalize_or(forward);
+                if *aperture > 0.0 {
+                    let cos_forward = direction.dot(forward).max(1e-4);
+                    let t_focus = *focus_dist / cos_forward;
+                    let focus_point = (*position).add(direction.scale(t_focus));
+                    let lens_origin = (*position)
+                        .add(right.scale(lens_u * *aperture))
+                        .add(up.scale(lens_v * *aperture));
+                    Ray::new(lens_origin, focus_point.sub(lens_origin).normalize_or(direction))
+                } else {
+                    Ray::new(*position, direction)
+                }
+            }
+            CameraSpec::Orthographic {
+                left,
+                right,
+                top,
+                bottom,
+                near,
+                position,
+                zoom,
+                ..
+            } => {
+                let half_w = ((*right) - (*left)) * 0.5 / *zoom;
+                let half_h = ((*top) - (*bottom)) * 0.5 / *zoom;
+                let offset_x = (u * 2.0 - 1.0) * half_w;
+                let offset_y = (1.0 - v * 2.0) * half_h;
+                let origin = (*position)
+                    .add(self.right().scale(offset_x))
+                    .add(self.true_up().scale(offset_y))
+                    .add(self.forward().scale(*near));
+                Ray::new(origin, self.forward())
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct RendererStats {
+    pub frame: u64,
+    pub width: u32,
+    pub height: u32,
+    pub triangles: usize,
+    pub bvh_nodes: usize,
+    pub samples: u32,
+    pub rays: u64,
+}
+
+struct TraceResult {
+    radiance: Color,
+    hit: bool,
+    normal: Vec3,
+    position: Vec3,
+}
+
+/// Fresnel reflectance by Schlick's approximation.
+fn fresnel_schlick(cos_theta: f64, f0: Color) -> Color {
+    let t = clamp01(1.0 - cos_theta);
+    let t2 = t * t;
+    let t5 = t2 * t2 * t;
+    let white = Color::linear(1.0, 1.0, 1.0);
+    f0.lerp(white, t5)
+}
+
+/// Evaluates the Lambert + GGX/Cook-Torrance BRDF times `N . L`.
+fn eval_brdf(material: &Material, normal: Vec3, view_dir: Vec3, light_dir: Vec3, base: Color) -> Color {
+    let n_dot_l = normal.dot(light_dir);
+    if n_dot_l <= 0.0 {
+        return Color::BLACK;
+    }
+    let n_dot_v = normal.dot(view_dir).max(1e-4);
+    let roughness = clamp(material.roughness(), 0.04, 1.0);
+    let metalness = clamp(material.metalness(), 0.0, 1.0);
+    let diffuse = base.scale((1.0 - metalness) / PI);
+    let half_vector = view_dir.add(light_dir).normalize_or(normal);
+    let n_dot_h = normal.dot(half_vector).max(0.0);
+    let v_dot_h = view_dir.dot(half_vector).max(0.0);
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let denom = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
+    let distribution = a2 / (PI * denom * denom).max(1e-7);
+    let k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    let geometry_v = n_dot_v / (n_dot_v * (1.0 - k) + k);
+    let geometry_l = n_dot_l / (n_dot_l * (1.0 - k) + k);
+    let f0 = Color::linear(
+        lerp(0.04, base.r, metalness),
+        lerp(0.04, base.g, metalness),
+        lerp(0.04, base.b, metalness),
+    );
+    let fresnel = fresnel_schlick(v_dot_h, f0);
+    let spec_scale = distribution * geometry_v * geometry_l / (4.0 * n_dot_v * n_dot_l).max(1e-4);
+    let specular = fresnel.scale(spec_scale);
+    let combined = diffuse.add(specular);
+    let clearcoat = material.clearcoat();
+    if clearcoat > 0.0 {
+        let coat_f = fresnel_schlick(v_dot_h, Color::linear(0.04, 0.04, 0.04)).scale(clearcoat * 0.25);
+        return combined.scale(n_dot_l).add(coat_f.scale(n_dot_l));
+    }
+    combined.scale(n_dot_l)
+}
+
+pub struct Renderer {
+    pub config: PathTracerConfig,
+    pub width: u32,
+    pub height: u32,
+    pub pixel_ratio: f64,
+    pub clear_color: Color,
+    pub auto_clear: bool,
+    pub antialias: bool,
+    pub shadow_map_enabled: bool,
+    pub tone_mapping_exposure: f64,
+    pub output_srgb: bool,
+    pub passes: Vec<RenderPass>,
+    pub tone_mapper: AcEsToneMapper,
+    pub denoiser: ATrousDenoiser,
+    pub frame_index: u64,
+    pub last_stats: RendererStats,
+    pub disposed: bool,
+}
+
+impl Renderer {
+    pub fn new(width: u32, height: u32) -> Self {
+        let config = PathTracerConfig::new(width, height);
+        let mut renderer = Renderer {
+            config,
+            width,
+            height,
+            pixel_ratio: 1.0,
+            clear_color: Color::BLACK,
+            auto_clear: true,
+            antialias: true,
+            shadow_map_enabled: true,
+            tone_mapping_exposure: 1.0,
+            output_srgb: true,
+            passes: Vec::new(),
+            tone_mapper: AcEsToneMapper::new(1.0),
+            denoiser: ATrousDenoiser::new(2),
+            frame_index: 0,
+            last_stats: RendererStats {
+                frame: 0,
+                width,
+                height,
+                triangles: 0,
+                bvh_nodes: 0,
+                samples: 0,
+                rays: 0,
+            },
+            disposed: false,
+        };
+        renderer.passes = RenderPass::standard_passes(&renderer.config);
+        renderer
+    }
+
+    pub fn with_config(config: PathTracerConfig) -> Self {
+        let width = config.width;
+        let height = config.height;
+        let exposure = config.exposure;
+        let mut renderer = Renderer::new(width, height);
+        renderer.passes = RenderPass::standard_passes(&config);
+        renderer.config = config;
+        renderer.tone_mapping_exposure = exposure;
+        renderer.tone_mapper = AcEsToneMapper::new(exposure);
+        renderer
+    }
+
+    pub fn with_denoiser(mut self, denoiser: ATrousDenoiser) -> Self {
+        self.denoiser = denoiser;
+        self
+    }
+
+    pub fn with_passes(mut self, passes: Vec<RenderPass>) -> Self {
+        self.passes = passes;
+        self
+    }
+
+    pub fn set_size(&mut self, width: u32, height: u32) {
+        self.width = if width < 1 { 1 } else { width };
+        self.height = if height < 1 { 1 } else { height };
+        self.config.width = self.width;
+        self.config.height = self.height;
+        self.passes = RenderPass::standard_passes(&self.config);
+    }
+
+    pub fn get_size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// Three.js camelCase alias for `set_size`.
+    pub fn setSize(&mut self, width: u32, height: u32) {
+        self.set_size(width, height);
+    }
+
+    /// Three.js camelCase alias for `get_size`.
+    pub fn getSize(&self) -> (u32, u32) {
+        self.get_size()
+    }
+
+    pub fn set_pixel_ratio(&mut self, ratio: f64) {
+        self.pixel_ratio = clamp(ratio, 0.1, 8.0);
+    }
+
+    pub fn get_pixel_ratio(&self) -> f64 {
+        self.pixel_ratio
+    }
+
+    /// Three.js camelCase alias for `set_pixel_ratio`.
+    pub fn setPixelRatio(&mut self, ratio: f64) {
+        self.set_pixel_ratio(ratio);
+    }
+
+    pub fn set_clear_color(&mut self, color: Color) {
+        self.clear_color = color;
+    }
+
+    /// Three.js camelCase alias for `set_clear_color`.
+    pub fn setClearColor(&mut self, color: Color, alpha: f64) {
+        self.clear_color = color;
+        if alpha < 1.0 {
+            self.auto_clear = true;
+        }
+    }
+
+    pub fn set_auto_clear(&mut self, auto_clear: bool) {
+        self.auto_clear = auto_clear;
+    }
+
+    pub fn set_antialias(&mut self, antialias: bool) {
+        self.antialias = antialias;
+    }
+
+    pub fn set_shadow_map_enabled(&mut self, enabled: bool) {
+        self.shadow_map_enabled = enabled;
+    }
+
+    pub fn set_exposure(&mut self, exposure: f64) {
+        self.tone_mapping_exposure = exposure.max(0.0);
+        self.config.exposure = self.tone_mapping_exposure;
+        self.tone_mapper.exposure = self.tone_mapping_exposure;
+    }
+
+    pub fn set_output_srgb(&mut self, enabled: bool) {
+        self.output_srgb = enabled;
+    }
+
+    pub fn set_samples_per_pixel(&mut self, samples: u32) {
+        self.config.samples_per_pixel = if samples < 1 { 1 } else { samples };
+        self.passes = RenderPass::standard_passes(&self.config);
+    }
+
+    pub fn dispose(&mut self) {
+        self.disposed = true;
+    }
+
+    pub fn is_disposed(&self) -> bool {
+        self.disposed
+    }
+
+    /// Converts a linear frame to 8-bit output respecting `output_srgb`.
+    pub fn frame_to_rgb8(&self, frame: &FrameBuffer) -> Vec<u8> {
+        if self.output_srgb {
+            frame.to_rgb8()
+        } else {
+            frame.to_linear_rgb8()
+        }
+    }
+
+    pub fn export_scene_ir(
+        &self,
+        scene: &RenderScene,
+        camera: &PerspectiveCamera,
+    ) -> SceneIR {
+        SceneIR::from_scene(scene, camera, &self.config)
+    }
+
+    pub fn export_scene_ir_json(&self, scene: &RenderScene, camera: &PerspectiveCamera) -> String {
+        self.export_scene_ir(scene, camera).to_json()
+    }
+
+    fn occluded(
+        &self,
+        triangles: &[Triangle],
+        bvh: &Bvh,
+        origin: Vec3,
+        direction: Vec3,
+        t_min: f64,
+        t_max: f64,
+    ) -> bool {
+        let ray = Ray::new(origin, direction);
+        if self.config.use_bvh {
+            bvh.occluded(ray, t_min, t_max)
+        } else {
+            for tri in triangles {
+                if tri.intersect(ray, t_min, t_max).is_some() {
+                    return true;
+                }
+            }
+            false
+        }
+    }
+
+    fn intersect_scene(
+        &self,
+        triangles: &[Triangle],
+        bvh: &Bvh,
+        ray: Ray,
+        t_min: f64,
+        t_max: f64,
+    ) -> Option<Hit> {
+        if self.config.use_bvh {
+            bvh.intersect_ray(ray, t_min, t_max)
+        } else {
+            let mut best_t = t_max;
+            let mut best: Option<Hit> = None;
+            for i in 0..triangles.len() {
+                match triangles[i].intersect(ray, t_min, best_t) {
+                    Some((t, u, v)) => {
+                        if t < best_t {
+                            best_t = t;
+                            best = Some(Hit {
+                                t,
+                                triangle_index: i as u32,
+                                u,
+                                v,
+                            });
+                        }
+                    }
+                    None => {}
+                }
+            }
+            best
+        }
+    }
+
+    fn direct_lighting(
+        &self,
+        scene: &RenderScene,
+        triangles: &[Triangle],
+        bvh: &Bvh,
+        point: Vec3,
+        normal: Vec3,
+        view_dir: Vec3,
+        material: &Material,
+        base: Color,
+        rng: &mut Rng,
+    ) -> Color {
+        if material.kind_name() == "basic" {
+            return Color::BLACK;
+        }
+        let mut total = Color::BLACK;
+        let eps = 1e-4;
+        let shadow_origin = point.add(normal.scale(eps));
+        for light in &scene.lights {
+            match light {
+                Light::Directional(l) => {
+                    let to_light = l.to_light();
+                    let origin = shadow_origin;
+                    if !self.occluded(triangles, bvh, origin, to_light, eps, 1e30) {
+                        let brdf = eval_brdf(material, normal, view_dir, to_light, base);
+                        total = total.add(brdf.mul(l.radiance()));
+                    }
+                }
+                Light::Point(l) => {
+                    let to_light = l.position.sub(point);
+                    let dist = to_light.length();
+                    if dist > 1e-6 {
+                        let ldir = to_light.scale(1.0 / dist);
+                        if !self.occluded(triangles, bvh, shadow_origin, ldir, eps, dist - 1e-3) {
+                            let radiance = l.radiance_at(dist);
+                            let brdf = eval_brdf(material, normal, view_dir, ldir, base);
+                            total = total.add(brdf.mul(radiance));
+                        }
+                    }
+                }
+                Light::Spot(l) => {
+                    let to_light = l.position.sub(point);
+                    let dist = to_light.length();
+                    if dist > 1e-6 {
+                        let ldir = to_light.scale(1.0 / dist);
+                        let light_to_point = ldir.negate();
+                        let cos_angle = light_to_point.dot(l.travel_direction());
+                        if cos_angle > l.angle.cos()
+                            && !self.occluded(triangles, bvh, shadow_origin, ldir, eps, dist - 1e-3)
+                        {
+                            let radiance = l.radiance_at(dist, cos_angle);
+                            let brdf = eval_brdf(material, normal, view_dir, ldir, base);
+                            total = total.add(brdf.mul(radiance));
+                        }
+                    }
+                }
+                Light::RectArea(l) => {
+                    let u = rng.next_f64();
+                    let v = rng.next_f64();
+                    let sample = l.sample_point(u, v);
+                    let to_light = sample.sub(point);
+                    let dist = to_light.length();
+                    if dist > 1e-6 {
+                        let ldir = to_light.scale(1.0 / dist);
+                        let emit_dir = ldir.negate();
+                        let mut cos_emit = emit_dir.dot(l.normal());
+                        if l.two_sided {
+                            cos_emit = cos_emit.abs();
+                        }
+                        if cos_emit > 0.0 {
+                            let geometry_term = cos_emit * l.area() / (dist * dist).max(1e-4);
+                            let radiance = l.radiance().scale(geometry_term);
+                            if !self.occluded(triangles, bvh, shadow_origin, ldir, eps, dist - 1e-3) {
+                                let brdf = eval_brdf(material, normal, view_dir, ldir, base);
+                                total = total.add(brdf.mul(radiance));
+                            }
+                        }
+                    }
+                }
+                Light::Hemisphere(l) => {
+                    let irradiance = l.irradiance(normal);
+                    let diffuse = base.scale((1.0 - material.metalness()) / PI);
+                    total = total.add(diffuse.mul(irradiance));
+                }
+            }
+        }
+        total
+    }
+
+    fn background_radiance(&self, scene: &RenderScene, direction: Vec3) -> Color {
+        let mut color = scene.scene.background.scale(scene.scene.background_intensity);
+        match &scene.scene.environment {
+            Some(env) => {
+                let tilt = 0.5 + 0.5 * direction.y;
+                let modulated = color.lerp(env.tint, 0.25 + 0.25 * tilt);
+                color = modulated.scale(env.intensity);
+            }
+            None => {}
+        }
+        color
+    }
+
+    fn trace_path(
+        &self,
+        scene: &RenderScene,
+        triangles: &[Triangle],
+        records: &[TriRecord],
+        bvh: &Bvh,
+        first_ray: Ray,
+        rng: &mut Rng,
+        ray_counter: &mut u64,
+    ) -> TraceResult {
+        let mut radiance = Color::BLACK;
+        let mut throughput = Color::linear(1.0, 1.0, 1.0);
+        let mut ray = first_ray;
+        let mut first_hit = false;
+        let mut first_normal = Vec3::UNIT_Y;
+        let mut first_position = Vec3::ZERO;
+        let max_bounces = if self.config.max_bounces < 1 {
+            1
+        } else {
+            self.config.max_bounces
+        };
+        let eps = 1e-4;
+        let mut bounce = 0u32;
+        while bounce < max_bounces {
+            *ray_counter = *ray_counter + 1;
+            let hit_option = self.intersect_scene(triangles, bvh, ray, eps, f64::INFINITY);
+            let hit = match hit_option {
+                Some(value) => value,
+                None => {
+                    let background = self.background_radiance(scene, ray.direction);
+                    radiance = radiance.add(throughput.mul(background));
+                    break;
+                }
+            };
+            let tri_index = hit.triangle_index as usize;
+            if tri_index >= triangles.len() || tri_index >= records.len() {
+                break;
+            }
+            let tri = triangles[tri_index];
+            let record = records[tri_index];
+            if record.mesh_index >= scene.meshes.len() {
+                break;
+            }
+            let mesh = &scene.meshes[record.mesh_index];
+            let material = &mesh.material;
+            let point = ray.at(hit.t);
+            let mut normal = tri.unit_normal();
+            if normal.dot(ray.direction) > 0.0 {
+                normal = normal.negate();
+            }
+            if !first_hit {
+                first_hit = true;
+                first_normal = normal;
+                first_position = point;
+            }
+            let bary_u = hit.u;
+            let bary_v = hit.v;
+            let bary_w = 1.0 - bary_u - bary_v;
+            let uv = record.uv0.scale(bary_w)
+                .add(record.uv1.scale(bary_u))
+                .add(record.uv2.scale(bary_v));
+            let base_color = if record.has_uv {
+                material.sample_albedo(uv.x, uv.y)
+            } else {
+                material.base_color()
+            };
+            radiance = radiance.add(throughput.mul(material.emissive()));
+            if material.kind_name() == "basic" {
+                radiance = radiance.add(throughput.mul(base_color.scale(material.opacity())));
+                break;
+            }
+            let view_dir = ray.direction.negate().normalize_or(normal);
+            let direct = self.direct_lighting(
+                scene,
+                triangles,
+                bvh,
+                point,
+                normal,
+                view_dir,
+                material,
+                base_color,
+                rng,
+            );
+            radiance = radiance.add(throughput.mul(direct));
+
+            // Transmission: continue straight through with Beer-Lambert tint.
+            let transmission = material.transmission();
+            if transmission > 0.0 && rng.next_f64() < transmission {
+                let ior = material.ior();
+                let entering = ray.direction.dot(normal) < 0.0;
+                let eta = if entering { 1.0 / ior.max(1.0) } else { ior.max(1.0) };
+                let mut refracted = ray.direction.refract(normal, eta);
+                if refracted.length_squared() < 1e-12 {
+                    refracted = rng.cosine_hemisphere(normal);
+                }
+                let attenuation = match material {
+                    Material::Physical(p) => p.transmittance(),
+                    _ => Color::linear(1.0, 1.0, 1.0),
+                };
+                throughput = throughput.mul(attenuation);
+                let origin = point.sub(normal.scale(eps));
+                ray = Ray::new(origin, refracted.normalize_or(ray.direction));
+                bounce = bounce + 1;
+                if bounce >= max_bounces {
+                    break;
+                }
+                continue;
+            }
+
+            let metalness = clamp(material.metalness(), 0.0, 1.0);
+            let roughness = clamp(material.roughness(), 0.04, 1.0);
+            let spec_probability = clamp(
+                metalness + (1.0 - metalness) * (1.0 - roughness) * 0.25,
+                0.0,
+                0.95,
+            );
+            let do_specular = rng.next_f64() < spec_probability;
+            let next_origin = point.add(normal.scale(eps));
+            let mut next_direction = Vec3::UNIT_Y;
+            if do_specular {
+                let half_vector = rng.ggx_half_vector(normal, roughness);
+                let outgoing = ray.direction.reflect(half_vector).normalize_or(normal);
+                if outgoing.dot(normal) > 0.0 {
+                    next_direction = outgoing;
+                    let v_dot_h = view_dir.dot(half_vector).max(0.0);
+                    let f0 = Color::linear(
+                        lerp(0.04, base_color.r, metalness),
+                        lerp(0.04, base_color.g, metalness),
+                        lerp(0.04, base_color.b, metalness),
+                    );
+                    throughput = throughput.mul(fresnel_schlick(v_dot_h, f0));
+                } else {
+                    next_direction = rng.cosine_hemisphere(normal);
+                    throughput = throughput.mul(base_color.scale(1.0 - metalness));
+                }
+            } else {
+                next_direction = rng.cosine_hemisphere(normal);
+                throughput = throughput.mul(base_color.scale(1.0 - metalness));
+            }
+            if material.subsurface() > 0.0 {
+                if let Material::Physical(p) = material {
+                    let tint = p.subsurface_color.lerp(Color::linear(1.0, 1.0, 1.0), 1.0 - p.subsurface);
+                    throughput = throughput.mul(tint);
+                }
+            }
+            ray = Ray::new(next_origin, next_direction);
+            bounce = bounce + 1;
+            if bounce >= max_bounces {
+                break;
+            }
+            if bounce >= self.config.russian_roulette_start {
+                let survival = clamp(max_component(throughput), 0.05, 0.95);
+                if rng.next_f64() > survival {
+                    break;
+                }
+                throughput = throughput.scale(1.0 / survival);
+            }
+        }
+        if self.config.clamp_indirect > 0.0 {
+            radiance = clamp_color(radiance, self.config.clamp_indirect);
+        }
+        TraceResult { radiance, hit: first_hit, normal: first_normal, position: first_position }
+    }
+
+    fn render_camera_spec(&mut self, scene: &RenderScene, camera: &CameraSpec) -> FrameBuffer {
+        let width = self.width;
+        let height = self.height;
+        if self.disposed || width == 0 || height == 0 {
+            return FrameBuffer::filled(width, height, self.clear_color);
+        }
+        self.frame_index = self.frame_index + 1;
+        let (triangles, records) = collect_triangles(scene);
+        let bvh = Bvh::build(triangles.as_slice());
+        let spp = if self.config.samples_per_pixel < 1 {
+            1
+        } else {
+            self.config.samples_per_pixel
+        };
+        let mut buffer = FrameBuffer::filled(width, height, Color::BLACK);
+        let pixel_total = (width as usize) * (height as usize);
+        let mut normals: Vec<Vec3> = Vec::with_capacity(pixel_total);
+        let mut positions: Vec<Vec3> = Vec::with_capacity(pixel_total);
+        for _ in 0..pixel_total {
+            normals.push(Vec3::UNIT_Y);
+            positions.push(Vec3::ZERO);
+        }
+        let base_seed = self.config.seed ^ self.frame_index.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut ray_counter: u64 = 0;
+        for y in 0..height {
+            for x in 0..width {
+                let index = (y as usize) * (width as usize) + (x as usize);
+                let mut accum = Color::BLACK;
+                for s in 0..spp {
+                    let pixel_seed = base_seed
+                        ^ (index as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+                        ^ (s as u64).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    let mut rng = Rng::new(pixel_seed);
+                    let jitter_x = if spp > 1 { rng.next_f64() } else { 0.5 };
+                    let jitter_y = if spp > 1 { rng.next_f64() } else { 0.5 };
+                    let u = ((x as f64) + jitter_x) / (width as f64);
+                    let v = ((y as f64) + jitter_y) / (height as f64);
+                    let disk = PerspectiveCamera::sample_lens_disk(rng.next_f64(), rng.next_f64());
+                    let ray = camera.generate_ray(u, v, disk.x, disk.y);
+                    let result = self.trace_path(
+                        scene,
+                        triangles.as_slice(),
+                        records.as_slice(),
+                        &bvh,
+                        ray,
+                        &mut rng,
+                        &mut ray_counter,
+                    );
+                    if s == 0 && result.hit {
+                        normals[index] = result.normal;
+                        positions[index] = result.position;
+                    }
+                    accum = accum.add(result.radiance);
+                }
+                accum = accum.scale(1.0 / (spp as f64));
+                buffer.set_color(x as usize, y as usize, accum, 1.0);
+            }
+        }
+        if self.config.denoise && self.denoiser.enabled && self.denoiser.iterations > 0 {
+            buffer = self.denoiser.denoise(&buffer, normals.as_slice(), positions.as_slice());
+        }
+        if self.config.tone_map {
+            self.tone_mapper.exposure = self.tone_mapping_exposure;
+            self.tone_mapper.apply_to_buffer(&mut buffer);
+        }
+        self.last_stats = RendererStats {
+            frame: self.frame_index,
+            width,
+            height,
+            triangles: triangles.len(),
+            bvh_nodes: bvh.node_count(),
+            samples: spp,
+            rays: ray_counter,
+        };
+        buffer
+    }
+
+    /// Path-traces `scene` from a perspective camera.
+    pub fn render(&mut self, scene: &RenderScene, camera: &PerspectiveCamera) -> FrameBuffer {
+        let spec = CameraSpec::from_perspective(camera);
+        self.render_camera_spec(scene, &spec)
+    }
+
+    /// Path-traces `scene` from an orthographic camera.
+    pub fn render_orthographic(
+        &mut self,
+        scene: &RenderScene,
+        camera: &OrthographicCamera,
+    ) -> FrameBuffer {
+        let spec = CameraSpec::from_orthographic(camera);
+        self.render_camera_spec(scene, &spec)
+    }
+
+    /// Convenience: render and encode to 8-bit RGB.
+    pub fn render_to_rgb8(
+        &mut self,
+        scene: &RenderScene,
+        camera: &PerspectiveCamera,
+    ) -> Vec<u8> {
+        let frame = self.render(scene, camera);
+        self.frame_to_rgb8(&frame)
+    }
+
+    /// Convenience: render to a PPM byte vector.
+    pub fn render_ppm(&mut self, scene: &RenderScene, camera: &PerspectiveCamera) -> Vec<u8> {
+        let frame = self.render(scene, camera);
+        let mut out: Vec<u8> = Vec::new();
+        let header = format!("P6 {} {} 255\n", frame.width, frame.height);
+        let header_bytes = header.as_bytes();
+        for i in 0..header_bytes.len() {
+            out.push(header_bytes[i]);
+        }
+        let rgb = self.frame_to_rgb8(&frame);
+        for i in 0..rgb.len() {
+            out.push(rgb[i]);
+        }
+        out
+    }
+
+    pub fn enabled_passes(&self) -> Vec<RenderPass> {
+        let mut result = Vec::new();
+        for pass in &self.passes {
+            if pass.enabled {
+                result.push(pass.clone());
+            }
+        }
+        result
+    }
+}
+
+/// Creates a `RenderScene` from a `StudioEnvironment` preset and a core scene.
+pub fn studio_scene(studio: &StudioEnvironment) -> RenderScene {
+    let mut scene = RenderScene::new();
+    scene.apply_studio(studio);
+    scene
+}
+
+/// Three.js-compatible alias for the renderer type.
+pub type WebGLRenderer = Renderer;

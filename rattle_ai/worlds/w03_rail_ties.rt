@@ -1,0 +1,86 @@
+// AnimeRattle AI-Native Module: w03_rail_ties (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_rail_ties(scene: &mut Scene, z_near: f64, z_far: f64, spacing: f64) {
+    let wood_dark = pbr(Color::new(0.28, 0.18, 0.10), 0.85, 0.0, 1);
+    let wood_mid = pbr(Color::new(0.35, 0.22, 0.12), 0.80, 0.0, 2);
+    let wood_light = pbr(Color::new(0.40, 0.28, 0.16), 0.75, 0.0, 3);
+    let plate_mat = pbr(Color::new(0.45, 0.42, 0.38), 0.55, 0.85, 0);
+    let bolt_mat = pbr(Color::new(0.50, 0.48, 0.44), 0.40, 0.90, 0);
+
+    let tie_width = 1.2;
+    let tie_height = 0.18;
+    let tie_depth = 0.28;
+
+    let mut z = z_near;
+    let mut idx: usize = 0;
+    while z < z_far {
+        let r0 = rand_unit(idx, 0, 0);
+        let r1 = rand_unit(idx, 1, 1);
+        let r2 = rand_unit(idx, 2, 2);
+        let r3 = rand_unit(idx, 3, 3);
+
+        let tilt_x = (r0 - 0.5) * 0.03;
+        let tilt_z = (r1 - 0.5) * 0.02;
+        let y_off = (r2 - 0.5) * 0.02;
+        let x_off = (r3 - 0.5) * 0.04;
+
+        let wear = r0 * 0.3 + 0.7;
+        let mat_idx = (r1 * 3.0) as usize;
+        let tie_mat = if mat_idx == 0 {
+            PBRMaterial::new(Color::new(0.28 * wear, 0.18 * wear, 0.10 * wear))
+                .with_roughness(0.85)
+                .with_pattern(1)
+        } else if mat_idx == 1 {
+            PBRMaterial::new(Color::new(0.35 * wear, 0.22 * wear, 0.12 * wear))
+                .with_roughness(0.80)
+                .with_pattern(2)
+        } else {
+            PBRMaterial::new(Color::new(0.40 * wear, 0.28 * wear, 0.16 * wear))
+                .with_roughness(0.75)
+                .with_pattern(3)
+        };
+
+        let tie_xf = xf_at(Vec3::new(x_off, y_off, z), tilt_x, 0.0, tilt_z);
+        add_box(scene, tie_xf, tie_width, tie_height, tie_depth, tie_mat);
+
+        let rail_gauge = 0.75;
+
+        let plate_w = 0.22;
+        let plate_h = 0.02;
+        let plate_d = 0.26;
+
+        let plate_l_xf = xf_child(tie_xf, Vec3::new(-rail_gauge, tie_height * 0.5 + 0.01, 0.0), 0.0, 0.0, 0.0);
+        let plate_r_xf = xf_child(tie_xf, Vec3::new(rail_gauge, tie_height * 0.5 + 0.01, 0.0), 0.0, 0.0, 0.0);
+
+        add_box(scene, plate_l_xf, plate_w, plate_h, plate_d, plate_mat);
+        add_box(scene, plate_r_xf, plate_w, plate_h, plate_d, plate_mat);
+
+        let bolt_r = 0.018;
+        let bolt_h = 0.03;
+        let bolt_off = 0.08;
+
+        let bl1 = xf_child(tie_xf, Vec3::new(-rail_gauge - bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, -0.08), 0.0, 0.0, 0.0);
+        let bl2 = xf_child(tie_xf, Vec3::new(-rail_gauge - bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, 0.08), 0.0, 0.0, 0.0);
+        let bl3 = xf_child(tie_xf, Vec3::new(-rail_gauge + bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, -0.08), 0.0, 0.0, 0.0);
+        let bl4 = xf_child(tie_xf, Vec3::new(-rail_gauge + bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, 0.08), 0.0, 0.0, 0.0);
+
+        let br1 = xf_child(tie_xf, Vec3::new(rail_gauge - bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, -0.08), 0.0, 0.0, 0.0);
+        let br2 = xf_child(tie_xf, Vec3::new(rail_gauge - bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, 0.08), 0.0, 0.0, 0.0);
+        let br3 = xf_child(tie_xf, Vec3::new(rail_gauge + bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, -0.08), 0.0, 0.0, 0.0);
+        let br4 = xf_child(tie_xf, Vec3::new(rail_gauge + bolt_off, tie_height * 0.5 + plate_h + bolt_h * 0.5, 0.08), 0.0, 0.0, 0.0);
+
+        add_sphere(scene, bl1, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, bl2, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, bl3, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, bl4, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+
+        add_sphere(scene, br1, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, br2, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, br3, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+        add_sphere(scene, br4, bolt_r, Vec3::new(1.0, 0.6, 1.0), bolt_mat);
+
+        z += spacing + (r2 - 0.5) * spacing * 0.15;
+        idx += 1;
+    }
+}

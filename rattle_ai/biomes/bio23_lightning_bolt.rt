@@ -1,0 +1,115 @@
+// AnimeRattle AI-Native Module: bio23_lightning_bolt (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_lightning(scene: &mut Scene, top_pos: Vec3, t: f64, strike_t: f64) {
+    let dt = t - strike_t;
+    if dt < 0.0 || dt > 0.18 {
+        return;
+    }
+
+    let flash = 1.0 - dt / 0.18;
+    let flicker = 0.5 + 0.5 * fract(t * 47.0);
+    let intensity = flash * flicker;
+
+    let bolt_color = Color::new(0.3 * intensity, 0.5 * intensity, 1.0 * intensity);
+    let glow_color = Color::new(0.15 * intensity, 0.25 * intensity, 0.7 * intensity);
+
+    scene.add_point_light(PointLight {
+        position: top_pos.add(Vec3::new(0.0, -1.5, 0.0)),
+        color: Color::new(0.4 * intensity, 0.6 * intensity, 1.0 * intensity),
+        intensity: 8.0 * intensity,
+    });
+
+    let num_segments = 12.0f64;
+    let total_drop = 8.0f64;
+    let seg_h = total_drop / num_segments;
+
+    let mut i = 0.0f64;
+    let mut prev_x = 0.0f64;
+    let mut prev_z = 0.0f64;
+
+    while i < num_segments {
+        let seed = (i * 137.0 + strike_t * 9999.0) as usize;
+        let jitter_x = (rand_unit(seed, 0, 0) - 0.5) * 1.8;
+        let jitter_z = (rand_unit(seed, 1, 0) - 0.5) * 1.8;
+
+        let seg_x = jitter_x;
+        let seg_z = jitter_z;
+        let seg_y = top_pos.y - (i + 0.5) * seg_h;
+
+        let mid_x = (prev_x + seg_x) * 0.5;
+        let mid_z = (prev_z + seg_z) * 0.5;
+        let mid_y = top_pos.y - (i + 0.5) * seg_h;
+
+        let dx = seg_x - prev_x;
+        let dz = seg_z - prev_z;
+
+        let width = 0.06 + 0.04 * (1.0 - i / num_segments);
+
+        let core_mat = PBRMaterial::new(Color::new(
+            0.9 * intensity,
+            0.95 * intensity,
+            1.0 * intensity,
+        ))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(bolt_color, 12.0 * intensity);
+
+        let glow_mat = PBRMaterial::new(glow_color)
+            .with_roughness(0.5)
+            .with_metalness(0.0)
+            .with_emissive(glow_color, 4.0 * intensity);
+
+        let xf = xf_at(
+            Vec3::new(
+                top_pos.x + mid_x,
+                mid_y,
+                top_pos.z + mid_z,
+            ),
+            0.0,
+            0.0,
+            0.0,
+        );
+
+        add_box(scene, xf, width, seg_h * 1.1, width, core_mat);
+        add_box(scene, xf, width * 3.0, seg_h * 1.3, width * 3.0, glow_mat);
+
+        prev_x = seg_x;
+        prev_z = seg_z;
+        i += 1.0;
+    }
+
+    let branch_count = 3.0f64;
+    let mut b = 0.0f64;
+    while b < branch_count {
+        let bseed = (b * 311.0 + strike_t * 7777.0) as usize;
+        let branch_start = 0.2 + rand_unit(bseed, 2, 0) * 0.5;
+        let branch_y = top_pos.y - branch_start * total_drop;
+        let branch_dir_x = (rand_unit(bseed, 3, 0) - 0.5) * 3.0;
+        let branch_dir_z = (rand_unit(bseed, 4, 0) - 0.5) * 3.0;
+        let branch_len = 1.5 + rand_unit(bseed, 5, 0) * 2.0;
+
+        let num_bseg = 5.0f64;
+        let mut j = 0.0f64;
+        while j < num_bseg {
+            let frac = j / num_bseg;
+            let bx = top_pos.x + branch_dir_x * frac + (rand_unit(bseed, j as usize, 1) - 0.5) * 0.6;
+            let by = branch_y - frac * branch_len;
+            let bz = top_pos.z + branch_dir_z * frac + (rand_unit(bseed, j as usize, 2) - 0.5) * 0.6;
+
+            let bxf = xf_at(Vec3::new(bx, by, bz), 0.0, 0.0, 0.0);
+            let bw = 0.03 + 0.02 * (1.0 - frac);
+            let branch_mat = PBRMaterial::new(Color::new(
+                0.9 * intensity,
+                0.95 * intensity,
+                1.0 * intensity,
+            ))
+            .with_roughness(0.1)
+            .with_metalness(0.0)
+            .with_emissive(bolt_color, 12.0 * intensity);
+            add_box(scene, bxf, bw, branch_len / num_bseg * 1.2, bw, branch_mat);
+            j += 1.0;
+        }
+        b += 1.0;
+    }
+}

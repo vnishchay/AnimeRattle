@@ -1,0 +1,638 @@
+#![dialect(Rust)]
+use std::f64::consts::PI;
+use studio_engine::{
+    Color, PBRMaterial, PointLight, Scene, Vec3, Xform,
+    add_box, add_capsule, add_cone, add_cylinder, add_ellipsoid, add_round_box, add_sphere,
+    clamp01, fmax, fmin, fract, pbr, sstep, xf_at, xf_child,
+};
+
+
+pub fn lego_scale_justice(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let brass = pbr(Color::new(0.85, 0.72, 0.30), 0.18, 0.92, 9u32);
+    let dark_brass = pbr(Color::new(0.55, 0.42, 0.15), 0.30, 0.85, 9u32);
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // Pedestal base
+    add_cylinder(scene, root, 0.45 * scale, 0.06 * scale, brass);
+
+    // Pillar
+    let pillar_h = 1.20 * scale;
+    let pillar_y = 0.06 * scale + pillar_h * 0.5;
+    let pillar_xf = xf_child(root, Vec3::new(0.0, pillar_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, pillar_xf, 0.06 * scale, pillar_h, brass);
+
+    // Decorative collar at top of pillar
+    let collar_y = 0.06 * scale + pillar_h;
+    let collar_xf = xf_child(root, Vec3::new(0.0, collar_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, collar_xf, 0.10 * scale, 0.04 * scale, dark_brass);
+
+    // Pivot finial
+    let finial_y = collar_y + 0.04 * scale;
+    let finial_xf = xf_child(root, Vec3::new(0.0, finial_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, finial_xf, 0.04 * scale, 0.04 * scale, 0.04 * scale, brass);
+
+    // Crossbeam rocking angle
+    let rock_angle = (time * 1.3).sin() * 0.12;
+    let beam_len = 1.00 * scale;
+    let beam_y = finial_y + 0.02 * scale;
+    let beam_xf = xf_child(root, Vec3::new(0.0, beam_y, 0.0), 0.0, 0.0, rock_angle);
+    add_capsule(scene, beam_xf, 0.03 * scale, beam_len, brass);
+
+    // Left pan suspension and pan
+    let arm = beam_len * 0.45;
+    let lx = -arm * rock_angle.cos();
+    let ly = beam_y - arm * rock_angle.sin();
+    let chain_len = 0.35 * scale;
+    let pan_drop = 0.06 * scale;
+
+    let lchain_xf = xf_child(root, Vec3::new(lx, ly - chain_len * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lchain_xf, 0.012 * scale, chain_len, dark_brass);
+    let lpan_xf = xf_child(root, Vec3::new(lx, ly - chain_len - pan_drop * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lpan_xf, 0.18 * scale, pan_drop, brass);
+
+    // Right pan suspension and pan
+    let rx = arm * rock_angle.cos();
+    let ry = beam_y + arm * rock_angle.sin();
+
+    let rchain_xf = xf_child(root, Vec3::new(rx, ry - chain_len * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rchain_xf, 0.012 * scale, chain_len, dark_brass);
+    let rpan_xf = xf_child(root, Vec3::new(rx, ry - chain_len - pan_drop * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, rpan_xf, 0.18 * scale, pan_drop, brass);
+
+    // Accent light above the scale
+    scene.add_point_light(PointLight {
+        position: Vec3::new(pos.x, pos.y + finial_y + 0.5 * scale, pos.z),
+        color: Color::new(1.0, 0.95, 0.80),
+        intensity: 1.8,
+    });
+}
+
+pub fn lego_podium_mic(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // Walnut podium material
+    let walnut = PBRMaterial::new(Color::new(0.35, 0.20, 0.10))
+        .with_roughness(0.45)
+        .with_metalness(0.0)
+        .with_bump(0.3);
+
+    // Base platform
+    let base_h = 0.06 * s;
+    let base_xf = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, base_xf, 0.55 * s, base_h, 0.45 * s, 0.015 * s, walnut);
+
+    // Main column
+    let col_h = 1.05 * s;
+    let col_y = base_h + col_h * 0.5;
+    let col_xf = xf_child(root, Vec3::new(0.0, col_y, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, col_xf, 0.38 * s, col_h, 0.32 * s, 0.02 * s, walnut);
+
+    // Decorative front panel inset (darker walnut)
+    let panel_mat = PBRMaterial::new(Color::new(0.22, 0.12, 0.06))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_bump(0.2);
+    let panel_y = base_h + col_h * 0.5;
+    let panel_xf = xf_child(root, Vec3::new(0.0, panel_y, -0.155 * s), 0.0, 0.0, 0.0);
+    add_round_box(scene, panel_xf, 0.28 * s, 0.70 * s, 0.015 * s, 0.008 * s, panel_mat);
+
+    // Angled top desk surface
+    let desk_tilt = -0.22;
+    let desk_y = base_h + col_h + 0.02 * s;
+    let desk_xf = xf_child(root, Vec3::new(0.0, desk_y, -0.04 * s), desk_tilt, 0.0, 0.0);
+    add_round_box(scene, desk_xf, 0.52 * s, 0.04 * s, 0.38 * s, 0.012 * s, walnut);
+
+    // Desk lip / ledge
+    let lip_xf = xf_child(root, Vec3::new(0.0, desk_y - 0.01 * s, -0.20 * s), desk_tilt, 0.0, 0.0);
+    add_round_box(scene, lip_xf, 0.48 * s, 0.025 * s, 0.03 * s, 0.006 * s, walnut);
+
+    // Chrome gooseneck microphone
+    let chrome = PBRMaterial::new(Color::new(0.85, 0.85, 0.88))
+        .with_roughness(0.12)
+        .with_metalness(0.95);
+
+    // Mic base mount on desk
+    let mount_xf = xf_child(root, Vec3::new(0.12 * s, desk_y + 0.03 * s, 0.06 * s), desk_tilt, 0.0, 0.0);
+    add_cylinder(scene, mount_xf, 0.022 * s, 0.04 * s, chrome);
+
+    // Gooseneck segments (curved arc approximated with capsules)
+    let seg_count = 5;
+    let mut i = 0.0f64;
+    while i < seg_count as f64 {
+        let t = i / (seg_count as f64 - 1.0);
+        let angle = t * 0.9;
+        let sx = 0.12 * s + 0.06 * s * angle.sin();
+        let sy = desk_y + 0.06 * s + 0.22 * s * t;
+        let sz = 0.06 * s - 0.04 * s * t;
+        let seg_xf = xf_child(root, Vec3::new(sx, sy, sz), 0.0, 0.0, angle * 0.3);
+        add_capsule(scene, seg_xf, 0.008 * s, 0.045 * s, chrome);
+        i += 1.0;
+    }
+
+    // Microphone head (dark mesh ball)
+    let mic_head_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.17))
+        .with_roughness(0.7)
+        .with_metalness(0.3);
+    let head_xf = xf_child(root, Vec3::new(0.16 * s, desk_y + 0.30 * s, 0.02 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, head_xf, 0.025 * s, 0.035 * s, 0.025 * s, mic_head_mat);
+
+    // Subtle indicator light on mic head
+    let indicator_mat = PBRMaterial::new(Color::new(0.1, 0.9, 0.3))
+        .with_roughness(0.3)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.1, 0.9, 0.3), 0.8);
+    let ind_xf = xf_child(root, Vec3::new(0.16 * s, desk_y + 0.33 * s, 0.02 * s), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, ind_xf, 0.006 * s, 0.006 * s, 0.006 * s, indicator_mat);
+}
+
+pub fn lego_chalkboard_easel(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let wood = PBRMaterial::new(Color::new(0.62, 0.42, 0.22)).with_roughness(0.72).with_metalness(0.0).with_pattern(2u32);
+    let dark_wood = PBRMaterial::new(Color::new(0.45, 0.28, 0.14)).with_roughness(0.78).with_metalness(0.0).with_pattern(2u32);
+    let slate = PBRMaterial::new(Color::new(0.12, 0.14, 0.13)).with_roughness(0.88).with_metalness(0.0).with_pattern(1u32);
+    let chalk_white = PBRMaterial::new(Color::new(0.92, 0.90, 0.85)).with_roughness(0.95).with_metalness(0.0);
+    let chalk_yellow = PBRMaterial::new(Color::new(0.95, 0.88, 0.55)).with_roughness(0.95).with_metalness(0.0);
+
+    let leg_len = 1.80 * scale;
+    let leg_r = 0.04 * scale;
+    let spread = 0.30 * scale;
+    let tilt = 0.18;
+
+    // Back legs (splayed backward)
+    let bl_xf = xf_child(root, Vec3::new(-spread, leg_len * 0.5, -0.12 * scale), tilt, 0.0, 0.0);
+    add_capsule(scene, bl_xf, leg_r, leg_len, wood);
+    let br_xf = xf_child(root, Vec3::new(spread, leg_len * 0.5, -0.12 * scale), tilt, 0.0, 0.0);
+    add_capsule(scene, br_xf, leg_r, leg_len, wood);
+
+    // Front legs (splayed forward)
+    let fl_xf = xf_child(root, Vec3::new(-spread, leg_len * 0.5, 0.12 * scale), -tilt, 0.0, 0.0);
+    add_capsule(scene, fl_xf, leg_r, leg_len, wood);
+    let fr_xf = xf_child(root, Vec3::new(spread, leg_len * 0.5, 0.12 * scale), -tilt, 0.0, 0.0);
+    add_capsule(scene, fr_xf, leg_r, leg_len, wood);
+
+    // Horizontal cross brace between back legs
+    let brace_xf = xf_child(root, Vec3::new(0.0, leg_len * 0.35, -0.06 * scale), 0.0, 0.0, PI * 0.5);
+    add_capsule(scene, brace_xf, leg_r * 0.7, spread * 2.2, dark_wood);
+
+    // Chalkboard panel — dark slate face
+    let board_y = leg_len * 0.62;
+    let board_z = 0.04 * scale;
+    let board_w = 1.10 * scale;
+    let board_h = 0.85 * scale;
+    let board_d = 0.035 * scale;
+    let board_xf = xf_child(root, Vec3::new(0.0, board_y, board_z), 0.0, 0.0, 0.0);
+    add_round_box(scene, board_xf, board_w, board_h, board_d, 0.01 * scale, slate);
+
+    // Oak frame — top, bottom, left, right rails
+    let fw = 0.055 * scale;
+    let fd = 0.05 * scale;
+    let top_xf = xf_child(root, Vec3::new(0.0, board_y + board_h * 0.5 + fw * 0.5, board_z), 0.0, 0.0, 0.0);
+    add_round_box(scene, top_xf, board_w + fw * 2.0, fw, fd, 0.008 * scale, wood);
+    let bot_xf = xf_child(root, Vec3::new(0.0, board_y - board_h * 0.5 - fw * 0.5, board_z), 0.0, 0.0, 0.0);
+    add_round_box(scene, bot_xf, board_w + fw * 2.0, fw, fd, 0.008 * scale, wood);
+    let left_xf = xf_child(root, Vec3::new(-board_w * 0.5 - fw * 0.5, board_y, board_z), 0.0, 0.0, 0.0);
+    add_round_box(scene, left_xf, fw, board_h, fd, 0.008 * scale, wood);
+    let right_xf = xf_child(root, Vec3::new(board_w * 0.5 + fw * 0.5, board_y, board_z), 0.0, 0.0, 0.0);
+    add_round_box(scene, right_xf, fw, board_h, fd, 0.008 * scale, wood);
+
+    // Chalk tray — ledge at bottom of frame
+    let tray_y = board_y - board_h * 0.5 - fw - 0.02 * scale;
+    let tray_xf = xf_child(root, Vec3::new(0.0, tray_y, board_z + 0.04 * scale), 0.0, 0.0, 0.0);
+    add_round_box(scene, tray_xf, board_w * 0.85, 0.025 * scale, 0.07 * scale, 0.005 * scale, dark_wood);
+
+    // Chalk pieces on the tray
+    let chalk_r = 0.012 * scale;
+    let chalk_len = 0.06 * scale;
+    let c1_xf = xf_child(root, Vec3::new(-0.12 * scale, tray_y + 0.025 * scale, board_z + 0.05 * scale), 0.0, 0.0, PI * 0.5);
+    add_capsule(scene, c1_xf, chalk_r, chalk_len, chalk_white);
+    let c2_xf = xf_child(root, Vec3::new(0.05 * scale, tray_y + 0.025 * scale, board_z + 0.05 * scale), 0.0, 0.0, PI * 0.5);
+    add_capsule(scene, c2_xf, chalk_r, chalk_len * 0.8, chalk_yellow);
+}
+
+pub fn lego_treasure_chest(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    let wood = PBRMaterial::new(Color::new(0.52, 0.32, 0.14))
+        .with_roughness(0.72).with_metalness(0.0).with_bump(0.55);
+    let wood_dark = PBRMaterial::new(Color::new(0.38, 0.22, 0.09))
+        .with_roughness(0.78).with_metalness(0.0).with_bump(0.4);
+    let iron = PBRMaterial::new(Color::new(0.22, 0.22, 0.24))
+        .with_roughness(0.45).with_metalness(0.85).with_bump(0.3);
+    let gold = PBRMaterial::new(Color::new(0.95, 0.78, 0.18))
+        .with_roughness(0.25).with_metalness(0.95);
+
+    // Base box body
+    let body_h = 0.35 * s;
+    let body_w = 0.70 * s;
+    let body_d = 0.45 * s;
+    let body_xf = xf_child(root, Vec3::new(0.0, body_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, body_xf, body_w, body_h, body_d, 0.02 * s, wood);
+
+    // Iron bands on body (horizontal)
+    let band_h = 0.04 * s;
+    let band_y1 = xf_child(root, Vec3::new(0.0, body_h * 0.3, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, band_y1, body_w + 0.01 * s, band_h, body_d + 0.01 * s, 0.005 * s, iron);
+    let band_y2 = xf_child(root, Vec3::new(0.0, body_h * 0.75, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, band_y2, body_w + 0.01 * s, band_h, body_d + 0.01 * s, 0.005 * s, iron);
+
+    // Vertical iron corner strips
+    let strip_w = 0.04 * s;
+    let cx = body_w * 0.48;
+    let cz = body_d * 0.48;
+    let corners = [
+        Vec3::new(cx, body_h * 0.5, cz), Vec3::new(-cx, body_h * 0.5, cz),
+        Vec3::new(cx, body_h * 0.5, -cz), Vec3::new(-cx, body_h * 0.5, -cz),
+    ];
+    let mut ci = 0;
+    while ci < 4 {
+        let cxf = xf_child(root, corners[ci], 0.0, 0.0, 0.0);
+        add_box(scene, cxf, strip_w, body_h, strip_w, iron);
+        ci += 1;
+    }
+
+    // Arched lid — slightly open (rotated back ~25 degrees around hinge at rear top edge)
+    let lid_open_angle = 0.44; // ~25 degrees in radians
+    let lid_h = 0.18 * s;
+    let lid_xf = xf_child(root, Vec3::new(0.0, body_h, -body_d * 0.45), lid_open_angle, 0.0, 0.0);
+    // Lid base (flat part)
+    let lid_base = xf_child(lid_xf, Vec3::new(0.0, 0.02 * s, body_d * 0.45), 0.0, 0.0, 0.0);
+    add_round_box(scene, lid_base, body_w, 0.04 * s, body_d, 0.01 * s, wood_dark);
+    // Arched top — ellipsoid squished to form barrel arch
+    let arch_xf = xf_child(lid_xf, Vec3::new(0.0, 0.06 * s, body_d * 0.45), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, arch_xf, body_w * 0.48, lid_h * 0.55, body_d * 0.46, wood_dark);
+
+    // Iron band on lid
+    let lid_band = xf_child(lid_xf, Vec3::new(0.0, 0.06 * s, body_d * 0.45), 0.0, 0.0, 0.0);
+    add_round_box(scene, lid_band, body_w + 0.008 * s, 0.035 * s, body_d + 0.008 * s, 0.004 * s, iron);
+
+    // Lock plate on front
+    let lock_xf = xf_child(root, Vec3::new(0.0, body_h * 0.85, body_d * 0.5), 0.0, 0.0, 0.0);
+    add_box(scene, lock_xf, 0.08 * s, 0.08 * s, 0.02 * s, gold);
+    // Keyhole
+    let kh_xf = xf_child(root, Vec3::new(0.0, body_h * 0.82, body_d * 0.52), 0.0, 0.0, 0.0);
+    add_cylinder(scene, kh_xf, 0.012 * s, 0.025 * s, iron);
+
+    // Gold coin pile inside (visible through open lid)
+    let glow_mat = PBRMaterial::glow_volume(Color::new(1.0, 0.85, 0.2), 2.5, 1.2);
+    let pile_xf = xf_child(root, Vec3::new(0.0, body_h * 0.6, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, pile_xf, body_w * 0.38, 0.08 * s, body_d * 0.35, glow_mat);
+
+    // Scattered coins on top of pile
+    let coin_r = 0.03 * s;
+    let coin_h = 0.008 * s;
+    let coin_positions = [
+        Vec3::new(0.0, body_h * 0.72, 0.0),
+        Vec3::new(0.08 * s, body_h * 0.70, 0.05 * s),
+        Vec3::new(-0.06 * s, body_h * 0.71, -0.04 * s),
+        Vec3::new(0.04 * s, body_h * 0.73, -0.07 * s),
+        Vec3::new(-0.10 * s, body_h * 0.69, 0.06 * s),
+    ];
+    let mut pi = 0;
+    while pi < 5 {
+        let cxf = xf_child(root, coin_positions[pi], 0.1, pi as f64 * 0.7, 0.0);
+        add_cylinder(scene, cxf, coin_r, coin_h, gold);
+        pi += 1;
+    }
+
+    // Warm point light from the glowing treasure
+    let light_pos = pos.add(Vec3::new(0.0, body_h * 0.8, 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.82, 0.25),
+        intensity: 3.5 * s,
+    });
+}
+
+pub fn lego_brass_telescope(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let brass = PBRMaterial::new(Color::new(0.85, 0.72, 0.28)).with_roughness(0.25).with_metalness(0.92);
+    let dark_brass = PBRMaterial::new(Color::new(0.65, 0.52, 0.18)).with_roughness(0.35).with_metalness(0.88);
+    let mahogany = PBRMaterial::new(Color::new(0.42, 0.18, 0.08)).with_roughness(0.55).with_metalness(0.0).with_pattern(2);
+    let lens_mat = PBRMaterial::glass(Color::new(0.85, 0.92, 1.0), 1.52);
+
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // --- Tripod legs (3 angled capsules) ---
+    let leg_len = 1.4 * s;
+    let leg_r = 0.045 * s;
+    let spread = 0.55 * s;
+    let mut i = 0u32;
+    while i < 3 {
+        let ang = (i as f64) * 2.0 * PI / 3.0;
+        let lx = ang.cos() * spread;
+        let lz = ang.sin() * spread;
+        let tilt = 0.38;
+        let leg_root = xf_child(root, Vec3::new(lx, 0.0, lz), tilt, 0.0, ang);
+        add_capsule(scene, leg_root, leg_r, leg_len, mahogany);
+        // brass foot tip
+        let foot_xf = xf_child(root, Vec3::new(lx * 1.6, 0.0, lz * 1.6), 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, foot_xf, 0.04 * s, 0.03 * s, 0.04 * s, dark_brass);
+        i += 1;
+    }
+
+    // --- Tripod hub / mount head ---
+    let hub_y = 1.15 * s;
+    let hub_xf = xf_child(root, Vec3::new(0.0, hub_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, hub_xf, 0.12 * s, 0.18 * s, dark_brass);
+
+    // --- Mount yoke (two short vertical posts) ---
+    let yoke_y = hub_y + 0.18 * s;
+    let yoke_l = xf_child(root, Vec3::new(-0.1 * s, yoke_y, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, yoke_l, 0.03 * s, 0.22 * s, brass);
+    let yoke_r = xf_child(root, Vec3::new(0.1 * s, yoke_y, 0.0), 0.0, 0.0, 0.0);
+    add_capsule(scene, yoke_r, 0.03 * s, 0.22 * s, brass);
+
+    // --- Telescope tube (angled upward ~30 degrees) ---
+    let elev = 0.52; // radians upward tilt
+    let tube_base_y = yoke_y + 0.12 * s;
+    let tube_root = xf_child(root, Vec3::new(0.0, tube_base_y, 0.0), -elev, 0.0, 0.0);
+
+    // Main barrel – stepped cylinders from eyepiece to objective
+    let seg1 = xf_child(tube_root, Vec3::new(0.0, 0.0, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, seg1, 0.055 * s, 0.5 * s, brass);
+
+    let seg2 = xf_child(tube_root, Vec3::new(0.0, 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, seg2, 0.07 * s, 0.45 * s, brass);
+
+    let seg3 = xf_child(tube_root, Vec3::new(0.0, 0.72 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, seg3, 0.09 * s, 0.4 * s, dark_brass);
+
+    // Dew shield / objective hood
+    let hood = xf_child(tube_root, Vec3::new(0.0, 1.0 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, hood, 0.11 * s, 0.2 * s, dark_brass);
+
+    // Objective lens (glass disc)
+    let lens = xf_child(tube_root, Vec3::new(0.0, 1.12 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, lens, 0.085 * s, 0.02 * s, lens_mat);
+
+    // Eyepiece at rear
+    let ep = xf_child(tube_root, Vec3::new(0.0, -0.3 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, ep, 0.04 * s, 0.12 * s, dark_brass);
+
+    // Decorative brass rings along barrel
+    let mut r = 0u32;
+    while r < 3 {
+        let ry = 0.15 * s + (r as f64) * 0.35 * s;
+        let ring = xf_child(tube_root, Vec3::new(0.0, ry, 0.0), 0.0, 0.0, 0.0);
+        add_cylinder(scene, ring, 0.085 * s + (r as f64) * 0.012 * s, 0.025 * s, brass);
+        r += 1;
+    }
+
+    // Subtle warm glow from lens reflection
+    let lens_world_y = tube_base_y + 1.12 * s * elev.cos();
+    let lens_world_z = -1.12 * s * elev.sin();
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, lens_world_y, lens_world_z)),
+        color: Color::new(1.0, 0.95, 0.8),
+        intensity: 0.4,
+    });
+}
+
+pub fn lego_giant_thermometer(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, level: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+    let t = clamp01(level);
+
+    // White backing board
+    let board_mat = PBRMaterial::new(Color::new(0.95, 0.95, 0.97))
+        .with_roughness(0.35).with_metalness(0.0);
+    let board_xf = xf_child(root, Vec3::new(0.0, 1.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, board_xf, 0.8 * s, 3.0 * s, 0.15 * s, 0.04 * s, board_mat);
+
+    // Degree tick marks (left side of tube)
+    let tick_mat = PBRMaterial::new(Color::new(0.15, 0.15, 0.15)).with_roughness(0.5).with_metalness(0.0);
+    let mut i = 0.0f64;
+    while i < 11.0 {
+        let ty = 0.55 * s + i * 0.24 * s;
+        let tw = if i % 5.0 == 0.0 { 0.18 * s } else { 0.10 * s };
+        let tick_xf = xf_child(root, Vec3::new(-0.22 * s - tw * 0.5, ty, 0.09 * s), 0.0, 0.0, 0.0);
+        add_box(scene, tick_xf, tw, 0.02 * s, 0.02 * s, tick_mat);
+        i += 1.0;
+    }
+
+    // Glass tube outer casing
+    let glass_mat = PBRMaterial::glass(Color::new(0.92, 0.96, 1.0), 1.52);
+    let tube_xf = xf_child(root, Vec3::new(0.0, 1.65 * s, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, tube_xf, 0.07 * s, 2.3 * s, glass_mat);
+
+    // Red mercury bulb at base
+    let mercury_mat = PBRMaterial::new(Color::new(0.9, 0.08, 0.05))
+        .with_roughness(0.25).with_metalness(0.15)
+        .with_emissive(Color::new(0.6, 0.02, 0.01), 0.4);
+    let bulb_xf = xf_child(root, Vec3::new(0.0, 0.35 * s, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bulb_xf, 0.14 * s, 0.14 * s, 0.14 * s, mercury_mat);
+
+    // Rising red mercury column inside tube
+    let col_h = fmax(0.05 * s, t * 2.1 * s);
+    let col_center_y = 0.5 * s + col_h * 0.5;
+    let col_mat = PBRMaterial::new(Color::new(0.92, 0.1, 0.06))
+        .with_roughness(0.2).with_metalness(0.1)
+        .with_emissive(Color::new(0.7, 0.04, 0.02), 0.6);
+    let col_xf = xf_child(root, Vec3::new(0.0, col_center_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, col_xf, 0.04 * s, col_h, col_mat);
+
+    // Rounded top of mercury column
+    let top_xf = xf_child(root, Vec3::new(0.0, 0.5 * s + col_h, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, top_xf, 0.04 * s, 0.04 * s, 0.04 * s, col_mat);
+
+    // Metal mounting brackets (top and bottom)
+    let bracket_mat = PBRMaterial::new(Color::new(0.6, 0.6, 0.65))
+        .with_roughness(0.3).with_metalness(0.85);
+    let bot_bracket = xf_child(root, Vec3::new(0.0, 0.5 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, bot_bracket, 0.5 * s, 0.08 * s, 0.22 * s, 0.02 * s, bracket_mat);
+    let top_bracket = xf_child(root, Vec3::new(0.0, 2.8 * s, 0.0), 0.0, 0.0, 0.0);
+    add_round_box(scene, top_bracket, 0.5 * s, 0.08 * s, 0.22 * s, 0.02 * s, bracket_mat);
+
+    // Subtle red glow light at bulb position
+    scene.add_point_light(PointLight {
+        position: pos.add(Vec3::new(0.0, 0.35 * s, 0.15 * s)),
+        color: Color::new(1.0, 0.15, 0.05),
+        intensity: 0.3 + t * 0.5,
+    });
+}
+
+pub fn lego_clapperboard(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let s = scale;
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+
+    // --- Materials ---
+    let mat_black = PBRMaterial::new(Color::new(0.04, 0.04, 0.05)).with_roughness(0.7).with_metalness(0.0);
+    let mat_white = PBRMaterial::new(Color::new(0.92, 0.90, 0.85)).with_roughness(0.85).with_metalness(0.0);
+    let mat_stripe = PBRMaterial::new(Color::new(0.95, 0.93, 0.88)).with_roughness(0.6).with_metalness(0.0);
+    let mat_metal = PBRMaterial::new(Color::new(0.7, 0.7, 0.72)).with_roughness(0.3).with_metalness(0.85);
+
+    // --- Board dimensions ---
+    let bw = 1.6 * s;
+    let bh = 1.2 * s;
+    let bd = 0.06 * s;
+    let arm_h = 0.18 * s;
+    let arm_d = 0.14 * s;
+
+    // --- Main board (slate body) ---
+    let board_center = Vec3::new(0.0, bh * 0.5, 0.0);
+    let board_xf = xf_child(root, board_center, 0.0, 0.0, 0.0);
+    add_round_box(scene, board_xf, bw, bh, bd, 0.02 * s, mat_black);
+
+    // --- White chalk lines on board face ---
+    let line_w = bw * 0.85;
+    let line_h = 0.015 * s;
+    let line_d = 0.005 * s;
+    let face_z = bd * 0.5 + line_d * 0.5;
+    let mut i = 0.0f64;
+    while i < 4.0 {
+        let ly = bh * 0.25 + i * bh * 0.17;
+        let lx = if i == 0.0 { 0.0 } else { bw * 0.05 };
+        let lw = if i == 0.0 { line_w } else { line_w * 0.7 };
+        let lxf = xf_child(root, Vec3::new(lx, ly, face_z), 0.0, 0.0, 0.0);
+        add_box(scene, lxf, lw, line_h, line_d, mat_white);
+        i += 1.0;
+    }
+
+    // --- Hinge pivot at top-left of board ---
+    let hinge_x = -bw * 0.5 + 0.06 * s;
+    let hinge_y = bh + arm_h * 0.5;
+    let hinge_z = 0.0;
+
+    // --- Clapper arm snap angle driven by time ---
+    let cycle = fract(time * 0.6);
+    let snap_t = sstep(0.0, 0.08, cycle) - sstep(0.12, 0.20, cycle);
+    let arm_angle = (1.0 - snap_t) * 0.45;
+
+    // --- Lower clapper arm (fixed to board top) ---
+    let arm_len = bw * 0.92;
+    let lower_arm_cx = hinge_x + arm_len * 0.5;
+    let lower_arm_xf = xf_child(root, Vec3::new(lower_arm_cx, hinge_y, hinge_z), 0.0, 0.0, 0.0);
+    add_box(scene, lower_arm_xf, arm_len, arm_h, arm_d, mat_black);
+
+    // --- Stripes on lower arm ---
+    let stripe_count = 7.0f64;
+    let sw = arm_len / (stripe_count * 2.0);
+    let mut si = 0.0f64;
+    while si < stripe_count {
+        let sx = hinge_x + sw * 0.5 + si * sw * 2.0;
+        let sz = arm_d * 0.5 + 0.003 * s;
+        let sxf = xf_child(root, Vec3::new(sx, hinge_y, sz), 0.0, 0.0, 0.0);
+        add_box(scene, sxf, sw, arm_h * 0.9, 0.006 * s, mat_stripe);
+        si += 1.0;
+    }
+
+    // --- Upper clapper arm (hinged, snaps) ---
+    let upper_arm_xf = xf_child(root, Vec3::new(lower_arm_cx, hinge_y + arm_h * 0.55, hinge_z), arm_angle, 0.0, 0.0);
+    add_box(scene, upper_arm_xf, arm_len, arm_h, arm_d, mat_black);
+
+    // --- Stripes on upper arm ---
+    si = 0.0;
+    while si < stripe_count {
+        let sx = hinge_x + sw * 1.5 + si * sw * 2.0;
+        let sz = arm_d * 0.5 + 0.003 * s;
+        let sxf = xf_child(upper_arm_xf, Vec3::new(sx - lower_arm_cx, 0.0, sz), 0.0, 0.0, 0.0);
+        add_box(scene, sxf, sw, arm_h * 0.9, 0.006 * s, mat_stripe);
+        si += 1.0;
+    }
+
+    // --- Hinge cylinder ---
+    let hinge_r = 0.04 * s;
+    let hinge_cyl_xf = xf_child(root, Vec3::new(hinge_x, hinge_y + arm_h * 0.25, hinge_z), 0.0, PI * 0.5, 0.0);
+    add_cylinder(scene, hinge_cyl_xf, hinge_r, arm_d * 1.2, mat_metal);
+
+    // --- Subtle accent light at snap moment ---
+    if snap_t > 0.5 {
+        let glow_pos = Vec3::new(lower_arm_cx, hinge_y + arm_h, arm_d * 0.8).add(pos);
+        scene.add_point_light(PointLight {
+            position: glow_pos,
+            color: Color::new(1.0, 0.95, 0.8),
+            intensity: snap_t * 2.0 * scale,
+        });
+    }
+}
+
+pub fn lego_globe_stand(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let root = xf_at(pos, 0.0, yaw, 0.0);
+    let s = scale;
+
+    // --- Materials ---
+    let wood_dark = PBRMaterial::new(Color::new(0.28, 0.16, 0.08)).with_roughness(0.75).with_metalness(0.0).with_pattern(2u32);
+    let wood_mid  = PBRMaterial::new(Color::new(0.42, 0.26, 0.13)).with_roughness(0.65).with_metalness(0.0).with_pattern(2u32);
+    let brass     = PBRMaterial::new(Color::new(0.78, 0.65, 0.28)).with_roughness(0.35).with_metalness(0.85).with_pattern(4u32);
+    let ocean     = PBRMaterial::new(Color::new(0.12, 0.35, 0.62)).with_roughness(0.55).with_metalness(0.0).with_pattern(1u32);
+    let land      = PBRMaterial::new(Color::new(0.22, 0.52, 0.22)).with_roughness(0.60).with_metalness(0.0).with_pattern(1u32);
+    let axis_mat  = PBRMaterial::new(Color::new(0.70, 0.58, 0.25)).with_roughness(0.30).with_metalness(0.90);
+
+    // --- Base disc ---
+    let base_h = 0.04 * s;
+    let xf_base = xf_child(root, Vec3::new(0.0, base_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_base, 0.22 * s, base_h, wood_dark);
+
+    // --- Decorative base rim ---
+    let rim_h = 0.015 * s;
+    let xf_rim = xf_child(root, Vec3::new(0.0, base_h + rim_h * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_rim, 0.24 * s, rim_h, wood_mid);
+
+    // --- Central column ---
+    let col_h = 0.30 * s;
+    let col_y = base_h + rim_h + col_h * 0.5;
+    let xf_col = xf_child(root, Vec3::new(0.0, col_y, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_col, 0.025 * s, col_h, wood_mid);
+
+    // --- Column capital (small knob at top of column) ---
+    let cap_y = base_h + rim_h + col_h;
+    let xf_cap = xf_child(root, Vec3::new(0.0, cap_y, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf_cap, 0.035 * s, 0.025 * s, 0.035 * s, brass);
+
+    // --- Globe pivot point (top of column) ---
+    let globe_center_y = cap_y + 0.20 * s;
+    let tilt = 23.4 * (PI / 180.0); // Earth axial tilt
+
+    // --- Meridian arc (brass half-ring approximated with thin boxes) ---
+    let arc_r = 0.20 * s;
+    let seg_count = 16usize;
+    let mut i = 0usize;
+    while i < seg_count {
+        let a0 = (i as f64 / seg_count as f64) * PI - PI * 0.5;
+        let a1 = ((i + 1) as f64 / seg_count as f64) * PI - PI * 0.5;
+        let am = (a0 + a1) * 0.5;
+        let px = 0.0;
+        let py = globe_center_y + am.sin() * arc_r;
+        let pz = am.cos() * arc_r;
+        let xf_seg = xf_child(root, Vec3::new(px, py, pz), am, 0.0, 0.0);
+        add_box(scene, xf_seg, 0.012 * s, 0.012 * s, arc_r * PI / seg_count as f64 * 1.15, brass);
+        i += 1;
+    }
+
+    // --- Meridian arc support arms (two short struts from column top to arc ends) ---
+    let xf_arm_l = xf_child(root, Vec3::new(0.0, globe_center_y - arc_r * 0.5, 0.0), 0.0, 0.0, 0.0);
+    add_cylinder(scene, xf_arm_l, 0.008 * s, arc_r * 0.9, brass);
+
+    // --- Globe sphere (tilted and spinning) ---
+    let globe_rx = tilt;
+    let globe_spin = time * 0.4;
+    let xf_globe = xf_child(root, Vec3::new(0.0, globe_center_y, 0.0), globe_rx, globe_spin, 0.0);
+    let gr = 0.17 * s;
+    add_ellipsoid(scene, xf_globe, gr, gr, gr, ocean);
+
+    // --- Continent patches (small ellipsoids on the globe surface) ---
+    let mut c = 0usize;
+    while c < 6 {
+        let cf = c as f64;
+        let lon = cf * 1.05 + 0.3;
+        let lat = (cf * 0.7 - 1.2).sin() * 0.6;
+        let cx = lat.cos() * lon.cos() * gr * 0.92;
+        let cy = lat.sin() * gr * 0.92;
+        let cz = lat.cos() * lon.sin() * gr * 0.92;
+        let xf_cont = xf_child(xf_globe, Vec3::new(cx, cy, cz), 0.0, 0.0, 0.0);
+        let patch = 0.045 * s + (cf * 0.37).fract() * 0.025 * s;
+        add_ellipsoid(scene, xf_cont, patch, patch * 0.7, patch * 0.5, land);
+        c += 1;
+    }
+
+    // --- Axis rod through globe ---
+    let xf_axis = xf_child(root, Vec3::new(0.0, globe_center_y, 0.0), globe_rx, 0.0, 0.0);
+    add_cylinder(scene, xf_axis, 0.005 * s, gr * 2.3, axis_mat);
+
+    // --- Small brass finial at north pole ---
+    let np_off = Vec3::new(0.0, gr * 1.15, 0.0);
+    let xf_np = xf_child(xf_axis, np_off, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf_np, 0.015 * s, 0.015 * s, 0.015 * s, brass);
+}

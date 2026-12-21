@@ -1,0 +1,125 @@
+// AnimeRattle AI-Native Module: w15_kitchen_counter (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_kitchen_counter(scene: &mut Scene) {
+    // --- Lighting: warm sunlight from window ---
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.5, -0.7, 0.3).normalize(),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 2.2,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.3, 0.4, -0.8).normalize(),
+        color: Color::new(0.6, 0.7, 0.9),
+        intensity: 0.5,
+    };
+    scene.ambient_sky = Color::new(0.35, 0.4, 0.55);
+    scene.ambient_ground = Color::new(0.2, 0.15, 0.1);
+
+    // Warm point light (under-cabinet or pendant)
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 2.2, 0.5),
+        color: Color::new(1.0, 0.85, 0.6),
+        intensity: 1.8,
+    });
+
+    // --- Materials ---
+    let marble = PBRMaterial::new(Color::new(0.92, 0.88, 0.82))
+        .with_roughness(0.15)
+        .with_metalness(0.0)
+        .with_pattern(1);
+
+    let wood = PBRMaterial::new(Color::new(0.55, 0.35, 0.18))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_pattern(2);
+
+    let tile = PBRMaterial::new(Color::new(0.85, 0.82, 0.78))
+        .with_roughness(0.25)
+        .with_metalness(0.0)
+        .with_pattern(3);
+
+    let cabinet_mat = PBRMaterial::new(Color::new(0.25, 0.22, 0.18))
+        .with_roughness(0.4)
+        .with_metalness(0.0);
+
+    let handle_mat = PBRMaterial::new(Color::new(0.8, 0.75, 0.65))
+        .with_roughness(0.2)
+        .with_metalness(0.8);
+
+    // --- Counter base (cabinet) ---
+    let base_xf = xf_at(Vec3::new(0.0, 0.45, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, base_xf, 3.0, 0.9, 0.7, cabinet_mat);
+
+    // Cabinet doors (slightly protruding)
+    let door_l = xf_at(Vec3::new(-0.7, 0.45, 0.36), 0.0, 0.0, 0.0);
+    add_box(scene, door_l, 1.2, 0.75, 0.02, wood);
+    let door_r = xf_at(Vec3::new(0.7, 0.45, 0.36), 0.0, 0.0, 0.0);
+    add_box(scene, door_r, 1.2, 0.75, 0.02, wood);
+
+    // Door handles
+    let h_l = xf_at(Vec3::new(-0.15, 0.5, 0.39), 0.0, 0.0, 0.0);
+    add_box(scene, h_l, 0.02, 0.15, 0.03, handle_mat);
+    let h_r = xf_at(Vec3::new(0.15, 0.5, 0.39), 0.0, 0.0, 0.0);
+    add_box(scene, h_r, 0.02, 0.15, 0.03, handle_mat);
+
+    // --- Marble countertop slab ---
+    let top_xf = xf_at(Vec3::new(0.0, 0.92, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, 3.1, 0.06, 0.75, marble);
+
+    // Countertop front edge (rounded lip)
+    let edge_xf = xf_at(Vec3::new(0.0, 0.89, 0.38), 0.0, 0.0, 0.0);
+    add_box(scene, edge_xf, 3.1, 0.04, 0.02, marble);
+
+    // --- Wooden backsplash ---
+    let splash_xf = xf_at(Vec3::new(0.0, 1.35, -0.35), 0.0, 0.0, 0.0);
+    add_box(scene, splash_xf, 3.0, 0.8, 0.04, wood);
+
+    // --- Tiled wall behind backsplash ---
+    let wall_xf = xf_at(Vec3::new(0.0, 2.2, -0.4), 0.0, 0.0, 0.0);
+    add_box(scene, wall_xf, 3.5, 2.0, 0.05, tile);
+
+    // Individual tile accents (subtle grid lines via small boxes)
+    let mut row = 0;
+    while row < 4 {
+        let mut col = 0;
+        while col < 7 {
+            let tx = -1.2 + col as f64 * 0.42;
+            let ty = 1.5 + row as f64 * 0.42;
+            let tile_xf = xf_at(Vec3::new(tx, ty, -0.36), 0.0, 0.0, 0.0);
+            let shade = 0.78 + rand_unit(row, col, 0) * 0.1;
+            let tile_mat = PBRMaterial::new(Color::new(shade, shade * 0.97, shade * 0.93))
+                .with_roughness(0.2)
+                .with_metalness(0.0);
+            add_box(scene, tile_xf, 0.38, 0.38, 0.015, tile_mat);
+            col += 1;
+        }
+        row += 1;
+    }
+
+    // --- Decorative items on counter ---
+    // Cutting board
+    let board_xf = xf_at(Vec3::new(-0.8, 0.97, 0.05), 0.0, 0.15, 0.0);
+    add_box(scene, board_xf, 0.4, 0.025, 0.3, wood);
+
+    // Bowl (ellipsoid)
+    let bowl_xf = xf_at(Vec3::new(0.5, 1.0, 0.0), 0.0, 0.0, 0.0);
+    let bowl_mat = PBRMaterial::new(Color::new(0.9, 0.85, 0.75))
+        .with_roughness(0.3)
+        .with_metalness(0.0);
+    add_ellipsoid(scene, bowl_xf, 0.15, 0.08, 0.15, bowl_mat);
+
+    // Small sphere (fruit in bowl)
+    let fruit_xf = xf_at(Vec3::new(0.5, 1.08, 0.0), 0.0, 0.0, 0.0);
+    let fruit_mat = PBRMaterial::new(Color::new(0.85, 0.2, 0.1))
+        .with_roughness(0.4)
+        .with_metalness(0.0);
+    add_sphere(scene, fruit_xf, 0.05, Vec3::new(1.0, 1.0, 1.0), fruit_mat);
+
+    // --- Floor ---
+    let floor_mat = PBRMaterial::new(Color::new(0.4, 0.35, 0.3))
+        .with_roughness(0.6)
+        .with_metalness(0.0);
+    let floor_xf = xf_at(Vec3::new(0.0, -0.01, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, floor_xf, 5.0, 0.02, 4.0, floor_mat);
+}

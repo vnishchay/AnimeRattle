@@ -1,0 +1,72 @@
+// AnimeRattle AI-Native Module: ft12_iron_kadhai_shimmer (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_iron_kadhai_hero(scene: &mut Scene, pos: Vec3, t: f64) {
+    let iron = pbr(Color::new(0.06, 0.055, 0.05), 0.35, 0.85, 0);
+    let iron_dark = pbr(Color::new(0.04, 0.035, 0.03), 0.5, 0.7, 0);
+    let shimmer_mat = PBRMaterial::new(Color::new(1.0, 0.6, 0.15))
+        .with_roughness(0.2)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(1.0, 0.55, 0.1), 2.5);
+
+    let base_xf = xf_at(pos, 0.0, t * 0.15, 0.0);
+
+    // Kadhai body - wide bowl shape using ellipsoid
+    add_ellipsoid(scene, base_xf, 1.4, 0.7, 1.4, iron);
+
+    // Inner concavity - darker ellipsoid slightly inset
+    let inner_xf = xf_child(base_xf, Vec3::new(0.0, 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, inner_xf, 1.2, 0.55, 1.2, iron_dark);
+
+    // Rim ring - flattened box approximation around top edge
+    let rim_xf = xf_child(base_xf, Vec3::new(0.0, 0.55, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, rim_xf, 1.45, 0.08, 1.45, iron);
+
+    // Two loop handles on sides
+    let handle_mat = pbr(Color::new(0.08, 0.07, 0.06), 0.4, 0.9, 0);
+    let h1_xf = xf_child(base_xf, Vec3::new(1.5, 0.3, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, h1_xf, 0.25, 0.12, 0.12, handle_mat);
+    let h2_xf = xf_child(base_xf, Vec3::new(-1.5, 0.3, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, h2_xf, 0.25, 0.12, 0.12, handle_mat);
+
+    // Bottom support / leg ring
+    let bot_xf = xf_child(base_xf, Vec3::new(0.0, -0.6, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bot_xf, 0.6, 0.1, 0.6, iron_dark);
+
+    // Warm mineral shimmer particles floating above the kadhai
+    let mut i: usize = 0;
+    while i < 40 {
+        let fi = i as f64;
+        let angle = fi * 2.39996 + t * 0.4;
+        let r = 0.3 + rand_unit(i, 0, 0) * 0.9;
+        let h = 0.6 + rand_unit(i, 1, 0) * 1.2 + 0.15 * (t * 1.5 + fi * 0.3).sin();
+        let px = r * angle.cos();
+        let pz = r * angle.sin();
+        let sz = 0.02 + rand_unit(i, 2, 0) * 0.035;
+        let part_xf = xf_child(base_xf, Vec3::new(px, h, pz), 0.0, 0.0, 0.0);
+        add_sphere(scene, part_xf, sz, Vec3::new(1.0, 1.0, 1.0), shimmer_mat);
+        i += 1;
+    }
+
+    // A few larger glowing mineral flecks on the surface
+    let mut j: usize = 0;
+    while j < 12 {
+        let fj = j as f64;
+        let a = fj * 1.8 + t * 0.1;
+        let rr = 0.4 + rand_unit(j, 3, 0) * 0.7;
+        let fx = rr * a.cos();
+        let fz = rr * a.sin();
+        let fy = 0.35 + rand_unit(j, 4, 0) * 0.15;
+        let fleck_xf = xf_child(base_xf, Vec3::new(fx, fy, fz), 0.0, 0.0, 0.0);
+        add_sphere(scene, fleck_xf, 0.04, Vec3::new(1.0, 0.6, 1.0), shimmer_mat);
+        j += 1;
+    }
+
+    // Warm point light above kadhai for glow effect
+    let light_pos = pos.add(Vec3::new(0.0, 1.5, 0.0));
+    scene.add_point_light(PointLight {
+        position: light_pos,
+        color: Color::new(1.0, 0.5, 0.15),
+        intensity: 3.0,
+    });
+}

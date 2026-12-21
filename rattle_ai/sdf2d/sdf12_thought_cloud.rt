@@ -1,0 +1,57 @@
+// AnimeRattle AI-Native Module: sdf12_thought_cloud (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_thought_cloud(px: f64, py: f64, scale: f64) -> f64 {
+    let x = px / scale;
+    let y = py / scale;
+
+    // Main cloud body: union of overlapping circles forming a puffy shape
+    let mut d = 1.0e10_f64;
+
+    // Central large circle
+    let dc = (x * x + y * y).sqrt() - 0.55_f64;
+    d = fmin(d, dc);
+
+    // Top bumps
+    let d1 = ((x + 0.30_f64) * (x + 0.30_f64) + (y - 0.35_f64) * (y - 0.35_f64)).sqrt() - 0.40_f64;
+    d = fmin(d, d1);
+    let d2 = ((x - 0.30_f64) * (x - 0.30_f64) + (y - 0.35_f64) * (y - 0.35_f64)).sqrt() - 0.40_f64;
+    d = fmin(d, d2);
+    let d3 = ((x + 0.00_f64) * (x + 0.00_f64) + (y - 0.50_f64) * (y - 0.50_f64)).sqrt() - 0.38_f64;
+    d = fmin(d, d3);
+
+    // Bottom bumps
+    let d4 = ((x + 0.35_f64) * (x + 0.35_f64) + (y + 0.30_f64) * (y + 0.30_f64)).sqrt() - 0.38_f64;
+    d = fmin(d, d4);
+    let d5 = ((x - 0.35_f64) * (x - 0.35_f64) + (y + 0.30_f64) * (y + 0.30_f64)).sqrt() - 0.38_f64;
+    d = fmin(d, d5);
+
+    // Side bumps
+    let d6 = ((x + 0.55_f64) * (x + 0.55_f64) + (y + 0.00_f64) * (y + 0.00_f64)).sqrt() - 0.35_f64;
+    d = fmin(d, d6);
+    let d7 = ((x - 0.55_f64) * (x - 0.55_f64) + (y + 0.00_f64) * (y + 0.00_f64)).sqrt() - 0.35_f64;
+    d = fmin(d, d7);
+
+    // Tail bubbles (small circles trailing down-left)
+    let t1x = x + 0.20_f64;
+    let t1y = y + 0.85_f64;
+    let dt1 = (t1x * t1x + t1y * t1y).sqrt() - 0.14_f64;
+    d = fmin(d, dt1);
+
+    let t2x = x + 0.05_f64;
+    let t2y = y + 1.20_f64;
+    let dt2 = (t2x * t2x + t2y * t2y).sqrt() - 0.09_f64;
+    d = fmin(d, dt2);
+
+    let t3x = x - 0.05_f64;
+    let t3y = y + 1.50_f64;
+    let dt3 = (t3x * t3x + t3y * t3y).sqrt() - 0.05_f64;
+    d = fmin(d, dt3);
+
+    // Smooth union for puffy look
+    let k = 0.12_f64 * scale;
+    let h = fmax(k - fmin(d, 0.0_f64), 0.0_f64) / k;
+    let smooth_d = fmin(d, 0.0_f64) - h * h * k * 0.25_f64;
+
+    smooth_d * scale
+}

@@ -1,0 +1,33 @@
+#![dialect(Rust)]
+//! Ultra-clean director pattern: presets + timeline helpers + render_movie boilerplate-free.
+
+use studio_engine::{
+    add_box, add_ellipsoid, ease_in_out, lerp_f64, lerp_vec3, pbr, render_movie, shot_u, xf_at,
+    Camera, Char2D, Color, PointLight, Scene, Vec3, FRAMES, HEIGHT, MOOD_CALM, MOOD_HAPPY, WIDTH,
+};
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.sun.direction = Vec3::new(-5.2, 6.8, 4.2).normalize();
+    scene.rim.direction = Vec3::new(3.4, 3.8, -4.2).normalize();
+    scene.bloom_strength = 0.75;
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -0.5, -6.0), 0.0, 0.0, 0.0), 24.0, 1.0, 26.0,
+        pbr(Color::new(0.72, 0.34, 0.16), 0.92, 0.0, 1));
+    add_ellipsoid(&mut scene, xf_at(Vec3::new(1.1, 0.7, -3.2), 0.0, 0.0, 0.0), 0.6, 0.7, 0.6,
+        pbr(Color::new(0.95, 0.65, 0.15), 0.2, 0.9, 4));
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 1.8, 2.0), color: Color::new(1.0, 0.82, 0.58), intensity: 3.2,
+    });
+    let mood = if shot_u(t, 0.0, 1.2) >= 0.5 { MOOD_HAPPY } else { MOOD_CALM };
+    scene.add_char(Char2D::scientist(Vec3::new(0.0, 0.0, -2.0), 0.04, mood, t));
+    let u = ease_in_out(shot_u(t, 0.0, 2.2));
+    let eye = lerp_vec3(Vec3::new(0.0, 1.5, 5.5), Vec3::new(0.0, 1.4, 5.0), u);
+    let cam = Camera::perspective(lerp_f64(50.0, 54.0, u), (WIDTH as f64) / (HEIGHT as f64))
+        .with_position(eye)
+        .with_target(Vec3::new(0.0, 0.9, -2.0));
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(FRAMES, 8, build_frame);
+}

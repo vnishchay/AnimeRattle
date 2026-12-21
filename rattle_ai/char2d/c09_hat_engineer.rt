@@ -1,0 +1,37 @@
+// AnimeRattle AI-Native Module: c09_hat_engineer (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_hat_engineer(scene: &mut Scene, head_xf: Xform) {
+    let blue = pbr(Color::new(0.12, 0.18, 0.55), 0.65, 0.0, 0);
+    let white = pbr(Color::new(0.92, 0.92, 0.95), 0.55, 0.0, 0);
+    let dark_blue = pbr(Color::new(0.08, 0.12, 0.40), 0.70, 0.0, 0);
+
+    // Crown base (blue)
+    let crown_xf = xf_child(head_xf, Vec3::new(0.0, 0.18, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, crown_xf, 0.28, 0.18, 0.28, blue);
+
+    // White stripe band 1 (lower)
+    let stripe1_xf = xf_child(head_xf, Vec3::new(0.0, 0.14, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, stripe1_xf, 0.29, 0.04, 0.29, white);
+
+    // White stripe band 2 (upper)
+    let stripe2_xf = xf_child(head_xf, Vec3::new(0.0, 0.24, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, stripe2_xf, 0.27, 0.04, 0.27, white);
+
+    // Flat top disc (blue)
+    let top_xf = xf_child(head_xf, Vec3::new(0.0, 0.34, 0.0), 0.0, 0.0, 0.0);
+    add_box(scene, top_xf, 0.44, 0.04, 0.44, blue);
+
+    // Visor / brim (dark blue, angled forward)
+    let visor_xf = xf_child(head_xf, Vec3::new(0.0, 0.06, 0.22), 0.35, 0.0, 0.0);
+    add_box(scene, visor_xf, 0.40, 0.03, 0.22, dark_blue);
+
+    // Hat band at base (dark blue)
+    let band_xf = xf_child(head_xf, Vec3::new(0.0, 0.04, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, band_xf, 0.30, 0.05, 0.30, dark_blue);
+
+    // Small badge on front
+    let badge_xf = xf_child(head_xf, Vec3::new(0.0, 0.20, 0.27), 0.0, 0.0, 0.0);
+    add_sphere(scene, badge_xf, 0.04, Vec3::new(1.0, 1.0, 0.4),
+        pbr(Color::new(0.9, 0.8, 0.2), 0.3, 0.8, 0));
+}

@@ -1,0 +1,783 @@
+// AnimeRattle AI-native 2D articulated character rig + automatic lip-sync
+// Pure Rattle. Concatenate below base_engine.rt + lib/sdf2d_clean.rt.
+// No `fn main()`; requires PI, Color, clamp01, fract, fmin, fmax and sd2_*.
+
+pub const VISEME_CLOSED: u32 = 0;
+pub const VISEME_AA: u32 = 1;
+pub const VISEME_EE: u32 = 2;
+pub const VISEME_OH: u32 = 3;
+pub const VISEME_OO: u32 = 4;
+pub const VISEME_SMILE: u32 = 5;
+
+#[derive(Clone, Copy)]
+pub struct RigPose2D {
+    pub left_shoulder_deg: f64,
+    pub left_elbow_deg: f64,
+    pub right_shoulder_deg: f64,
+    pub right_elbow_deg: f64,
+    pub walk_phase: f64,
+    pub head_tilt_deg: f64,
+    pub squash_y: f64,
+    pub blink_01: f64,
+    pub gaze_x: f64,
+    pub gaze_y: f64,
+    pub viseme: u32,
+    pub brow_angry: f64,
+    pub brow_raised: f64,
+}
+
+fn cr_blink_wave(t: f64) -> f64 {
+    let p = fract(t * 0.31);
+    if p > 0.90 {
+        let u = (p - 0.90) / 0.10;
+        if u < 0.5 {
+            return clamp01(u * 2.0);
+        }
+        return clamp01((1.0 - u) * 2.0);
+    }
+    0.0
+}
+
+impl RigPose2D {
+    pub fn idle(t: f64) -> RigPose2D {
+        let sway = (t * 1.7).sin();
+        let sway2 = (t * 1.7 + 0.8).sin();
+        RigPose2D {
+            left_shoulder_deg: -13.0 + 3.5 * sway,
+            left_elbow_deg: -17.0 - 2.5 * sway2,
+            right_shoulder_deg: 13.0 - 3.5 * sway,
+            right_elbow_deg: 17.0 + 2.5 * sway2,
+            walk_phase: 0.0,
+            head_tilt_deg: 1.8 * (t * 0.9).sin(),
+            squash_y: 1.0 + 0.012 * (t * 1.8).sin(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.15 * (t * 0.55).sin(),
+            gaze_y: 0.05 * (t * 0.40).cos(),
+            viseme: VISEME_CLOSED,
+            brow_angry: 0.0,
+            brow_raised: 0.06 + 0.03 * (t * 1.2).sin(),
+        }
+    }
+
+    pub fn walk(t: f64, speed: f64) -> RigPose2D {
+        let sp = if speed.abs() < 0.05 { 0.05 } else { speed };
+        let phase = t * sp * 4.8;
+        let s = phase.sin();
+        RigPose2D {
+            left_shoulder_deg: -8.0 + 26.0 * s,
+            left_elbow_deg: -16.0 - 8.0 * fmax(0.0, -s),
+            right_shoulder_deg: 8.0 - 26.0 * s,
+            right_elbow_deg: 16.0 + 8.0 * fmax(0.0, s),
+            walk_phase: phase,
+            head_tilt_deg: 2.5 * s,
+            squash_y: 1.0 + 0.018 * (phase * 2.0).cos(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.12 * s,
+            gaze_y: 0.0,
+            viseme: VISEME_CLOSED,
+            brow_angry: 0.0,
+            brow_raised: 0.08,
+        }
+    }
+
+    pub fn talk(t: f64, viseme: u32) -> RigPose2D {
+        let gesture = (t * 3.4).sin();
+        let nod = (t * 2.6).sin();
+        let v = if viseme <= VISEME_SMILE { viseme } else { VISEME_CLOSED };
+        RigPose2D {
+            left_shoulder_deg: -12.0 - 4.0 * gesture,
+            left_elbow_deg: -22.0 - 7.0 * gesture,
+            right_shoulder_deg: 16.0 + 14.0 * (0.5 + 0.5 * gesture),
+            right_elbow_deg: 28.0 + 10.0 * nod,
+            walk_phase: 0.0,
+            head_tilt_deg: 3.0 * (t * 2.2).sin(),
+            squash_y: 1.0 + 0.012 * (t * 3.0).sin(),
+            blink_01: cr_blink_wave(t * 1.1 + 0.2),
+            gaze_x: 0.15 * (t * 1.1).sin(),
+            gaze_y: 0.05 * nod,
+            viseme: v,
+            brow_angry: 0.0,
+            brow_raised: 0.15 + 0.12 * (t * 4.5).sin(),
+        }
+    }
+
+    pub fn point_right(t: f64) -> RigPose2D {
+        let wave = (t * 4.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -15.0 + 2.0 * (t * 1.5).sin(),
+            left_elbow_deg: -18.0,
+            right_shoulder_deg: 88.0 + 3.0 * wave,
+            right_elbow_deg: 3.0 + 4.0 * wave,
+            walk_phase: 0.0,
+            head_tilt_deg: 4.0 + 1.5 * wave,
+            squash_y: 1.0 + 0.010 * (t * 2.0).sin(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.65,
+            gaze_y: 0.05,
+            viseme: VISEME_SMILE,
+            brow_angry: 0.0,
+            brow_raised: 0.18,
+        }
+    }
+
+    pub fn celebrate(t: f64) -> RigPose2D {
+        let pump = 8.0 * (t * 8.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -142.0 - pump,
+            left_elbow_deg: -18.0 + 0.5 * pump,
+            right_shoulder_deg: 142.0 + pump,
+            right_elbow_deg: 18.0 - 0.5 * pump,
+            walk_phase: t * 6.0,
+            head_tilt_deg: 4.0 * (t * 2.5).sin(),
+            squash_y: 1.0 + 0.045 * (t * 5.0).sin(),
+            blink_01: 0.0,
+            gaze_x: 0.0,
+            gaze_y: 0.25,
+            viseme: VISEME_SMILE,
+            brow_angry: 0.0,
+            brow_raised: 0.55,
+        }
+    }
+
+    pub fn shocked(t: f64) -> RigPose2D {
+        let jitter = (t * 24.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -76.0 - 4.0 * jitter,
+            left_elbow_deg: -58.0 + 3.0 * jitter,
+            right_shoulder_deg: 76.0 + 4.0 * jitter,
+            right_elbow_deg: 58.0 - 3.0 * jitter,
+            walk_phase: 0.0,
+            head_tilt_deg: 3.0 * (t * 14.0).sin(),
+            squash_y: 1.04 + 0.025 * (t * 7.0).sin(),
+            blink_01: 0.0,
+            gaze_x: 0.0,
+            gaze_y: 0.0,
+            viseme: VISEME_OH,
+            brow_angry: 0.0,
+            brow_raised: 1.0,
+        }
+    }
+}
+
+pub fn viseme_from_text_time(t: f64, words_per_sec: f64) -> u32 {
+    if t < 0.0 || words_per_sec <= 0.0 {
+        return VISEME_CLOSED;
+    }
+    let slot = (t * words_per_sec * 2.4).floor() as u32;
+    let idx = slot % 7;
+    if idx == 0 {
+        return VISEME_CLOSED;
+    } else if idx == 1 {
+        return VISEME_AA;
+    } else if idx == 2 {
+        return VISEME_EE;
+    } else if idx == 3 {
+        return VISEME_OH;
+    } else if idx == 4 {
+        return VISEME_OO;
+    } else if idx == 5 {
+        return VISEME_SMILE;
+    }
+    VISEME_AA
+}
+
+#[derive(Clone, Copy)]
+pub struct CharStyle2D {
+    pub skin: Color,
+    pub outfit: Color,
+    pub accent: Color,
+    pub hat_style: u32,
+    pub glasses: bool,
+    pub ink_width: f64,
+}
+
+fn cr_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn cr_paint(
+    out: &mut Color,
+    alpha: &mut f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) {
+    if d > stroke + aa + 0.02 {
+        return;
+    }
+    let (nc, na) = ink_layer(*out, *alpha, d, fill, ink, stroke, aa);
+    *out = nc;
+    *alpha = na;
+}
+
+fn cr_fill(out: &mut Color, alpha: &mut f64, d: f64, fill: Color, aa: f64) {
+    if d > aa + 0.02 {
+        return;
+    }
+    let cov = clamp01(1.0 - cr_sstep(-aa, aa, d));
+    let dst = clamp01(*alpha);
+    let na = cov + dst * (1.0 - cov);
+    if na > 1.0e-9 {
+        *out = (*out).mix(fill, cov / na);
+    }
+    *alpha = na;
+}
+
+fn cr_ellipse(px: f64, py: f64, cx: f64, cy: f64, rx: f64, ry: f64) -> f64 {
+    sd2_ellipse(px - cx, py - cy, rx, ry)
+}
+
+fn cr_box(px: f64, py: f64, cx: f64, cy: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_round_box(px - cx, py - cy, bx, by, r)
+}
+
+pub fn eval_rigged_char2d(
+    lx: f64,
+    ly: f64,
+    style: &CharStyle2D,
+    pose: &RigPose2D,
+    aa: f64,
+) -> (Color, f64) {
+    let sy = fmax(pose.squash_y, 0.20);
+    let top_lim = 1.05 * fmax(1.0, sy) + 0.18;
+    if lx < -1.35 || lx > 1.35 || ly < -1.22 || ly > top_lim {
+        return (Color::zero(), 0.0);
+    }
+
+    let x = lx;
+    let y = (ly + 1.0) / sy - 1.0;
+    let aaw = fmax(aa, 1.0e-5);
+
+    let ink = Color::new(0.026, 0.022, 0.032);
+    let white = Color::new(0.98, 0.97, 0.94);
+    let mouth_dark = Color::new(0.17, 0.035, 0.045);
+    let tongue = Color::new(0.82, 0.26, 0.30);
+
+    let skin = style.skin;
+    let skin_shade = skin.mix(ink, 0.18);
+    let outfit = style.outfit;
+    let outfit_dark = outfit.mix(ink, 0.38);
+    let outfit_light = outfit.mix(white, 0.18);
+    let accent = style.accent;
+    let accent_dark = accent.mix(ink, 0.32);
+    let accent_light = accent.mix(white, 0.35);
+    let pants = outfit.mix(ink, 0.44);
+    let shoe = Color::new(0.11, 0.08, 0.065).mix(outfit_dark, 0.22);
+    let iris = Color::new(0.10, 0.15, 0.25);
+
+    let ink_w = fmax(style.ink_width, 0.0);
+    let fine = fmax(ink_w * 0.55, 0.006);
+    let thin = fmax(ink_w * 0.38, 0.004);
+
+    let mut out = Color::zero();
+    let mut alpha = 0.0f64;
+
+    // --- Two-segment legs + shoes ---
+    let stride = pose.walk_phase.sin();
+    let lift_l = 0.045 * fmax(0.0, stride);
+    let lift_r = 0.045 * fmax(0.0, -stride);
+    let swing_l = 0.105 * stride;
+    let swing_r = -0.105 * stride;
+
+    let lkx = -0.125 + swing_l * 0.45;
+    let lky = -0.655 + lift_l * 0.50;
+    let lfx = -0.120 + swing_l;
+    let lfy = -0.925 + lift_l;
+
+    let rkx = 0.125 + swing_r * 0.45;
+    let rky = -0.655 + lift_r * 0.50;
+    let rfx = 0.120 + swing_r;
+    let rfy = -0.925 + lift_r;
+
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, -0.115, -0.385, lkx, lky, 0.056),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lkx, lky, lfx, lfy, 0.050),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, 0.115, -0.385, rkx, rky, 0.056),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rkx, rky, rfx, rfy, 0.050),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, lfx - 0.020, lfy - 0.032, 0.094, 0.041, 0.028),
+        shoe, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, rfx + 0.020, rfy - 0.032, 0.094, 0.041, 0.028),
+        shoe, ink, ink_w, aaw,
+    );
+
+    // --- Torso, lapels, buttons, belt ---
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.105, 0.238, 0.335, 0.095),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, -0.128, 0.175, -0.020, 0.048, 0.023),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, 0.128, 0.175, 0.020, 0.048, 0.023),
+        accent, ink, fine, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.015, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.125, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.235, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.352, 0.232, 0.042, 0.016),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.352, 0.050, 0.036, 0.012),
+        accent_light, ink, thin, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.115, -0.145, 0.058, 0.042, 0.016),
+        outfit_light, ink, thin, aaw,
+    );
+
+    // --- Two-segment arms + hands ---
+    let lsx = -0.235;
+    let lsy = 0.105;
+    let rsx = 0.235;
+    let rsy = 0.105;
+    let lsa = pose.left_shoulder_deg * PI / 180.0;
+    let lea = (pose.left_shoulder_deg + pose.left_elbow_deg) * PI / 180.0;
+    let rsa = pose.right_shoulder_deg * PI / 180.0;
+    let rea = (pose.right_shoulder_deg + pose.right_elbow_deg) * PI / 180.0;
+
+    let lex = lsx + lsa.sin() * 0.275;
+    let ley = lsy - lsa.cos() * 0.275;
+    let lhx = lex + lea.sin() * 0.255;
+    let lhy = ley - lea.cos() * 0.255;
+
+    let rex = rsx + rsa.sin() * 0.275;
+    let rey = rsy - rsa.cos() * 0.275;
+    let rhx = rex + rea.sin() * 0.255;
+    let rhy = rey - rea.cos() * 0.255;
+
+    let lwx = lex + lea.sin() * 0.205;
+    let lwy = ley - lea.cos() * 0.205;
+    let rwx = rex + rea.sin() * 0.205;
+    let rwy = rey - rea.cos() * 0.205;
+
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lsx, lsy, lex, ley, 0.050),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lex, ley, lhx, lhy, 0.046),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lwx, lwy, lex + lea.sin() * 0.225, ley - lea.cos() * 0.225, 0.048),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, lhx, lhy, 0.063, 0.063),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rsx, rsy, rex, rey, 0.050),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rex, rey, rhx, rhy, 0.046),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rwx, rwy, rex + rea.sin() * 0.225, rey - rea.cos() * 0.225, 0.048),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, rhx, rhy, 0.063, 0.063),
+        skin, ink, ink_w, aaw,
+    );
+
+    // --- Neck ---
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, 0.190, 0.074, 0.070, 0.024),
+        skin_shade, ink, fine, aaw,
+    );
+
+    // --- Head-local coordinates (tilt rotates all head parts) ---
+    let hcx = 0.0;
+    let hcy = 0.48;
+    let tilt = pose.head_tilt_deg * PI / 180.0;
+    let ct = tilt.cos();
+    let st = tilt.sin();
+    let dx = x - hcx;
+    let dy = y - hcy;
+    let hx = dx * ct + dy * st;
+    let hy = -dx * st + dy * ct;
+
+    // Ears + oval head
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -0.332, -0.020, 0.075, 0.090),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.332, -0.020, 0.075, 0.090),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.0, 0.0, 0.340, 0.290),
+        skin, ink, ink_w, aaw,
+    );
+
+    // Eyes: blinking whites, gaze pupils, highlights
+    let ex = 0.125;
+    let ey = 0.050;
+    let blink = clamp01(pose.blink_01);
+    let open = fmax(0.12, 1.0 - 0.88 * blink);
+    let eye_ry = 0.088 * open;
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex, ey, 0.070, eye_ry),
+        white, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex, ey, 0.070, eye_ry),
+        white, ink, fine, aaw,
+    );
+
+    let gx = fmax(-1.0, fmin(1.0, pose.gaze_x));
+    let gy = fmax(-1.0, fmin(1.0, pose.gaze_y));
+    let gphase_x = gx * 0.025;
+    let gphase_y = gy * 0.021;
+    let pry = 0.042 * open;
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x, ey + gphase_y, 0.032, pry),
+        iris, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x, ey + gphase_y, 0.032, pry),
+        iris, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x, ey + gphase_y, 0.019, 0.026 * open),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x, ey + gphase_y, 0.019, 0.026 * open),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x + 0.011, ey + gphase_y + 0.012, 0.010 * open, 0.010 * open),
+        white, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x + 0.011, ey + gphase_y + 0.012, 0.010 * open, 0.010 * open),
+        white, aaw,
+    );
+
+    // Animated eyebrows
+    let angry = clamp01(pose.brow_angry);
+    let raised = clamp01(pose.brow_raised);
+    let brow_y = 0.178 + 0.042 * raised;
+    let brow_r = 0.015 + 0.003 * raised;
+    cr_fill(
+        &mut out, &mut alpha,
+        sd2_capsule(hx, hy, -0.205, brow_y + 0.024 * angry, -0.050, brow_y - 0.045 * angry, brow_r),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        sd2_capsule(hx, hy, 0.205, brow_y + 0.024 * angry, 0.050, brow_y - 0.045 * angry, brow_r),
+        ink, aaw,
+    );
+
+    // Nose
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.0, -0.022, 0.031, 0.025),
+        skin_shade, ink, thin, aaw,
+    );
+
+    // Exact viseme mouth shapes
+    let my = -0.125;
+    let vis = pose.viseme;
+    if vis == VISEME_CLOSED {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.052, my + 0.006, 0.052, my + 0.006, 0.011),
+            ink, aaw,
+        );
+    } else if vis == VISEME_AA {
+        let d_m = cr_ellipse(hx, hy, 0.0, my, 0.088, 0.108);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_teeth = fmax(cr_box(hx, hy, 0.0, my + 0.066, 0.062, 0.027, 0.010), d_in);
+        cr_fill(&mut out, &mut alpha, d_teeth, white, aaw);
+        let d_tongue = fmax(cr_ellipse(hx, hy, 0.0, my - 0.072, 0.058, 0.036), d_in);
+        cr_fill(&mut out, &mut alpha, d_tongue, tongue, aaw);
+    } else if vis == VISEME_EE {
+        let d_m = cr_ellipse(hx, hy, 0.0, my + 0.004, 0.118, 0.060);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_top = fmax(cr_box(hx, hy, 0.0, my + 0.027, 0.094, 0.023, 0.008), d_in);
+        cr_fill(&mut out, &mut alpha, d_top, white, aaw);
+        let d_bot = fmax(cr_box(hx, hy, 0.0, my - 0.022, 0.082, 0.020, 0.008), d_in);
+        cr_fill(&mut out, &mut alpha, d_bot, white, aaw);
+        let d_gap1 = fmax(
+            sd2_capsule(hx, hy, -0.032, my + 0.010, -0.032, my + 0.048, 0.006),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_gap1, mouth_dark, aaw);
+        let d_gap2 = fmax(
+            sd2_capsule(hx, hy, 0.032, my + 0.010, 0.032, my + 0.048, 0.006),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_gap2, mouth_dark, aaw);
+    } else if vis == VISEME_OH {
+        let d_m = cr_ellipse(hx, hy, 0.0, my - 0.004, 0.070, 0.092);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_tongue = fmax(cr_ellipse(hx, hy, 0.0, my - 0.060, 0.044, 0.030), d_in);
+        cr_fill(&mut out, &mut alpha, d_tongue, tongue, aaw);
+    } else if vis == VISEME_OO {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, my - 0.002, 0.043, 0.058),
+            mouth_dark, ink, fine * 1.1, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, my + 0.022, 0.020, 0.010),
+            accent_light, aaw,
+        );
+    } else if vis == VISEME_SMILE {
+        let smile = sd2_arc(hx, hy - (my + 0.080), 0.110, 1.15, 0.034);
+        cr_paint(&mut out, &mut alpha, smile, mouth_dark, ink, fine, aaw);
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_arc(hx, hy - (my + 0.095), 0.090, 0.85, 0.012),
+            tongue, aaw,
+        );
+    } else {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.052, my + 0.006, 0.052, my + 0.006, 0.011),
+            ink, aaw,
+        );
+    }
+
+    // Glasses
+    if style.glasses {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_ring(hx + ex, hy - ey, 0.098, 0.016),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_ring(hx - ex, hy - ey, 0.098, 0.016),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.030, ey + 0.006, 0.030, ey + 0.006, 0.008),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.222, ey + 0.006, -0.320, ey + 0.024, 0.007),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, 0.222, ey + 0.006, 0.320, ey + 0.024, 0.007),
+            ink, aaw,
+        );
+    }
+
+    // Hats (hat_style: 0 none, 1 striped_cap, 2 bowler, 3 tophat, 4 beanie, 5 helmet)
+    let hs = style.hat_style;
+    let hat_main = accent;
+    let hat_dark = accent_dark;
+    let hat_trim = outfit.mix(ink, 0.18);
+    if hs == 1 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.030, 0.235, 0.300, 0.048),
+            hat_dark, ink, fine, aaw,
+        );
+        let dcrown = cr_ellipse(hx, hy, 0.0, 0.315, 0.340, 0.125);
+        cr_paint(&mut out, &mut alpha, dcrown, outfit_light, ink, ink_w, aaw);
+        let mut si: usize = 0;
+        while si < 5 {
+            let sx = -0.220 + (si as f64) * 0.110;
+            let q = 1.0 - (sx / 0.340) * (sx / 0.340);
+            let hh = 0.112 * fmax(q, 0.0).sqrt();
+            let d_str = fmax(cr_box(hx, hy, sx, 0.315, 0.030, hh, 0.012), dcrown + fine * 0.7);
+            cr_fill(&mut out, &mut alpha, d_str, hat_main, aaw);
+            si += 1;
+        }
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.442, 0.034, 0.030),
+            accent_light, ink, thin, aaw,
+        );
+    } else if hs == 2 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.240, 0.390, 0.048),
+            hat_main, ink, ink_w, aaw,
+        );
+        let dcrown = cr_box(hx, hy, 0.0, 0.325, 0.215, 0.105, 0.085);
+        cr_paint(&mut out, &mut alpha, dcrown, hat_main, ink, ink_w, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.268, 0.196, 0.027, 0.010),
+            hat_trim, ink, thin, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.268, 0.028, 0.028),
+            accent_light, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.130, 0.382, -0.030, 0.410, 0.010),
+            outfit_light, aaw,
+        );
+    } else if hs == 3 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.245, 0.390, 0.048),
+            hat_main, ink, ink_w, aaw,
+        );
+        let dcrown = cr_box(hx, hy, 0.0, 0.405, 0.205, 0.160, 0.028);
+        cr_paint(&mut out, &mut alpha, dcrown, hat_main, ink, ink_w, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.295, 0.190, 0.030, 0.008),
+            hat_trim, ink, thin, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.295, 0.036, 0.034, 0.010),
+            accent_light, ink, thin, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.120, 0.500, -0.020, 0.520, 0.010),
+            accent_light, aaw,
+        );
+    } else if hs == 4 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.315, 0.330, 0.155),
+            hat_main, ink, ink_w, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.260, 0.322, 0.042, 0.020),
+            hat_trim, ink, ink_w, aaw,
+        );
+        let mut ri: usize = 0;
+        while ri < 7 {
+            let rx = -0.240 + (ri as f64) * 0.080;
+            cr_fill(
+                &mut out, &mut alpha,
+                sd2_capsule(hx, hy, rx, 0.232, rx, 0.288, 0.006),
+                hat_dark, aaw,
+            );
+            ri += 1;
+        }
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.478, 0.060, 0.060),
+            accent_light, ink, ink_w, aaw,
+        );
+    } else if hs == 5 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.050, 0.235, 0.312, 0.038, 0.018),
+            outfit_dark, ink, ink_w, aaw,
+        );
+        let ddome = cr_ellipse(hx, hy, 0.0, 0.310, 0.352, 0.160);
+        cr_paint(&mut out, &mut alpha, ddome, hat_main, ink, ink_w, aaw);
+        let d_in = ddome + fine * 0.8;
+        let d_ridge = fmax(
+            cr_box(hx, hy, 0.0, 0.382, 0.190, 0.026, 0.026),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_ridge, hat_trim, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, -0.300, 0.255, 0.045, 0.062),
+            outfit_dark, ink, fine, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.300, 0.255, 0.045, 0.062),
+            outfit_dark, ink, fine, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, -0.300, 0.258, 0.018, 0.018),
+            accent_light, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.300, 0.258, 0.018, 0.018),
+            accent_light, aaw,
+        );
+    }
+
+    (out, clamp01(alpha))
+}

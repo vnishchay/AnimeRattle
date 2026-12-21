@@ -1,0 +1,21 @@
+// AnimeRattle AI-Native Module: m19_beat_clock (math)
+// Verified compiling with real bin/rattle
+
+fn shot_local_t(global_t: f64, start: f64, end: f64) -> f64 {
+    let duration = end - start;
+    if duration <= 0.0 {
+        return 0.0;
+    }
+    let local = (global_t - start) / duration;
+    clamp01(local)
+}
+
+fn beat_pulse(t: f64, bpm: f64) -> f64 {
+    if bpm <= 0.0 {
+        return 0.0;
+    }
+    let beat_duration = 60.0 / bpm;
+    let phase = fract(t / beat_duration);
+    let envelope = 1.0 - phase;
+    envelope * envelope * envelope
+}

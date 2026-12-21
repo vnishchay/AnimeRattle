@@ -1,0 +1,31 @@
+// AnimeRattle AI-Native Module: st01_zoom_punch (story)
+// Verified compiling with real bin/rattle
+
+fn fov_zoom_punch(base_fov: f64, t: f64, hit_t: f64, punch_deg: f64) -> f64 {
+    let dt = t - hit_t;
+    if dt < 0.0 {
+        return base_fov;
+    }
+    let attack_dur = 0.06;
+    let decay_dur = 0.35;
+    let total_dur = attack_dur + decay_dur;
+    if dt > total_dur {
+        return base_fov;
+    }
+    let punch = if dt < attack_dur {
+        let s = dt / attack_dur;
+        let ease = 1.0 - (1.0 - s) * (1.0 - s);
+        punch_deg * ease
+    } else {
+        let s = (dt - attack_dur) / decay_dur;
+        let decay = 1.0 - s;
+        let smooth = decay * decay * (3.0 - 2.0 * decay);
+        punch_deg * smooth
+    };
+    let result = base_fov - punch;
+    if result < 10.0 {
+        10.0
+    } else {
+        result
+    }
+}

@@ -1,0 +1,35 @@
+// AnimeRattle AI-Native Module: dir09_color_temp_kelvin (director)
+// Verified compiling with real bin/rattle
+
+fn kelvin_color(k: f64) -> Color {
+    let t = clamp01((k - 2000.0) / 8000.0);
+
+    let r = if t < 0.5 {
+        1.0
+    } else {
+        1.0
+    };
+
+    let g = if t < 0.3 {
+        0.4 + 0.5 * (t / 0.3)
+    } else {
+        0.9 + 0.1 * ((t - 0.3) / 0.7)
+    };
+
+    let b = if t < 0.4 {
+        0.1 + 0.3 * (t / 0.4)
+    } else if t < 0.7 {
+        0.4 + 0.4 * ((t - 0.4) / 0.3)
+    } else {
+        0.8 + 0.2 * ((t - 0.7) / 0.3)
+    };
+
+    let warm = Color::new(1.0, 0.6 * t + 0.2, 0.1 + 0.3 * t);
+    let cool = Color::new(0.7 + 0.3 * t, 0.8 + 0.2 * t, 1.0);
+
+    if t < 0.5 {
+        warm.mix(cool, t * 2.0)
+    } else {
+        cool
+    }
+}

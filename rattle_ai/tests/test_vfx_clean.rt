@@ -1,0 +1,342 @@
+#![dialect(Rust)]
+
+use studio_engine::{Color, Scene, Vec3};
+use vfx_clean::{
+    add_aurora_borealis, add_campfire, add_cherry_blossoms, add_crystal_cluster, add_fireflies,
+    add_floating_lanterns, add_magic_rune_ring, add_shockwave_ring, add_snowfall,
+    add_swirling_portal,
+};
+
+fn vfx_assert(cond: bool, label: &str) {
+    if !cond {
+        println!("VFX_CLEAN_ASSERT_FAIL {}", label);
+        panic!("VFX_CLEAN_ASSERT_FAIL");
+    }
+}
+
+fn vfx_valid_num(x: f64) -> bool {
+    x == x && x.abs() < 1.0e9
+}
+
+fn vfx_check_scene(scene: &Scene, label: &str) {
+    let mut i: usize = 0;
+    while i < scene.meshes.len() {
+        let m = scene.meshes[i];
+        vfx_assert(
+            vfx_valid_num(m.center.x) && vfx_valid_num(m.center.y) && vfx_valid_num(m.center.z),
+            label,
+        );
+        vfx_assert(
+            m.ext.x > 0.0
+                && m.ext.y > 0.0
+                && m.ext.z > 0.0
+                && vfx_valid_num(m.ext.x)
+                && vfx_valid_num(m.ext.y)
+                && vfx_valid_num(m.ext.z),
+            label,
+        );
+        vfx_assert(
+            vfx_valid_num(m.mat.roughness) && vfx_valid_num(m.mat.metalness),
+            label,
+        );
+        vfx_assert(vfx_valid_num(m.mat.emissive_strength), label);
+        i += 1;
+    }
+    let mut l: usize = 0;
+    while l < scene.point_lights.len() {
+        let pl = scene.point_lights[l];
+        vfx_assert(
+            vfx_valid_num(pl.position.x)
+                && vfx_valid_num(pl.position.y)
+                && vfx_valid_num(pl.position.z),
+            label,
+        );
+        vfx_assert(vfx_valid_num(pl.intensity) && pl.intensity >= 0.0, label);
+        vfx_assert(
+            vfx_valid_num(pl.color.r)
+                && vfx_valid_num(pl.color.g)
+                && vfx_valid_num(pl.color.b)
+                && pl.color.r >= 0.0
+                && pl.color.g >= 0.0
+                && pl.color.b >= 0.0,
+            label,
+        );
+        l += 1;
+    }
+}
+
+fn vfx_center_diff(a: Vec3, b: Vec3) -> f64 {
+    a.sub(b).length()
+}
+
+fn test_aurora() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    add_aurora_borealis(&mut scene, 3.0, -8.0, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == 78, "aurora mesh count");
+    vfx_assert(scene.point_lights.len() - l0 == 2, "aurora light count");
+    vfx_check_scene(&scene, "aurora t=0");
+    let c0 = scene.meshes[m0].center;
+    add_aurora_borealis(&mut scene, 3.0, -8.0, 1.35);
+    add_aurora_borealis(&mut scene, 3.0, -8.0, 4.20);
+    vfx_assert(scene.meshes.len() - m0 == 234, "aurora repeated count");
+    let c1 = scene.meshes[m0 + 78].center;
+    vfx_assert(vfx_center_diff(c0, c1) > 1.0e-4, "aurora animates");
+    vfx_check_scene(&scene, "aurora multi-time");
+}
+
+fn test_portal() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(1.0, 2.0, -4.0);
+    add_swirling_portal(&mut scene, center, 1.6, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == 57, "portal mesh count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "portal light count");
+    vfx_check_scene(&scene, "portal t=0");
+    let rim0 = scene.meshes[m0 + 1].center;
+    add_swirling_portal(&mut scene, center, 1.6, 0.85);
+    add_swirling_portal(&mut scene, center, 1.6, 2.40);
+    let rim1 = scene.meshes[m0 + 58].center;
+    vfx_assert(vfx_center_diff(rim0, rim1) > 1.0e-4, "portal animates");
+    vfx_assert(scene.meshes.len() - m0 == 171, "portal repeated count");
+    vfx_check_scene(&scene, "portal multi-time");
+}
+
+fn test_cherry_blossoms() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(-2.0, 1.5, 3.0);
+    let n = 36;
+    add_cherry_blossoms(&mut scene, center, 2.2, n, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == n as usize, "blossom count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "blossom light");
+    vfx_check_scene(&scene, "blossoms t=0");
+    let p0 = scene.meshes[m0].center;
+    add_cherry_blossoms(&mut scene, center, 2.2, n, 0.9);
+    add_cherry_blossoms(&mut scene, center, 2.2, n, 3.1);
+    let p1 = scene.meshes[m0 + n as usize].center;
+    vfx_assert(vfx_center_diff(p0, p1) > 1.0e-4, "blossoms animate");
+    vfx_assert(
+        scene.meshes.len() - m0 == (n * 3) as usize,
+        "blossom repeated count",
+    );
+    vfx_check_scene(&scene, "blossoms multi-time");
+
+    let mut empty = Scene::new();
+    add_cherry_blossoms(&mut empty, center, 2.0, 0, 1.0);
+    vfx_assert(empty.meshes.len() == 0, "blossoms zero count empty");
+    add_cherry_blossoms(&mut empty, center, 2.0, -5, 1.0);
+    vfx_assert(empty.meshes.len() == 0, "blossoms negative count empty");
+}
+
+fn test_fireflies() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(0.5, 1.2, -2.5);
+    let n = 40;
+    add_fireflies(&mut scene, center, 2.5, n, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == n as usize, "firefly count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "firefly light");
+    vfx_check_scene(&scene, "fireflies t=0");
+    let p0 = scene.meshes[m0].center;
+    add_fireflies(&mut scene, center, 2.5, n, 0.7);
+    add_fireflies(&mut scene, center, 2.5, n, 2.6);
+    let p1 = scene.meshes[m0 + n as usize].center;
+    vfx_assert(vfx_center_diff(p0, p1) > 1.0e-4, "fireflies animate");
+    vfx_check_scene(&scene, "fireflies multi-time");
+
+    let mut empty = Scene::new();
+    add_fireflies(&mut empty, center, 2.0, 0, 0.5);
+    vfx_assert(empty.meshes.len() == 0, "fireflies zero count empty");
+}
+
+fn test_snowfall() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(0.0, 2.0, -5.0);
+    let n = 44;
+    add_snowfall(&mut scene, center, 3.0, n, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == n as usize, "snow count");
+    vfx_assert(scene.point_lights.len() == l0, "snow no lights");
+    vfx_check_scene(&scene, "snow t=0");
+    let p0 = scene.meshes[m0].center;
+    add_snowfall(&mut scene, center, 3.0, n, 1.1);
+    add_snowfall(&mut scene, center, 3.0, n, 5.4);
+    let p1 = scene.meshes[m0 + n as usize].center;
+    vfx_assert(vfx_center_diff(p0, p1) > 1.0e-4, "snow animates");
+    vfx_assert(
+        scene.meshes.len() - m0 == (n * 3) as usize,
+        "snow repeated count",
+    );
+    vfx_check_scene(&scene, "snow multi-time");
+
+    let mut empty = Scene::new();
+    add_snowfall(&mut empty, center, 2.0, 0, 0.5);
+    vfx_assert(empty.meshes.len() == 0, "snow zero count empty");
+}
+
+fn test_floating_lanterns() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(0.0, 2.0, -3.0);
+    let n = 14;
+    add_floating_lanterns(&mut scene, center, 2.8, n, 0.0);
+    vfx_assert(
+        scene.meshes.len() - m0 == (n * 3) as usize,
+        "lantern mesh count",
+    );
+    vfx_assert(scene.point_lights.len() - l0 == 1, "lantern light");
+    vfx_check_scene(&scene, "lanterns t=0");
+    let p0 = scene.meshes[m0].center;
+    add_floating_lanterns(&mut scene, center, 2.8, n, 0.75);
+    add_floating_lanterns(&mut scene, center, 2.8, n, 4.2);
+    let p1 = scene.meshes[m0 + (n * 3) as usize].center;
+    vfx_assert(vfx_center_diff(p0, p1) > 1.0e-4, "lanterns animate");
+    vfx_check_scene(&scene, "lanterns multi-time");
+
+    let mut empty = Scene::new();
+    add_floating_lanterns(&mut empty, center, 2.0, 0, 1.0);
+    vfx_assert(empty.meshes.len() == 0, "lanterns zero count empty");
+}
+
+fn test_campfire() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let pos = Vec3::new(2.0, 0.0, -6.0);
+    add_campfire(&mut scene, pos, 1.2, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == 26, "campfire mesh count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "campfire light");
+    vfx_check_scene(&scene, "campfire t=0");
+    let flame0 = scene.meshes[m0 + 12].center;
+    add_campfire(&mut scene, pos, 1.2, 0.6);
+    add_campfire(&mut scene, pos, 1.2, 2.9);
+    let flame1 = scene.meshes[m0 + 38].center;
+    vfx_assert(vfx_center_diff(flame0, flame1) > 1.0e-4, "campfire animates");
+    vfx_assert(scene.meshes.len() - m0 == 78, "campfire repeated count");
+    vfx_check_scene(&scene, "campfire multi-time");
+
+    let mut clamped = Scene::new();
+    add_campfire(&mut clamped, pos, 0.0, 1.0);
+    vfx_assert(clamped.meshes.len() == 26, "campfire zero scale still emits");
+    vfx_check_scene(&clamped, "campfire zero scale");
+}
+
+fn test_magic_rune_ring() {
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    let center = Vec3::new(-1.0, 0.4, -2.0);
+    add_magic_rune_ring(&mut scene, center, 1.8, 0.0);
+    vfx_assert(scene.meshes.len() - m0 == 47, "rune mesh count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "rune light");
+    vfx_check_scene(&scene, "rune t=0");
+    let g0 = scene.meshes[m0 + 1].center;
+    add_magic_rune_ring(&mut scene, center, 1.8, 0.8);
+    add_magic_rune_ring(&mut scene, center, 1.8, 3.4);
+    let g1 = scene.meshes[m0 + 48].center;
+    vfx_assert(vfx_center_diff(g0, g1) > 1.0e-4, "rune animates");
+    vfx_assert(scene.meshes.len() - m0 == 141, "rune repeated count");
+    vfx_check_scene(&scene, "rune multi-time");
+}
+
+fn test_crystal_cluster() {
+    let color = Color::new(0.30, 0.85, 1.00);
+    let pos = Vec3::new(3.0, 0.0, -4.0);
+    let mut a = Scene::new();
+    let l0 = a.point_lights.len();
+    add_crystal_cluster(&mut a, pos, 1.5, color);
+    vfx_assert(a.meshes.len() == 15, "crystal mesh count");
+    vfx_assert(a.point_lights.len() - l0 == 1, "crystal light");
+    vfx_check_scene(&a, "crystal");
+
+    let mut b = Scene::new();
+    add_crystal_cluster(&mut b, pos, 1.5, color);
+    vfx_assert(b.meshes.len() == 15, "crystal repeat count");
+    let mut i: usize = 0;
+    while i < 15 {
+        vfx_assert(
+            vfx_center_diff(a.meshes[i].center, b.meshes[i].center) < 1.0e-12
+                && (a.meshes[i].ext.x - b.meshes[i].ext.x).abs() < 1.0e-12,
+            "crystal deterministic",
+        );
+        i += 1;
+    }
+
+    add_crystal_cluster(&mut a, Vec3::new(-3.0, 0.5, -2.0), 0.0, Color::new(1.0, 0.4, 0.8));
+    vfx_assert(a.meshes.len() == 30, "crystal zero scale emits");
+    vfx_check_scene(&a, "crystal multi");
+}
+
+fn test_shockwave_ring() {
+    let color = Color::new(1.00, 0.55, 0.20);
+    let center = Vec3::new(0.0, 0.2, -3.0);
+    let radius = 4.0;
+
+    let mut scene = Scene::new();
+    let m0 = scene.meshes.len();
+    let l0 = scene.point_lights.len();
+    add_shockwave_ring(&mut scene, center, radius, 0.15, color);
+    vfx_assert(scene.meshes.len() - m0 == 33, "shockwave mesh count");
+    vfx_assert(scene.point_lights.len() - l0 == 1, "shockwave light");
+    vfx_check_scene(&scene, "shockwave p=0.15");
+    let seg0 = scene.meshes[m0 + 1].center;
+    let d0 = Vec3::new(seg0.x - center.x, 0.0, seg0.z - center.z).length();
+
+    add_shockwave_ring(&mut scene, center, radius, 0.85, color);
+    vfx_assert(scene.meshes.len() - m0 == 66, "shockwave repeated count");
+    let seg1 = scene.meshes[m0 + 34].center;
+    let d1 = Vec3::new(seg1.x - center.x, 0.0, seg1.z - center.z).length();
+    vfx_assert(d1 > d0 + 0.5, "shockwave expands");
+    vfx_check_scene(&scene, "shockwave p=0.85");
+
+    add_shockwave_ring(&mut scene, center, radius, 1.0, color);
+    add_shockwave_ring(&mut scene, center, radius, 1.7, color);
+    add_shockwave_ring(&mut scene, center, radius, -0.4, color);
+    vfx_assert(scene.meshes.len() - m0 == 165, "shockwave clamps progress");
+    vfx_check_scene(&scene, "shockwave clamped");
+}
+
+fn test_combined_scene() {
+    let mut scene = Scene::new();
+    let t = 1.25;
+    add_aurora_borealis(&mut scene, 5.0, -12.0, t);
+    add_swirling_portal(&mut scene, Vec3::new(0.0, 1.6, -5.0), 1.3, t);
+    add_cherry_blossoms(&mut scene, Vec3::new(-3.0, 2.0, -4.0), 2.0, 24, t);
+    add_fireflies(&mut scene, Vec3::new(2.5, 1.4, -6.0), 1.8, 20, t);
+    add_snowfall(&mut scene, Vec3::new(0.0, 2.5, -7.0), 2.4, 28, t);
+    add_floating_lanterns(&mut scene, Vec3::new(3.0, 2.2, -8.0), 2.0, 8, t);
+    add_campfire(&mut scene, Vec3::new(-2.5, 0.0, -3.0), 1.0, t);
+    add_magic_rune_ring(&mut scene, Vec3::new(0.5, 0.1, -2.2), 1.4, t);
+    add_crystal_cluster(&mut scene, Vec3::new(2.2, 0.0, -3.4), 1.1, Color::new(0.65, 0.45, 1.0));
+    add_shockwave_ring(&mut scene, Vec3::new(0.0, 0.05, -2.0), 3.2, 0.45, Color::new(0.4, 0.9, 1.0));
+    vfx_assert(scene.meshes.len() == 352, "combined mesh count");
+    vfx_assert(scene.point_lights.len() == 10, "combined light count");
+    vfx_check_scene(&scene, "combined scene");
+    println!(
+        "VFX_CLEAN_COMBINED meshes={} lights={}",
+        scene.meshes.len(),
+        scene.point_lights.len()
+    );
+}
+
+fn main() {
+    test_aurora();
+    test_portal();
+    test_cherry_blossoms();
+    test_fireflies();
+    test_snowfall();
+    test_floating_lanterns();
+    test_campfire();
+    test_magic_rune_ring();
+    test_crystal_cluster();
+    test_shockwave_ring();
+    test_combined_scene();
+    println!("VFX_CLEAN_ALL_PASS");
+}

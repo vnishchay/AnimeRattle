@@ -1,0 +1,2425 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! REAL Rattle-compiled Three.js-style 3D Railroad Canyon Hero Scene.
+//!
+//! Pure Rattle implementation of a compact Three.js-style scene API:
+//!   Scene / Camera / Mesh / Sphere / Box / PBRMaterial / DirectionalLight /
+//!   PointLight / Renderer
+//!
+//! The Renderer is an analytic ray tracer (ellipsoids + oriented boxes, BVH,
+//! GGX metallic-roughness direct lighting, analytic hemisphere fill, jittered
+//! sun soft shadows, ACES filmic tone mapping) that streams raw RGB24 frames
+//! (360x640, 60 frames @ 24 fps) to stdout.
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+use std::io::{self, Write};
+use std::thread;
+
+// ---------------------------------------------------------------------------
+// Math: Vec3, Color, Mat3, Xform
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Vec3 {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+impl Vec3 {
+    fn new(x: f64, y: f64, z: f64) -> Vec3 {
+        Vec3 { x: x, y: y, z: z }
+    }
+    fn zero() -> Vec3 {
+        Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    }
+    fn add(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+    fn sub(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
+    fn scale(self, s: f64) -> Vec3 {
+        Vec3::new(self.x * s, self.y * s, self.z * s)
+    }
+    fn dot(self, o: Vec3) -> f64 {
+        self.x * o.x + self.y * o.y + self.z * o.z
+    }
+    fn cross(self, o: Vec3) -> Vec3 {
+        Vec3::new(
+            self.y * o.z - self.z * o.y,
+            self.z * o.x - self.x * o.z,
+            self.x * o.y - self.y * o.x,
+        )
+    }
+    fn length(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+    fn normalize(self) -> Vec3 {
+        let l = self.length();
+        if l < 1e-12 {
+            return Vec3::new(0.0, 1.0, 0.0);
+        }
+        self.scale(1.0 / l)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Color {
+    r: f64,
+    g: f64,
+    b: f64,
+}
+
+impl Color {
+    fn new(r: f64, g: f64, b: f64) -> Color {
+        Color { r: r, g: g, b: b }
+    }
+    fn zero() -> Color {
+        Color { r: 0.0, g: 0.0, b: 0.0 }
+    }
+    fn add(self, o: Color) -> Color {
+        Color::new(self.r + o.r, self.g + o.g, self.b + o.b)
+    }
+    fn scale(self, s: f64) -> Color {
+        Color::new(self.r * s, self.g * s, self.b * s)
+    }
+    fn mul(self, o: Color) -> Color {
+        Color::new(self.r * o.r, self.g * o.g, self.b * o.b)
+    }
+    fn mix(self, o: Color, t: f64) -> Color {
+        let k = clamp01(t);
+        Color::new(
+            self.r + (o.r - self.r) * k,
+            self.g + (o.g - self.g) * k,
+            self.b + (o.b - self.b) * k,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Mat3 {
+    ex: Vec3,
+    ey: Vec3,
+    ez: Vec3,
+}
+
+impl Mat3 {
+    fn identity() -> Mat3 {
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn rot_x(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(1.0, 0.0, 0.0),
+            ey: Vec3::new(0.0, c, s),
+            ez: Vec3::new(0.0, -s, c),
+        }
+    }
+    fn rot_y(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, 0.0, -s),
+            ey: Vec3::new(0.0, 1.0, 0.0),
+            ez: Vec3::new(s, 0.0, c),
+        }
+    }
+    fn rot_z(a: f64) -> Mat3 {
+        let c = a.cos();
+        let s = a.sin();
+        Mat3 {
+            ex: Vec3::new(c, s, 0.0),
+            ey: Vec3::new(-s, c, 0.0),
+            ez: Vec3::new(0.0, 0.0, 1.0),
+        }
+    }
+    fn mul(self, o: Mat3) -> Mat3 {
+        Mat3 {
+            ex: self.mul_vec(o.ex),
+            ey: self.mul_vec(o.ey),
+            ez: self.mul_vec(o.ez),
+        }
+    }
+    fn mul_vec(self, v: Vec3) -> Vec3 {
+        self.ex.scale(v.x).add(self.ey.scale(v.y)).add(self.ez.scale(v.z))
+    }
+    fn transpose_mul_vec(self, v: Vec3) -> Vec3 {
+        Vec3::new(v.dot(self.ex), v.dot(self.ey), v.dot(self.ez))
+    }
+}
+
+fn euler_mat(rx: f64, ry: f64, rz: f64) -> Mat3 {
+    Mat3::rot_z(rz).mul(Mat3::rot_y(ry)).mul(Mat3::rot_x(rx))
+}
+
+#[derive(Clone, Copy)]
+struct Xform {
+    pos: Vec3,
+    rot: Mat3,
+}
+
+fn xf_at(pos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform { pos: pos, rot: euler_mat(rx, ry, rz) }
+}
+
+fn xf_child(parent: Xform, lpos: Vec3, rx: f64, ry: f64, rz: f64) -> Xform {
+    Xform {
+        pos: parent.pos.add(parent.rot.mul_vec(lpos)),
+        rot: parent.rot.mul(euler_mat(rx, ry, rz)),
+    }
+}
+
+fn fmin(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn fmax(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn clamp01(x: f64) -> f64 {
+    if x < 0.0 {
+        0.0
+    } else if x > 1.0 {
+        1.0
+    } else {
+        x
+    }
+}
+
+fn fract(x: f64) -> f64 {
+    x - x.floor()
+}
+
+fn rand_unit(px: usize, py: usize, k: usize) -> f64 {
+    let mut s: u64 = (px as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        ^ (py as u64).wrapping_mul(0xC2B2AE3D27D4EB4F)
+        ^ (k as u64).wrapping_mul(0x165667B19E3779F9);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xFF51AFD7ED558CCD);
+    s ^= s >> 33;
+    s = s.wrapping_mul(0xC4CEB9FE1A85EC53);
+    s ^= s >> 33;
+    ((s >> 11) as f64) * (1.0 / 9007199254740992.0)
+}
+
+// ---------------------------------------------------------------------------
+// Three.js-style geometry + PBR material + scene graph
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Sphere {
+    radius: f64,
+}
+
+impl Sphere {
+    fn new(radius: f64) -> Sphere {
+        Sphere { radius: radius }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Box {
+    w: f64,
+    h: f64,
+    d: f64,
+}
+
+impl Box {
+    fn new(w: f64, h: f64, d: f64) -> Box {
+        Box { w: w, h: h, d: d }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PBRMaterial {
+    albedo: Color,
+    roughness: f64,
+    metalness: f64,
+    emissive: Color,
+    emissive_strength: f64,
+    pattern: u32,
+}
+
+impl PBRMaterial {
+    fn new(albedo: Color) -> PBRMaterial {
+        PBRMaterial {
+            albedo: albedo,
+            roughness: 0.6,
+            metalness: 0.0,
+            emissive: Color::zero(),
+            emissive_strength: 0.0,
+            pattern: 0,
+        }
+    }
+    fn with_roughness(self, r: f64) -> PBRMaterial {
+        let mut m = self;
+        m.roughness = r;
+        m
+    }
+    fn with_metalness(self, mval: f64) -> PBRMaterial {
+        let mut m = self;
+        m.metalness = mval;
+        m
+    }
+    fn with_emissive(self, color: Color, strength: f64) -> PBRMaterial {
+        let mut m = self;
+        m.emissive = color;
+        m.emissive_strength = strength;
+        m
+    }
+    fn with_pattern(self, p: u32) -> PBRMaterial {
+        let mut m = self;
+        m.pattern = p;
+        m
+    }
+}
+
+fn pbr(albedo: Color, roughness: f64, metalness: f64, pattern: u32) -> PBRMaterial {
+    PBRMaterial::new(albedo).with_roughness(roughness).with_metalness(metalness).with_pattern(pattern)
+}
+
+#[derive(Clone, Copy)]
+struct Mesh {
+    kind: u32, // 0 = ellipsoid (Sphere), 1 = oriented box (Box)
+    center: Vec3,
+    rot: Mat3,
+    ext: Vec3, // radii or half extents in local space
+    mat: PBRMaterial,
+}
+
+impl Mesh {
+    fn sphere(xf: Xform, sphere: Sphere, scale: Vec3, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 0,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(sphere.radius * scale.x, sphere.radius * scale.y, sphere.radius * scale.z),
+            mat: mat,
+        }
+    }
+    fn box_mesh(xf: Xform, b: Box, mat: PBRMaterial) -> Mesh {
+        Mesh {
+            kind: 1,
+            center: xf.pos,
+            rot: xf.rot,
+            ext: Vec3::new(b.w * 0.5, b.h * 0.5, b.d * 0.5),
+            mat: mat,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DirectionalLight {
+    direction: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+#[derive(Clone, Copy)]
+struct PointLight {
+    position: Vec3,
+    color: Color,
+    intensity: f64,
+}
+
+struct Scene {
+    meshes: Vec<Mesh>,
+    sun: DirectionalLight,
+    rim: DirectionalLight,
+    point_lights: Vec<PointLight>,
+    ambient_sky: Color,
+    ambient_ground: Color,
+    lamp_position: Vec3,
+}
+
+impl Scene {
+    fn new() -> Scene {
+        Scene {
+            meshes: Vec::new(),
+            sun: DirectionalLight {
+                direction: Vec3::new(-5.5, 9.5, 4.8).normalize(),
+                color: Color::new(1.0, 0.8862745098, 0.7215686275),
+                intensity: 2.6,
+            },
+            rim: DirectionalLight {
+                direction: Vec3::new(3.4, 3.8, -4.2).normalize(),
+                color: Color::new(1.0, 0.8235294118, 0.6274509804),
+                intensity: 0.85,
+            },
+            point_lights: Vec::new(),
+            ambient_sky: Color::new(0.55, 0.68, 0.92),
+            ambient_ground: Color::new(0.52, 0.30, 0.18),
+            lamp_position: Vec3::zero(),
+        }
+    }
+    fn add_mesh(&mut self, m: Mesh) {
+        self.meshes.push(m);
+    }
+    fn add_point_light(&mut self, l: PointLight) {
+        self.point_lights.push(l);
+    }
+}
+
+struct Camera {
+    position: Vec3,
+    target: Vec3,
+    fov: f64,
+    aspect: f64,
+}
+
+impl Camera {
+    fn perspective(fov: f64, aspect: f64) -> Camera {
+        Camera {
+            position: Vec3::zero(),
+            target: Vec3::new(0.0, 0.0, -1.0),
+            fov: fov,
+            aspect: aspect,
+        }
+    }
+    fn with_position(self, p: Vec3) -> Camera {
+        let mut c = self;
+        c.position = p;
+        c
+    }
+    fn with_target(self, t: Vec3) -> Camera {
+        let mut c = self;
+        c.target = t;
+        c
+    }
+}
+
+fn add_box(scene: &mut Scene, xf: Xform, w: f64, h: f64, d: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::box_mesh(xf, Box::new(w, h, d), mat));
+}
+
+fn add_sphere(scene: &mut Scene, xf: Xform, radius: f64, scale: Vec3, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(radius), scale, mat));
+}
+
+fn add_ellipsoid(scene: &mut Scene, xf: Xform, rx: f64, ry: f64, rz: f64, mat: PBRMaterial) {
+    scene.add_mesh(Mesh::sphere(xf, Sphere::new(1.0), Vec3::new(rx, ry, rz), mat));
+}
+
+// ---------------------------------------------------------------------------
+// Analytic intersection: oriented box, ellipsoid, BVH
+// ---------------------------------------------------------------------------
+
+fn slab_bounds(
+    ox: f64, oy: f64, oz: f64,
+    idx: f64, idy: f64, idz: f64,
+    mnx: f64, mny: f64, mnz: f64,
+    mxx: f64, mxy: f64, mxz: f64,
+) -> f64 {
+    let mut tmin = 0.0005f64;
+    let mut tmax = 1e9f64;
+    let mut t1 = (mnx - ox) * idx;
+    let mut t2 = (mxx - ox) * idx;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mny - oy) * idy;
+    t2 = (mxy - oy) * idy;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    t1 = (mnz - oz) * idz;
+    t2 = (mxz - oz) * idz;
+    if t1 > t2 {
+        let t = t1;
+        t1 = t2;
+        t2 = t;
+    }
+    if t1 > tmin { tmin = t1; }
+    if t2 < tmax { tmax = t2; }
+    if tmin > tmax { return -1.0; }
+    tmin
+}
+
+fn hit_mesh(m: &Mesh, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> f64 {
+    let rel = Vec3::new(ox - m.center.x, oy - m.center.y, oz - m.center.z);
+    let lo = m.rot.transpose_mul_vec(rel);
+    let ld = m.rot.transpose_mul_vec(Vec3::new(dx, dy, dz));
+    if m.kind == 1 {
+        return slab_bounds(
+            lo.x, lo.y, lo.z,
+            (1.0 / ld.x), (1.0 / ld.y), (1.0 / ld.z),
+            -m.ext.x, -m.ext.y, -m.ext.z,
+            m.ext.x, m.ext.y, m.ext.z,
+        );
+    }
+    let sox = lo.x / m.ext.x;
+    let soy = lo.y / m.ext.y;
+    let soz = lo.z / m.ext.z;
+    let sdx = ld.x / m.ext.x;
+    let sdy = ld.y / m.ext.y;
+    let sdz = ld.z / m.ext.z;
+    let a = sdx * sdx + sdy * sdy + sdz * sdz;
+    let b = sox * sdx + soy * sdy + soz * sdz;
+    let c = sox * sox + soy * soy + soz * soz - 1.0;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return -1.0;
+    }
+    let sq = disc.sqrt();
+    let t = (-b - sq) / a;
+    if t > 0.0005 {
+        return t;
+    }
+    let t2 = (-b + sq) / a;
+    if t2 > 0.0005 {
+        return t2;
+    }
+    -1.0
+}
+
+fn mesh_normal(m: &Mesh, p: Vec3) -> Vec3 {
+    let rel = p.sub(m.center);
+    let q = m.rot.transpose_mul_vec(rel);
+    if m.kind == 1 {
+        let ax = q.x.abs() / m.ext.x;
+        let ay = q.y.abs() / m.ext.y;
+        let az = q.z.abs() / m.ext.z;
+        let mut ln = Vec3::new(0.0, 1.0, 0.0);
+        if ax >= ay && ax >= az {
+            ln = Vec3::new(if q.x >= 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0);
+        } else if ay >= az {
+            ln = Vec3::new(0.0, if q.y >= 0.0 { 1.0 } else { -1.0 }, 0.0);
+        } else {
+            ln = Vec3::new(0.0, 0.0, if q.z >= 0.0 { 1.0 } else { -1.0 });
+        }
+        return m.rot.mul_vec(ln).normalize();
+    }
+    let g = Vec3::new(
+        q.x / (m.ext.x * m.ext.x),
+        q.y / (m.ext.y * m.ext.y),
+        q.z / (m.ext.z * m.ext.z),
+    );
+    return m.rot.mul_vec(g).normalize();
+}
+
+#[derive(Clone, Copy)]
+struct AABB {
+    mn: Vec3,
+    mx: Vec3,
+}
+
+fn mesh_bounds(m: &Mesh) -> AABB {
+    let rx = m.rot.ex.x.abs() * m.ext.x + m.rot.ey.x.abs() * m.ext.y + m.rot.ez.x.abs() * m.ext.z;
+    let ry = m.rot.ex.y.abs() * m.ext.x + m.rot.ey.y.abs() * m.ext.y + m.rot.ez.y.abs() * m.ext.z;
+    let rz = m.rot.ex.z.abs() * m.ext.x + m.rot.ey.z.abs() * m.ext.y + m.rot.ez.z.abs() * m.ext.z;
+    AABB {
+        mn: Vec3::new(m.center.x - rx, m.center.y - ry, m.center.z - rz),
+        mx: Vec3::new(m.center.x + rx, m.center.y + ry, m.center.z + rz),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BvhNode {
+    mnx: f64,
+    mny: f64,
+    mnz: f64,
+    mxx: f64,
+    mxy: f64,
+    mxz: f64,
+    left: i32,
+    right: i32,
+    start: u32,
+    count: u32,
+}
+
+struct BvhData {
+    idx: Vec<usize>,
+    nodes: Vec<BvhNode>,
+    root: i32,
+}
+
+fn build_node(
+    meshes: &Vec<Mesh>,
+    idx: &mut Vec<usize>,
+    start: usize,
+    end: usize,
+    nodes: &mut Vec<BvhNode>,
+) -> i32 {
+    let mut mn = Vec3::new(1e30, 1e30, 1e30);
+    let mut mx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut cmn = Vec3::new(1e30, 1e30, 1e30);
+    let mut cmx = Vec3::new(-1e30, -1e30, -1e30);
+    let mut i = start;
+    while i < end {
+        let m = &meshes[idx[i]];
+        let b = mesh_bounds(m);
+        if b.mn.x < mn.x { mn.x = b.mn.x; }
+        if b.mn.y < mn.y { mn.y = b.mn.y; }
+        if b.mn.z < mn.z { mn.z = b.mn.z; }
+        if b.mx.x > mx.x { mx.x = b.mx.x; }
+        if b.mx.y > mx.y { mx.y = b.mx.y; }
+        if b.mx.z > mx.z { mx.z = b.mx.z; }
+        if m.center.x < cmn.x { cmn.x = m.center.x; }
+        if m.center.y < cmn.y { cmn.y = m.center.y; }
+        if m.center.z < cmn.z { cmn.z = m.center.z; }
+        if m.center.x > cmx.x { cmx.x = m.center.x; }
+        if m.center.y > cmx.y { cmx.y = m.center.y; }
+        if m.center.z > cmx.z { cmx.z = m.center.z; }
+        i += 1;
+    }
+    let id = nodes.len() as i32;
+    nodes.push(BvhNode {
+        mnx: mn.x, mny: mn.y, mnz: mn.z,
+        mxx: mx.x, mxy: mx.y, mxz: mx.z,
+        left: -1, right: -1, start: start as u32, count: (end - start) as u32,
+    });
+    if end - start <= 4 {
+        return id;
+    }
+    let ex = cmx.x - cmn.x;
+    let ey = cmx.y - cmn.y;
+    let ez = cmx.z - cmn.z;
+    let axis = if ex >= ey && ex >= ez {
+        0
+    } else if ey >= ez {
+        1
+    } else {
+        2
+    };
+    let midv = if axis == 0 {
+        0.5 * (cmn.x + cmx.x)
+    } else if axis == 1 {
+        0.5 * (cmn.y + cmx.y)
+    } else {
+        0.5 * (cmn.z + cmx.z)
+    };
+    let mut l = start;
+    let mut r = end - 1;
+    while l <= r {
+        let m = &meshes[idx[l]];
+        let cv = if axis == 0 {
+            m.center.x
+        } else if axis == 1 {
+            m.center.y
+        } else {
+            m.center.z
+        };
+        if cv < midv {
+            l += 1;
+        } else {
+            let t = idx[l];
+            idx[l] = idx[r];
+            idx[r] = t;
+            r -= 1;
+        }
+    }
+    let mut split = l;
+    if split == start || split == end {
+        split = start + (end - start) / 2;
+    }
+    let left = build_node(meshes, idx, start, split, nodes);
+    let right = build_node(meshes, idx, split, end, nodes);
+    nodes[id as usize].left = left;
+    nodes[id as usize].right = right;
+    nodes[id as usize].count = 0;
+    id
+}
+
+fn build_bvh(meshes: &Vec<Mesh>) -> BvhData {
+    let n = meshes.len();
+    let mut idx: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    while k < n {
+        idx.push(k);
+        k += 1;
+    }
+    let mut nodes: Vec<BvhNode> = Vec::new();
+    let root = build_node(meshes, &mut idx, 0, n, &mut nodes);
+    BvhData { idx: idx, nodes: nodes, root: root }
+}
+
+#[derive(Clone, Copy)]
+struct Hit {
+    hit: bool,
+    t: f64,
+    index: usize,
+}
+
+fn trace(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    stack: &mut Vec<i32>,
+) -> Hit {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    let mut best = 1e9f64;
+    let mut bi = 0usize;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > best {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                if t > 0.0 && t < best {
+                    best = t;
+                    bi = pi;
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    if best < 1e8 {
+        return Hit { hit: true, t: best, index: bi };
+    }
+    Hit { hit: false, t: 0.0, index: 0 }
+}
+
+fn occluded(
+    scene: &Scene,
+    bvh: &BvhData,
+    ox: f64, oy: f64, oz: f64,
+    dx: f64, dy: f64, dz: f64,
+    max_t: f64,
+    ignore: usize,
+    stack: &mut Vec<i32>,
+) -> bool {
+    let idxr = 1.0 / dx;
+    let idyr = 1.0 / dy;
+    let idzr = 1.0 / dz;
+    stack.clear();
+    stack.push(bvh.root);
+    while stack.len() > 0 {
+        let ni = stack.pop().unwrap();
+        let nd = bvh.nodes[ni as usize];
+        let entry = slab_bounds(
+            ox, oy, oz, idxr, idyr, idzr,
+            nd.mnx, nd.mny, nd.mnz, nd.mxx, nd.mxy, nd.mxz,
+        );
+        if entry < 0.0 || entry > max_t {
+            continue;
+        }
+        if nd.count > 0 {
+            let mut j = nd.start as usize;
+            let e = j + nd.count as usize;
+            while j < e {
+                let pi = bvh.idx[j];
+                if pi != ignore {
+                    let t = hit_mesh(&scene.meshes[pi], ox, oy, oz, dx, dy, dz);
+                    if t > 0.0008 && t < max_t {
+                        return true;
+                    }
+                }
+                j += 1;
+            }
+        } else {
+            stack.push(nd.left);
+            stack.push(nd.right);
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Shading: procedural patterns, GGX PBR direct light, sky, tone map
+// ---------------------------------------------------------------------------
+
+fn pattern_albedo(mat: &PBRMaterial, p: Vec3) -> Color {
+    let a = mat.albedo;
+    if mat.pattern == 1 {
+        let warp = 0.55 * (p.x * 1.4 + p.z * 0.8).sin() + 0.25 * (p.z * 2.3).sin();
+        let band = 0.5 + 0.5 * ((p.y * 8.5 + warp).sin());
+        let band2 = 0.5 + 0.5 * ((p.y * 23.0 + warp * 1.7 + 0.7).sin());
+        let fine = 0.5 + 0.5 * ((p.y * 37.0 + p.x * 4.0 + p.z * 9.0).sin());
+        let f = 0.64 + 0.30 * band + 0.16 * band2 + 0.08 * fine;
+        return Color::new(a.r * f, a.g * (f * 0.95), a.b * (f * 0.90));
+    }
+    if mat.pattern == 2 {
+        let grain = 0.5 + 0.5 * ((p.x * 26.0 + p.y * 21.0 + 0.6 * (p.z * 14.0).sin()).sin());
+        let f = 0.68 + 0.38 * grain;
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 3 {
+        let n1 = fract((p.x * 127.1 + p.y * 311.7 + p.z * 74.7).sin() * 43758.5453);
+        let n2 = fract((p.x * 269.5 - p.z * 183.3 + p.y * 97.1 + 1.7).sin() * 43758.5453);
+        let n = 0.55 * n1 + 0.45 * n2;
+        let coarse = 0.5 + 0.5 * ((p.x * 5.0 + p.z * 4.0 + p.y * 3.0).sin());
+        let f = 0.74 + 0.30 * n + 0.10 * coarse;
+        return Color::new(a.r * f, a.g * (f * 0.96), a.b * (f * 0.90));
+    }
+    if mat.pattern == 4 {
+        let f = 0.92 + 0.12 * ((p.y * 55.0 + p.x * 9.0 + p.z * 7.0).sin());
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    if mat.pattern == 5 {
+        let f = 0.92
+            + 0.11 * ((p.x * 60.0 + p.y * 45.0).sin()) * ((p.z * 50.0).sin() * 0.5 + 0.5);
+        return Color::new(a.r * f, a.g * f, a.b * f);
+    }
+    a
+}
+
+fn shade_direct(mat: &PBRMaterial, n: Vec3, v: Vec3, l: Vec3, light: Color) -> Color {
+    let ndl = n.dot(l);
+    if ndl <= 0.0 {
+        return Color::zero();
+    }
+    let h = v.add(l).normalize();
+    let ndh = fmax(n.dot(h), 0.0);
+    let ndv = fmax(n.dot(v), 0.001);
+    let vdh = fmax(v.dot(h), 0.0);
+    let rough = fmax(mat.roughness, 0.045);
+    let a = rough * rough;
+    let a2 = a * a;
+    let dden = ndh * ndh * (a2 - 1.0) + 1.0;
+    let ndf = a2 / (PI * dden * dden + 1e-6);
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let g1l = ndl / (ndl * (1.0 - k) + k);
+    let g1v = ndv / (ndv * (1.0 - k) + k);
+    let g = g1l * g1v;
+    let omv = 1.0 - vdh;
+    let omv2 = omv * omv;
+    let omv5 = omv2 * omv2 * omv;
+    let metal = mat.metalness;
+    let f0r = 0.04 + (mat.albedo.r - 0.04) * metal;
+    let f0g = 0.04 + (mat.albedo.g - 0.04) * metal;
+    let f0b = 0.04 + (mat.albedo.b - 0.04) * metal;
+    let fr = f0r + (1.0 - f0r) * omv5;
+    let fg = f0g + (1.0 - f0g) * omv5;
+    let fb = f0b + (1.0 - f0b) * omv5;
+    let spec_scale = fmin(ndf * g / (4.0 * ndl * ndv + 1e-4), 4.0) * 0.5;
+    let diff_scale = (1.0 - metal) * (1.0 / PI);
+    let dr = (mat.albedo.r * diff_scale + fr * spec_scale) * ndl * light.r;
+    let dg = (mat.albedo.g * diff_scale + fg * spec_scale) * ndl * light.g;
+    let db = (mat.albedo.b * diff_scale + fb * spec_scale) * ndl * light.b;
+    Color::new(dr, dg, db)
+}
+
+fn sky_color(rd: Vec3, sun_dir: Vec3) -> Color {
+    let horizon = Color::new(0.58, 0.78, 0.99);
+    let zenith = Color::new(0.06, 0.26, 0.84);
+    let mut c = horizon.mix(zenith, clamp01(rd.y * 1.25).sqrt());
+    let sd = fmax(rd.dot(sun_dir), 0.0);
+    let s2 = sd * sd;
+    let s4 = s2 * s2;
+    let s8 = s4 * s4;
+    c = c.add(Color::new(1.0, 0.78, 0.45).scale(s8 * 0.22 + s8 * s8 * 0.35));
+    if rd.y > 0.02 {
+        let inv = 1.0 / (rd.y + 0.18);
+        let cx = rd.x * inv * 1.2;
+        let cz = rd.z * inv * 1.2;
+        let n1 = (cx * 1.7 + 0.8 * (cz * 1.3).sin()).sin();
+        let n2 = (cz * 2.9 - 0.6 * (cx * 2.1).sin() + 1.7).sin();
+        let n3 = ((cx + cz) * 4.1 + 0.5).sin();
+        let cloud = 0.45 + 0.26 * n1 + 0.15 * n2 + 0.07 * n3;
+        if cloud > 0.74 {
+            let a = fmin((cloud - 0.74) * 1.45, 0.55);
+            c = c.mix(Color::new(1.0, 0.97, 0.94), a * fmin(rd.y * 3.0, 1.0));
+        }
+    }
+    if rd.y < 0.0 {
+        c = c.mix(Color::new(0.85, 0.55, 0.32), fmin(-rd.y * 2.0, 0.8));
+    }
+    c
+}
+
+fn tonemap_channel(x: f64) -> u8 {
+    let v = fmax(x, 0.0);
+    let mapped = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+    let g = clamp01(mapped).sqrt();
+    (g * 255.0 + 0.5) as u8
+}
+
+fn shade(
+    scene: &Scene,
+    bvh: &BvhData,
+    hit: &Hit,
+    rd: Vec3,
+    cam_pos: Vec3,
+    sun_dir: Vec3,
+    sun_rgb: Color,
+    rim_dir: Vec3,
+    rim_rgb: Color,
+    stack: &mut Vec<i32>,
+) -> Color {
+    let p = cam_pos.add(rd.scale(hit.t));
+    let m = scene.meshes[hit.index];
+    let mut n = mesh_normal(&m, p);
+    if n.dot(rd) > 0.0 {
+        n = n.scale(-1.0);
+    }
+    let v = rd.scale(-1.0);
+    let mut mat = m.mat;
+    mat.albedo = pattern_albedo(&m.mat, p);
+    let mut col = mat.emissive.scale(mat.emissive_strength);
+
+    let hemi_t = clamp01(0.5 + 0.5 * n.y);
+    let hemi = scene.ambient_ground.mix(scene.ambient_sky, hemi_t).scale(0.42);
+    let diff_k = 1.0 - 0.55 * mat.metalness;
+    col = col.add(mat.albedo.mul(hemi).scale(diff_k));
+
+    if mat.metalness > 0.0 {
+        let rdir = rd.scale(-1.0).add(n.scale(2.0 * n.dot(rd)));
+        let env_t = clamp01(0.5 + 0.5 * rdir.y);
+        let env = scene.ambient_ground.mix(scene.ambient_sky, env_t).scale(0.62);
+        let gloss = 0.32 + 0.5 * (1.0 - mat.roughness);
+        col = col.add(env.mul(mat.albedo).scale(mat.metalness * gloss));
+    }
+
+    let sp = p.add(n.scale(0.004));
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, sun_dir.x, sun_dir.y, sun_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, sun_dir, sun_rgb));
+    }
+    if !occluded(scene, bvh, sp.x, sp.y, sp.z, rim_dir.x, rim_dir.y, rim_dir.z, 1e8, hit.index, stack) {
+        col = col.add(shade_direct(&mat, n, v, rim_dir, rim_rgb));
+    }
+
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let lp = scene.point_lights[li];
+        let tol = lp.position.sub(p);
+        let d2 = tol.dot(tol);
+        if d2 > 0.0001 {
+            let dist = d2.sqrt();
+            let l = tol.scale(1.0 / dist);
+            let att = 1.0 / (1.0 + 0.35 * d2);
+            col = col.add(shade_direct(&mat, n, v, l, lp.color.scale(lp.intensity * att)));
+        }
+        li += 1;
+    }
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+struct Renderer {
+    width: usize,
+    height: usize,
+    samples: usize,
+    exposure: f64,
+}
+
+impl Renderer {
+    fn new(width: usize, height: usize, samples: usize) -> Renderer {
+        Renderer { width: width, height: height, samples: samples, exposure: 0.82 }
+    }
+
+    fn render(&self, scene: &Scene, camera: &Camera) -> Vec<u8> {
+        let mut out: Vec<u8> = Vec::with_capacity(self.width * self.height * 3);
+        let bvh = build_bvh(&scene.meshes);
+        let cam_pos = camera.position;
+        let fwd = camera.target.sub(cam_pos).normalize();
+        let right = fwd.cross(Vec3::new(0.0, 1.0, 0.0)).normalize();
+        let up = right.cross(fwd).normalize();
+        let ht = camera.fov * 0.5 * PI / 180.0;
+        let half_h = ht.sin() / ht.cos();
+        let half_w = half_h * camera.aspect;
+
+        let sun_base = scene.sun.direction.normalize();
+        let mut st1 = sun_base.cross(Vec3::new(0.0, 1.0, 0.0));
+        if st1.length() < 1e-4 {
+            st1 = Vec3::new(1.0, 0.0, 0.0);
+        }
+        st1 = st1.normalize();
+        let st2 = sun_base.cross(st1).normalize();
+        let sun_rgb = scene.sun.color.scale(scene.sun.intensity);
+        let rim_dir = scene.rim.direction.normalize();
+        let rim_rgb = scene.rim.color.scale(scene.rim.intensity);
+
+        let to_lamp = scene.lamp_position.sub(cam_pos);
+        let lamp_dist = to_lamp.length();
+        let lamp_dir = to_lamp.scale(1.0 / fmax(lamp_dist, 1e-4));
+
+        let cols = if self.samples >= 8 {
+            4usize
+        } else if self.samples >= 4 {
+            2usize
+        } else {
+            1usize
+        };
+        let mut rows = self.samples / cols;
+        if rows < 1 {
+            rows = 1;
+        }
+        let inv_spp = 1.0 / (self.samples as f64);
+        let mut stack: Vec<i32> = Vec::new();
+
+        let mut py = 0usize;
+        while py < self.height {
+            let mut px = 0usize;
+            while px < self.width {
+                let mut cr = 0.0f64;
+                let mut cg = 0.0f64;
+                let mut cb = 0.0f64;
+                let mut s = 0usize;
+                while s < self.samples {
+                    let cx = s % cols;
+                    let cy = (s / cols) % rows;
+                    let jx = rand_unit(px, py, s * 5 + 1);
+                    let jy = rand_unit(px, py, s * 5 + 2);
+                    let ox = (cx as f64 + jx) / (cols as f64);
+                    let oy = (cy as f64 + jy) / (rows as f64);
+                    let ndcx = (2.0 * ((px as f64 + ox) / (self.width as f64)) - 1.0) * half_w;
+                    let ndcy = (1.0 - 2.0 * ((py as f64 + oy) / (self.height as f64))) * half_h;
+                    let rd = fwd.add(right.scale(ndcx)).add(up.scale(ndcy)).normalize();
+                    let hit = trace(
+                        scene, &bvh,
+                        cam_pos.x, cam_pos.y, cam_pos.z,
+                        rd.x, rd.y, rd.z,
+                        &mut stack,
+                    );
+                    let mut col = Color::zero();
+                    if hit.hit {
+                        let j1 = rand_unit(px, py, 1000 + s * 5 + 3) * 2.0 - 1.0;
+                        let j2 = rand_unit(px, py, 1000 + s * 5 + 4) * 2.0 - 1.0;
+                        let ldir = sun_base.add(st1.scale(j1 * 0.035)).add(st2.scale(j2 * 0.035)).normalize();
+                        col = shade(
+                            scene, &bvh, &hit, rd, cam_pos,
+                            ldir, sun_rgb, rim_dir, rim_rgb, &mut stack,
+                        );
+                    } else {
+                        col = sky_color(rd, sun_base);
+                    }
+                    if !hit.hit {
+                        let g = fmax(rd.dot(lamp_dir), 0.0);
+                        let g2 = g * g;
+                        let g4 = g2 * g2;
+                        let g8 = g4 * g4;
+                        let g16 = g8 * g8;
+                        let g32 = g16 * g16;
+                        let g64 = g32 * g32;
+                        let g128 = g64 * g64;
+                        let g256 = g128 * g128;
+                        let g512 = g256 * g256;
+                        let halo = g128 * 0.04 + g256 * 0.34 + g512 * 0.85;
+                        col = col.add(Color::new(1.0, 0.72, 0.30).scale(halo));
+                    }
+                    cr += col.r;
+                    cg += col.g;
+                    cb += col.b;
+                    s += 1;
+                }
+                out.push(tonemap_channel(cr * inv_spp * self.exposure));
+                out.push(tonemap_channel(cg * inv_spp * self.exposure));
+                out.push(tonemap_channel(cb * inv_spp * self.exposure));
+                px += 1;
+            }
+            py += 1;
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Scene content: stratified canyon, track with expansion gap, locomotive,
+// striped-cap worker, set dressing, lights and animation
+// ---------------------------------------------------------------------------
+
+// AnimeRattle consolidated 2D SDF library — sdf2d_clean.rt
+// Pure Rattle. Concatenate below studio_engine.rt (or import as a library crate).
+// Requires: PI, Color, clamp01, fmin, fmax from the engine.
+//
+// Conventions:
+//   * All coordinates are 2D in pixels/world units; +Y is up; angles in radians.
+//   * Every sd2_* function returns a signed distance: negative inside, zero on
+//     the boundary, positive outside.
+//   * Stroke thickness parameters (`thick`, `stroke`) are full widths; the
+//     half-width is thick * 0.5. `r` in capsule/ring functions is the radius.
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn sd2_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn sd2_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+// ---------------------------------------------------------------------------
+// Core primitives (all exact signed distances except ellipse approximation)
+// ---------------------------------------------------------------------------
+
+pub fn sd2_circle(px: f64, py: f64, r: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    d - r
+}
+
+// First-order gradient-corrected ellipse distance (exact sign & boundary).
+pub fn sd2_ellipse(px: f64, py: f64, rx: f64, ry: f64) -> f64 {
+    let arx = rx.abs();
+    let ary = ry.abs();
+    if arx < 1.0e-9 || ary < 1.0e-9 {
+        return (px * px + py * py).sqrt() - fmax(arx, ary);
+    }
+    let ax = px / arx;
+    let ay = py / ary;
+    let k0 = (ax * ax + ay * ay).sqrt();
+    if k0 < 1.0e-9 {
+        return -fmin(arx, ary);
+    }
+    let bx = px / (arx * arx);
+    let by = py / (ary * ary);
+    let k1 = (bx * bx + by * by).sqrt();
+    if k1 < 1.0e-12 {
+        return -fmin(arx, ary);
+    }
+    k0 * (k0 - 1.0) / k1
+}
+
+// bx/by are outer half-extents (the rounding radius r is included inside them).
+pub fn sd2_round_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let rr = fmax(fmin(r, fmin(bx, by)), 0.0);
+    let qx = px.abs() - (bx - rr);
+    let qy = py.abs() - (by - rr);
+    let ox = fmax(qx, 0.0);
+    let oy = fmax(qy, 0.0);
+    let outside = (ox * ox + oy * oy).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - rr
+}
+
+pub fn sd2_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_seg_dist(px, py, ax, ay, bx, by) - r
+}
+
+// Exact signed distance to a triangle given by three vertices (winding agnostic).
+pub fn sd2_triangle(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+) -> f64 {
+    let d0 = sd2_seg_dist(px, py, ax, ay, bx, by);
+    let d1 = sd2_seg_dist(px, py, bx, by, cx, cy);
+    let d2 = sd2_seg_dist(px, py, cx, cy, ax, ay);
+    let d = fmin(d0, fmin(d1, d2));
+
+    let s0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    let s1 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    let s2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    let has_neg = (s0 < 0.0) || (s1 < 0.0) || (s2 < 0.0);
+    let has_pos = (s0 > 0.0) || (s1 > 0.0) || (s2 > 0.0);
+    if has_neg && has_pos {
+        d
+    } else {
+        -d
+    }
+}
+
+// Five-point star pointing +Y. r = outer radius, rf = inner/outer radius ratio.
+pub fn sd2_star5(px: f64, py: f64, r: f64, rf: f64) -> f64 {
+    let k1x = 0.809016994375;
+    let k1y = -0.587785252292;
+    let k2x = -k1x;
+    let k2y = k1y;
+
+    let mut qx = px.abs();
+    let mut qy = py;
+
+    let d1 = qx * k1x + qy * k1y;
+    if d1 > 0.0 {
+        qx -= 2.0 * d1 * k1x;
+        qy -= 2.0 * d1 * k1y;
+    }
+    let d2 = qx * k2x + qy * k2y;
+    if d2 > 0.0 {
+        qx -= 2.0 * d2 * k2x;
+        qy -= 2.0 * d2 * k2y;
+    }
+    qx = qx.abs();
+    qy -= r;
+
+    let bax = rf * (-k1y);
+    let bay = rf * k1x - 1.0;
+    let denom = bax * bax + bay * bay;
+    let h = if denom < 1.0e-12 {
+        0.0
+    } else {
+        fmax(fmin((qx * bax + qy * bay) / denom, r), 0.0)
+    };
+    let ex = qx - bax * h;
+    let ey = qy - bay * h;
+    let dist = (ex * ex + ey * ey).sqrt();
+    let cross = qy * bax - qx * bay;
+    if cross < 0.0 {
+        -dist
+    } else {
+        dist
+    }
+}
+
+// Circular arc of radius r and full thickness `thick`, centred on the -Y axis
+// (a U/smile arc), spanning +/- half_angle radians.
+pub fn sd2_arc(px: f64, py: f64, r: f64, half_angle: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let ha = half_angle.abs();
+    let half_t = thick * 0.5;
+
+    if ha >= PI {
+        return (d - r).abs() - half_t;
+    }
+
+    let mut ang = py.atan2(px) + PI * 0.5;
+    if ang > PI {
+        ang -= 2.0 * PI;
+    }
+    if ang < -PI {
+        ang += 2.0 * PI;
+    }
+
+    if ang.abs() <= ha {
+        (d - r).abs() - half_t
+    } else {
+        let a1 = -PI * 0.5 + ha;
+        let a2 = -PI * 0.5 - ha;
+        let e1x = r * a1.cos();
+        let e1y = r * a1.sin();
+        let e2x = r * a2.cos();
+        let e2y = r * a2.sin();
+        let d1 = ((px - e1x) * (px - e1x) + (py - e1y) * (py - e1y)).sqrt();
+        let d2 = ((px - e2x) * (px - e2x) + (py - e2y) * (py - e2y)).sqrt();
+        fmin(d1, d2) - half_t
+    }
+}
+
+pub fn sd2_ring(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    (d - r).abs() - thick * 0.5
+}
+
+// Stroke distance to a quadratic bezier polyline, 32 segments.
+// `thick` is the full stroke width.
+pub fn sd2_bezier_quad(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+    thick: f64,
+) -> f64 {
+    let steps = 32;
+    let mut best = 1.0e18;
+    let mut prev_x = ax;
+    let mut prev_y = ay;
+    let mut i = 1;
+    while i <= steps {
+        let t = (i as f64) / (steps as f64);
+        let mt = 1.0 - t;
+        let w0 = mt * mt;
+        let w1 = 2.0 * mt * t;
+        let w2 = t * t;
+        let cur_x = w0 * ax + w1 * bx + w2 * cx;
+        let cur_y = w0 * ay + w1 * by + w2 * cy;
+        let dist = sd2_seg_dist(px, py, prev_x, prev_y, cur_x, cur_y);
+        if dist < best {
+            best = dist;
+        }
+        prev_x = cur_x;
+        prev_y = cur_y;
+        i += 1;
+    }
+    best - thick * 0.5
+}
+
+// ---------------------------------------------------------------------------
+// Iconographic SDFs
+// ---------------------------------------------------------------------------
+
+pub fn sd2_speech_bubble(px: f64, py: f64, w: f64, h: f64) -> f64 {
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let r = fmin(hw, hh) * 0.35;
+    let body = sd2_round_box(px, py, hw, hh, r);
+
+    let bx = -hw * 0.30;
+    let tax = bx - w * 0.11;
+    let tbx = bx + w * 0.11;
+    let tipx = -hw * 0.62;
+    let tipy = -hh - h * 0.42;
+    let tail = sd2_triangle(px, py, tax, -hh, tbx, -hh, tipx, tipy);
+    fmin(body, tail)
+}
+
+// Signed check-mark glyph scaled by `scale` (stroke half-width 0.10 * scale).
+pub fn sd2_check(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let short = sd2_capsule(x, y, -0.42, 0.04, -0.12, -0.26, 0.10);
+    let long = sd2_capsule(x, y, -0.12, -0.26, 0.44, 0.34, 0.10);
+    fmin(short, long) * s
+}
+
+// Diagonal X glyph scaled by `scale` (stroke radius 0.10 * scale, half arm 0.36).
+pub fn sd2_cross(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let a = 0.36;
+    let d1 = sd2_capsule(x, y, -a, -a, a, a, 0.10);
+    let d2 = sd2_capsule(x, y, -a, a, a, -a, 0.10);
+    fmin(d1, d2) * s
+}
+
+// Rounded triangle with an exclamation cut-out.
+pub fn sd2_warning_icon(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let tri = sd2_triangle(x, y, 0.0, 0.46, -0.42, -0.30, 0.42, -0.30);
+    let bar = sd2_capsule(x, y, 0.0, 0.18, 0.0, 0.02, 0.055);
+    let dot = sd2_circle(x, y + 0.14, 0.055);
+    let excl = fmin(bar, dot);
+    fmax(tri, -excl) * s
+}
+
+// ---------------------------------------------------------------------------
+// Boolean ops + ink compositing
+// ---------------------------------------------------------------------------
+
+// Quadratic smooth-min: C1-continuous union of two SDFs with blend radius k.
+pub fn op_smooth_union(d1: f64, d2: f64, k: f64) -> f64 {
+    if k <= 0.0 {
+        return fmin(d1, d2);
+    }
+    let h = clamp01(0.5 + 0.5 * (d2 - d1) / k);
+    d2 + (d1 - d2) * h - k * h * (1.0 - h)
+}
+
+// Composite an inked shape over a base layer.
+// Fill covers d <= 0; the ink outline occupies d in [0, stroke] (outer stroke).
+pub fn ink_layer(
+    base: Color,
+    base_a: f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) -> (Color, f64) {
+    let aaw = fmax(aa, 1.0e-6);
+    let fill_cov = 1.0 - sd2_sstep(-aaw, aaw, d);
+    let ink_cov = 1.0 - sd2_sstep(-aaw, aaw, d - stroke);
+
+    let c1 = base.mix(ink, ink_cov);
+    let a1 = ink_cov + clamp01(base_a) * (1.0 - ink_cov);
+    let c2 = c1.mix(fill, fill_cov);
+    let a2 = fill_cov + a1 * (1.0 - fill_cov);
+    (c2, clamp01(a2))
+}
+// AnimeRattle AI-native 2D articulated character rig + automatic lip-sync
+// Pure Rattle. Concatenate below base_engine.rt + lib/sdf2d_clean.rt.
+// No `fn main()`; requires PI, Color, clamp01, fract, fmin, fmax and sd2_*.
+
+pub const VISEME_CLOSED: u32 = 0;
+pub const VISEME_AA: u32 = 1;
+pub const VISEME_EE: u32 = 2;
+pub const VISEME_OH: u32 = 3;
+pub const VISEME_OO: u32 = 4;
+pub const VISEME_SMILE: u32 = 5;
+
+#[derive(Clone, Copy)]
+pub struct RigPose2D {
+    pub left_shoulder_deg: f64,
+    pub left_elbow_deg: f64,
+    pub right_shoulder_deg: f64,
+    pub right_elbow_deg: f64,
+    pub walk_phase: f64,
+    pub head_tilt_deg: f64,
+    pub squash_y: f64,
+    pub blink_01: f64,
+    pub gaze_x: f64,
+    pub gaze_y: f64,
+    pub viseme: u32,
+    pub brow_angry: f64,
+    pub brow_raised: f64,
+}
+
+fn cr_blink_wave(t: f64) -> f64 {
+    let p = fract(t * 0.31);
+    if p > 0.90 {
+        let u = (p - 0.90) / 0.10;
+        if u < 0.5 {
+            return clamp01(u * 2.0);
+        }
+        return clamp01((1.0 - u) * 2.0);
+    }
+    0.0
+}
+
+impl RigPose2D {
+    pub fn idle(t: f64) -> RigPose2D {
+        let sway = (t * 1.7).sin();
+        let sway2 = (t * 1.7 + 0.8).sin();
+        RigPose2D {
+            left_shoulder_deg: -13.0 + 3.5 * sway,
+            left_elbow_deg: -17.0 - 2.5 * sway2,
+            right_shoulder_deg: 13.0 - 3.5 * sway,
+            right_elbow_deg: 17.0 + 2.5 * sway2,
+            walk_phase: 0.0,
+            head_tilt_deg: 1.8 * (t * 0.9).sin(),
+            squash_y: 1.0 + 0.012 * (t * 1.8).sin(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.15 * (t * 0.55).sin(),
+            gaze_y: 0.05 * (t * 0.40).cos(),
+            viseme: VISEME_CLOSED,
+            brow_angry: 0.0,
+            brow_raised: 0.06 + 0.03 * (t * 1.2).sin(),
+        }
+    }
+
+    pub fn walk(t: f64, speed: f64) -> RigPose2D {
+        let sp = if speed.abs() < 0.05 { 0.05 } else { speed };
+        let phase = t * sp * 4.8;
+        let s = phase.sin();
+        RigPose2D {
+            left_shoulder_deg: -8.0 + 26.0 * s,
+            left_elbow_deg: -16.0 - 8.0 * fmax(0.0, -s),
+            right_shoulder_deg: 8.0 - 26.0 * s,
+            right_elbow_deg: 16.0 + 8.0 * fmax(0.0, s),
+            walk_phase: phase,
+            head_tilt_deg: 2.5 * s,
+            squash_y: 1.0 + 0.018 * (phase * 2.0).cos(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.12 * s,
+            gaze_y: 0.0,
+            viseme: VISEME_CLOSED,
+            brow_angry: 0.0,
+            brow_raised: 0.08,
+        }
+    }
+
+    pub fn talk(t: f64, viseme: u32) -> RigPose2D {
+        let gesture = (t * 3.4).sin();
+        let nod = (t * 2.6).sin();
+        let v = if viseme <= VISEME_SMILE { viseme } else { VISEME_CLOSED };
+        RigPose2D {
+            left_shoulder_deg: -12.0 - 4.0 * gesture,
+            left_elbow_deg: -22.0 - 7.0 * gesture,
+            right_shoulder_deg: 16.0 + 14.0 * (0.5 + 0.5 * gesture),
+            right_elbow_deg: 28.0 + 10.0 * nod,
+            walk_phase: 0.0,
+            head_tilt_deg: 3.0 * (t * 2.2).sin(),
+            squash_y: 1.0 + 0.012 * (t * 3.0).sin(),
+            blink_01: cr_blink_wave(t * 1.1 + 0.2),
+            gaze_x: 0.15 * (t * 1.1).sin(),
+            gaze_y: 0.05 * nod,
+            viseme: v,
+            brow_angry: 0.0,
+            brow_raised: 0.15 + 0.12 * (t * 4.5).sin(),
+        }
+    }
+
+    pub fn point_right(t: f64) -> RigPose2D {
+        let wave = (t * 4.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -15.0 + 2.0 * (t * 1.5).sin(),
+            left_elbow_deg: -18.0,
+            right_shoulder_deg: 88.0 + 3.0 * wave,
+            right_elbow_deg: 3.0 + 4.0 * wave,
+            walk_phase: 0.0,
+            head_tilt_deg: 4.0 + 1.5 * wave,
+            squash_y: 1.0 + 0.010 * (t * 2.0).sin(),
+            blink_01: cr_blink_wave(t),
+            gaze_x: 0.65,
+            gaze_y: 0.05,
+            viseme: VISEME_SMILE,
+            brow_angry: 0.0,
+            brow_raised: 0.18,
+        }
+    }
+
+    pub fn celebrate(t: f64) -> RigPose2D {
+        let pump = 8.0 * (t * 8.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -142.0 - pump,
+            left_elbow_deg: -18.0 + 0.5 * pump,
+            right_shoulder_deg: 142.0 + pump,
+            right_elbow_deg: 18.0 - 0.5 * pump,
+            walk_phase: t * 6.0,
+            head_tilt_deg: 4.0 * (t * 2.5).sin(),
+            squash_y: 1.0 + 0.045 * (t * 5.0).sin(),
+            blink_01: 0.0,
+            gaze_x: 0.0,
+            gaze_y: 0.25,
+            viseme: VISEME_SMILE,
+            brow_angry: 0.0,
+            brow_raised: 0.55,
+        }
+    }
+
+    pub fn shocked(t: f64) -> RigPose2D {
+        let jitter = (t * 24.0).sin();
+        RigPose2D {
+            left_shoulder_deg: -76.0 - 4.0 * jitter,
+            left_elbow_deg: -58.0 + 3.0 * jitter,
+            right_shoulder_deg: 76.0 + 4.0 * jitter,
+            right_elbow_deg: 58.0 - 3.0 * jitter,
+            walk_phase: 0.0,
+            head_tilt_deg: 3.0 * (t * 14.0).sin(),
+            squash_y: 1.04 + 0.025 * (t * 7.0).sin(),
+            blink_01: 0.0,
+            gaze_x: 0.0,
+            gaze_y: 0.0,
+            viseme: VISEME_OH,
+            brow_angry: 0.0,
+            brow_raised: 1.0,
+        }
+    }
+}
+
+pub fn viseme_from_text_time(t: f64, words_per_sec: f64) -> u32 {
+    if t < 0.0 || words_per_sec <= 0.0 {
+        return VISEME_CLOSED;
+    }
+    let slot = (t * words_per_sec * 2.4).floor() as u32;
+    let idx = slot % 7;
+    if idx == 0 {
+        return VISEME_CLOSED;
+    } else if idx == 1 {
+        return VISEME_AA;
+    } else if idx == 2 {
+        return VISEME_EE;
+    } else if idx == 3 {
+        return VISEME_OH;
+    } else if idx == 4 {
+        return VISEME_OO;
+    } else if idx == 5 {
+        return VISEME_SMILE;
+    }
+    VISEME_AA
+}
+
+#[derive(Clone, Copy)]
+pub struct CharStyle2D {
+    pub skin: Color,
+    pub outfit: Color,
+    pub accent: Color,
+    pub hat_style: u32,
+    pub glasses: bool,
+    pub ink_width: f64,
+}
+
+fn cr_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn cr_paint(
+    out: &mut Color,
+    alpha: &mut f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) {
+    if d > stroke + aa + 0.02 {
+        return;
+    }
+    let (nc, na) = ink_layer(*out, *alpha, d, fill, ink, stroke, aa);
+    *out = nc;
+    *alpha = na;
+}
+
+fn cr_fill(out: &mut Color, alpha: &mut f64, d: f64, fill: Color, aa: f64) {
+    if d > aa + 0.02 {
+        return;
+    }
+    let cov = clamp01(1.0 - cr_sstep(-aa, aa, d));
+    let dst = clamp01(*alpha);
+    let na = cov + dst * (1.0 - cov);
+    if na > 1.0e-9 {
+        *out = (*out).mix(fill, cov / na);
+    }
+    *alpha = na;
+}
+
+fn cr_ellipse(px: f64, py: f64, cx: f64, cy: f64, rx: f64, ry: f64) -> f64 {
+    sd2_ellipse(px - cx, py - cy, rx, ry)
+}
+
+fn cr_box(px: f64, py: f64, cx: f64, cy: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_round_box(px - cx, py - cy, bx, by, r)
+}
+
+pub fn eval_rigged_char2d(
+    lx: f64,
+    ly: f64,
+    style: &CharStyle2D,
+    pose: &RigPose2D,
+    aa: f64,
+) -> (Color, f64) {
+    let sy = fmax(pose.squash_y, 0.20);
+    let top_lim = 1.05 * fmax(1.0, sy) + 0.18;
+    if lx < -1.35 || lx > 1.35 || ly < -1.22 || ly > top_lim {
+        return (Color::zero(), 0.0);
+    }
+
+    let x = lx;
+    let y = (ly + 1.0) / sy - 1.0;
+    let aaw = fmax(aa, 1.0e-5);
+
+    let ink = Color::new(0.026, 0.022, 0.032);
+    let white = Color::new(0.98, 0.97, 0.94);
+    let mouth_dark = Color::new(0.17, 0.035, 0.045);
+    let tongue = Color::new(0.82, 0.26, 0.30);
+
+    let skin = style.skin;
+    let skin_shade = skin.mix(ink, 0.18);
+    let outfit = style.outfit;
+    let outfit_dark = outfit.mix(ink, 0.38);
+    let outfit_light = outfit.mix(white, 0.18);
+    let accent = style.accent;
+    let accent_dark = accent.mix(ink, 0.32);
+    let accent_light = accent.mix(white, 0.35);
+    let pants = outfit.mix(ink, 0.44);
+    let shoe = Color::new(0.11, 0.08, 0.065).mix(outfit_dark, 0.22);
+    let iris = Color::new(0.10, 0.15, 0.25);
+
+    let ink_w = fmax(style.ink_width, 0.0);
+    let fine = fmax(ink_w * 0.55, 0.006);
+    let thin = fmax(ink_w * 0.38, 0.004);
+
+    let mut out = Color::zero();
+    let mut alpha = 0.0f64;
+
+    // --- Two-segment legs + shoes ---
+    let stride = pose.walk_phase.sin();
+    let lift_l = 0.045 * fmax(0.0, stride);
+    let lift_r = 0.045 * fmax(0.0, -stride);
+    let swing_l = 0.105 * stride;
+    let swing_r = -0.105 * stride;
+
+    let lkx = -0.125 + swing_l * 0.45;
+    let lky = -0.655 + lift_l * 0.50;
+    let lfx = -0.120 + swing_l;
+    let lfy = -0.925 + lift_l;
+
+    let rkx = 0.125 + swing_r * 0.45;
+    let rky = -0.655 + lift_r * 0.50;
+    let rfx = 0.120 + swing_r;
+    let rfy = -0.925 + lift_r;
+
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, -0.115, -0.385, lkx, lky, 0.056),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lkx, lky, lfx, lfy, 0.050),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, 0.115, -0.385, rkx, rky, 0.056),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rkx, rky, rfx, rfy, 0.050),
+        pants, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, lfx - 0.020, lfy - 0.032, 0.094, 0.041, 0.028),
+        shoe, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, rfx + 0.020, rfy - 0.032, 0.094, 0.041, 0.028),
+        shoe, ink, ink_w, aaw,
+    );
+
+    // --- Torso, lapels, buttons, belt ---
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.105, 0.238, 0.335, 0.095),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, -0.128, 0.175, -0.020, 0.048, 0.023),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, 0.128, 0.175, 0.020, 0.048, 0.023),
+        accent, ink, fine, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.015, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.125, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, 0.0, -0.235, 0.024, 0.024),
+        accent_light, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.352, 0.232, 0.042, 0.016),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, -0.352, 0.050, 0.036, 0.012),
+        accent_light, ink, thin, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.115, -0.145, 0.058, 0.042, 0.016),
+        outfit_light, ink, thin, aaw,
+    );
+
+    // --- Two-segment arms + hands ---
+    let lsx = -0.235;
+    let lsy = 0.105;
+    let rsx = 0.235;
+    let rsy = 0.105;
+    let lsa = pose.left_shoulder_deg * PI / 180.0;
+    let lea = (pose.left_shoulder_deg + pose.left_elbow_deg) * PI / 180.0;
+    let rsa = pose.right_shoulder_deg * PI / 180.0;
+    let rea = (pose.right_shoulder_deg + pose.right_elbow_deg) * PI / 180.0;
+
+    let lex = lsx + lsa.sin() * 0.275;
+    let ley = lsy - lsa.cos() * 0.275;
+    let lhx = lex + lea.sin() * 0.255;
+    let lhy = ley - lea.cos() * 0.255;
+
+    let rex = rsx + rsa.sin() * 0.275;
+    let rey = rsy - rsa.cos() * 0.275;
+    let rhx = rex + rea.sin() * 0.255;
+    let rhy = rey - rea.cos() * 0.255;
+
+    let lwx = lex + lea.sin() * 0.205;
+    let lwy = ley - lea.cos() * 0.205;
+    let rwx = rex + rea.sin() * 0.205;
+    let rwy = rey - rea.cos() * 0.205;
+
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lsx, lsy, lex, ley, 0.050),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lex, ley, lhx, lhy, 0.046),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, lwx, lwy, lex + lea.sin() * 0.225, ley - lea.cos() * 0.225, 0.048),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, lhx, lhy, 0.063, 0.063),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rsx, rsy, rex, rey, 0.050),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rex, rey, rhx, rhy, 0.046),
+        outfit, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        sd2_capsule(x, y, rwx, rwy, rex + rea.sin() * 0.225, rey - rea.cos() * 0.225, 0.048),
+        accent, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(x, y, rhx, rhy, 0.063, 0.063),
+        skin, ink, ink_w, aaw,
+    );
+
+    // --- Neck ---
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_box(x, y, 0.0, 0.190, 0.074, 0.070, 0.024),
+        skin_shade, ink, fine, aaw,
+    );
+
+    // --- Head-local coordinates (tilt rotates all head parts) ---
+    let hcx = 0.0;
+    let hcy = 0.48;
+    let tilt = pose.head_tilt_deg * PI / 180.0;
+    let ct = tilt.cos();
+    let st = tilt.sin();
+    let dx = x - hcx;
+    let dy = y - hcy;
+    let hx = dx * ct + dy * st;
+    let hy = -dx * st + dy * ct;
+
+    // Ears + oval head
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -0.332, -0.020, 0.075, 0.090),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.332, -0.020, 0.075, 0.090),
+        skin, ink, ink_w, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.0, 0.0, 0.340, 0.290),
+        skin, ink, ink_w, aaw,
+    );
+
+    // Eyes: blinking whites, gaze pupils, highlights
+    let ex = 0.125;
+    let ey = 0.050;
+    let blink = clamp01(pose.blink_01);
+    let open = fmax(0.12, 1.0 - 0.88 * blink);
+    let eye_ry = 0.088 * open;
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex, ey, 0.070, eye_ry),
+        white, ink, fine, aaw,
+    );
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex, ey, 0.070, eye_ry),
+        white, ink, fine, aaw,
+    );
+
+    let gx = fmax(-1.0, fmin(1.0, pose.gaze_x));
+    let gy = fmax(-1.0, fmin(1.0, pose.gaze_y));
+    let gphase_x = gx * 0.025;
+    let gphase_y = gy * 0.021;
+    let pry = 0.042 * open;
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x, ey + gphase_y, 0.032, pry),
+        iris, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x, ey + gphase_y, 0.032, pry),
+        iris, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x, ey + gphase_y, 0.019, 0.026 * open),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x, ey + gphase_y, 0.019, 0.026 * open),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, -ex + gphase_x + 0.011, ey + gphase_y + 0.012, 0.010 * open, 0.010 * open),
+        white, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, ex + gphase_x + 0.011, ey + gphase_y + 0.012, 0.010 * open, 0.010 * open),
+        white, aaw,
+    );
+
+    // Animated eyebrows
+    let angry = clamp01(pose.brow_angry);
+    let raised = clamp01(pose.brow_raised);
+    let brow_y = 0.178 + 0.042 * raised;
+    let brow_r = 0.015 + 0.003 * raised;
+    cr_fill(
+        &mut out, &mut alpha,
+        sd2_capsule(hx, hy, -0.205, brow_y + 0.024 * angry, -0.050, brow_y - 0.045 * angry, brow_r),
+        ink, aaw,
+    );
+    cr_fill(
+        &mut out, &mut alpha,
+        sd2_capsule(hx, hy, 0.205, brow_y + 0.024 * angry, 0.050, brow_y - 0.045 * angry, brow_r),
+        ink, aaw,
+    );
+
+    // Nose
+    cr_paint(
+        &mut out, &mut alpha,
+        cr_ellipse(hx, hy, 0.0, -0.022, 0.031, 0.025),
+        skin_shade, ink, thin, aaw,
+    );
+
+    // Exact viseme mouth shapes
+    let my = -0.125;
+    let vis = pose.viseme;
+    if vis == VISEME_CLOSED {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.052, my + 0.006, 0.052, my + 0.006, 0.011),
+            ink, aaw,
+        );
+    } else if vis == VISEME_AA {
+        let d_m = cr_ellipse(hx, hy, 0.0, my, 0.088, 0.108);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_teeth = fmax(cr_box(hx, hy, 0.0, my + 0.066, 0.062, 0.027, 0.010), d_in);
+        cr_fill(&mut out, &mut alpha, d_teeth, white, aaw);
+        let d_tongue = fmax(cr_ellipse(hx, hy, 0.0, my - 0.072, 0.058, 0.036), d_in);
+        cr_fill(&mut out, &mut alpha, d_tongue, tongue, aaw);
+    } else if vis == VISEME_EE {
+        let d_m = cr_ellipse(hx, hy, 0.0, my + 0.004, 0.118, 0.060);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_top = fmax(cr_box(hx, hy, 0.0, my + 0.027, 0.094, 0.023, 0.008), d_in);
+        cr_fill(&mut out, &mut alpha, d_top, white, aaw);
+        let d_bot = fmax(cr_box(hx, hy, 0.0, my - 0.022, 0.082, 0.020, 0.008), d_in);
+        cr_fill(&mut out, &mut alpha, d_bot, white, aaw);
+        let d_gap1 = fmax(
+            sd2_capsule(hx, hy, -0.032, my + 0.010, -0.032, my + 0.048, 0.006),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_gap1, mouth_dark, aaw);
+        let d_gap2 = fmax(
+            sd2_capsule(hx, hy, 0.032, my + 0.010, 0.032, my + 0.048, 0.006),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_gap2, mouth_dark, aaw);
+    } else if vis == VISEME_OH {
+        let d_m = cr_ellipse(hx, hy, 0.0, my - 0.004, 0.070, 0.092);
+        cr_paint(&mut out, &mut alpha, d_m, mouth_dark, ink, fine, aaw);
+        let d_in = d_m + fine * 0.8;
+        let d_tongue = fmax(cr_ellipse(hx, hy, 0.0, my - 0.060, 0.044, 0.030), d_in);
+        cr_fill(&mut out, &mut alpha, d_tongue, tongue, aaw);
+    } else if vis == VISEME_OO {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, my - 0.002, 0.043, 0.058),
+            mouth_dark, ink, fine * 1.1, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, my + 0.022, 0.020, 0.010),
+            accent_light, aaw,
+        );
+    } else if vis == VISEME_SMILE {
+        let smile = sd2_arc(hx, hy - (my + 0.080), 0.110, 1.15, 0.034);
+        cr_paint(&mut out, &mut alpha, smile, mouth_dark, ink, fine, aaw);
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_arc(hx, hy - (my + 0.095), 0.090, 0.85, 0.012),
+            tongue, aaw,
+        );
+    } else {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.052, my + 0.006, 0.052, my + 0.006, 0.011),
+            ink, aaw,
+        );
+    }
+
+    // Glasses
+    if style.glasses {
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_ring(hx + ex, hy - ey, 0.098, 0.016),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_ring(hx - ex, hy - ey, 0.098, 0.016),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.030, ey + 0.006, 0.030, ey + 0.006, 0.008),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.222, ey + 0.006, -0.320, ey + 0.024, 0.007),
+            ink, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, 0.222, ey + 0.006, 0.320, ey + 0.024, 0.007),
+            ink, aaw,
+        );
+    }
+
+    // Hats (hat_style: 0 none, 1 striped_cap, 2 bowler, 3 tophat, 4 beanie, 5 helmet)
+    let hs = style.hat_style;
+    let hat_main = accent;
+    let hat_dark = accent_dark;
+    let hat_trim = outfit.mix(ink, 0.18);
+    if hs == 1 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.030, 0.235, 0.300, 0.048),
+            hat_dark, ink, fine, aaw,
+        );
+        let dcrown = cr_ellipse(hx, hy, 0.0, 0.315, 0.340, 0.125);
+        cr_paint(&mut out, &mut alpha, dcrown, outfit_light, ink, ink_w, aaw);
+        let mut si: usize = 0;
+        while si < 5 {
+            let sx = -0.220 + (si as f64) * 0.110;
+            let q = 1.0 - (sx / 0.340) * (sx / 0.340);
+            let hh = 0.112 * fmax(q, 0.0).sqrt();
+            let d_str = fmax(cr_box(hx, hy, sx, 0.315, 0.030, hh, 0.012), dcrown + fine * 0.7);
+            cr_fill(&mut out, &mut alpha, d_str, hat_main, aaw);
+            si += 1;
+        }
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.442, 0.034, 0.030),
+            accent_light, ink, thin, aaw,
+        );
+    } else if hs == 2 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.240, 0.390, 0.048),
+            hat_main, ink, ink_w, aaw,
+        );
+        let dcrown = cr_box(hx, hy, 0.0, 0.325, 0.215, 0.105, 0.085);
+        cr_paint(&mut out, &mut alpha, dcrown, hat_main, ink, ink_w, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.268, 0.196, 0.027, 0.010),
+            hat_trim, ink, thin, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.268, 0.028, 0.028),
+            accent_light, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.130, 0.382, -0.030, 0.410, 0.010),
+            outfit_light, aaw,
+        );
+    } else if hs == 3 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.245, 0.390, 0.048),
+            hat_main, ink, ink_w, aaw,
+        );
+        let dcrown = cr_box(hx, hy, 0.0, 0.405, 0.205, 0.160, 0.028);
+        cr_paint(&mut out, &mut alpha, dcrown, hat_main, ink, ink_w, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.295, 0.190, 0.030, 0.008),
+            hat_trim, ink, thin, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.295, 0.036, 0.034, 0.010),
+            accent_light, ink, thin, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            sd2_capsule(hx, hy, -0.120, 0.500, -0.020, 0.520, 0.010),
+            accent_light, aaw,
+        );
+    } else if hs == 4 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.315, 0.330, 0.155),
+            hat_main, ink, ink_w, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.0, 0.260, 0.322, 0.042, 0.020),
+            hat_trim, ink, ink_w, aaw,
+        );
+        let mut ri: usize = 0;
+        while ri < 7 {
+            let rx = -0.240 + (ri as f64) * 0.080;
+            cr_fill(
+                &mut out, &mut alpha,
+                sd2_capsule(hx, hy, rx, 0.232, rx, 0.288, 0.006),
+                hat_dark, aaw,
+            );
+            ri += 1;
+        }
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.0, 0.478, 0.060, 0.060),
+            accent_light, ink, ink_w, aaw,
+        );
+    } else if hs == 5 {
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_box(hx, hy, 0.050, 0.235, 0.312, 0.038, 0.018),
+            outfit_dark, ink, ink_w, aaw,
+        );
+        let ddome = cr_ellipse(hx, hy, 0.0, 0.310, 0.352, 0.160);
+        cr_paint(&mut out, &mut alpha, ddome, hat_main, ink, ink_w, aaw);
+        let d_in = ddome + fine * 0.8;
+        let d_ridge = fmax(
+            cr_box(hx, hy, 0.0, 0.382, 0.190, 0.026, 0.026),
+            d_in,
+        );
+        cr_fill(&mut out, &mut alpha, d_ridge, hat_trim, aaw);
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, -0.300, 0.255, 0.045, 0.062),
+            outfit_dark, ink, fine, aaw,
+        );
+        cr_paint(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.300, 0.255, 0.045, 0.062),
+            outfit_dark, ink, fine, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, -0.300, 0.258, 0.018, 0.018),
+            accent_light, aaw,
+        );
+        cr_fill(
+            &mut out, &mut alpha,
+            cr_ellipse(hx, hy, 0.300, 0.258, 0.018, 0.018),
+            accent_light, aaw,
+        );
+    }
+
+    (out, clamp01(alpha))
+}
+
+// ===========================================================================
+// Character 2D Rig Test Suite (base_engine + sdf2d_clean + char2d_rig)
+// ===========================================================================
+
+fn cr_test_close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol
+}
+
+fn cr_test_assert(cond: bool, label: &str) {
+    if !cond {
+        println!("CHAR2D_RIG_ASSERT_FAIL {}", label);
+        panic!("CHAR2D_RIG_ASSERT_FAIL");
+    }
+}
+
+fn cr_base_style() -> CharStyle2D {
+    CharStyle2D {
+        skin: Color::new(0.98, 0.82, 0.68),
+        outfit: Color::new(0.11, 0.38, 0.72),
+        accent: Color::new(0.96, 0.68, 0.16),
+        hat_style: 1,
+        glasses: false,
+        ink_width: 0.028,
+    }
+}
+
+fn cr_assert_outside(style: &CharStyle2D, pose: &RigPose2D) {
+    let pts = [
+        [-5.0, -5.0], [5.0, -5.0], [-5.0, 5.0], [5.0, 5.0],
+        [-5.0, 0.0], [5.0, 0.0], [0.0, 5.0], [0.0, -5.0],
+    ];
+    let mut i: usize = 0;
+    while i < 8 {
+        let (c, a) = eval_rigged_char2d(pts[i][0], pts[i][1], style, pose, 0.012);
+        cr_test_assert(a <= 1.0e-6, "outside_alpha_zero");
+        cr_test_assert((c.r + c.g + c.b) <= 1.0e-6, "outside_color_zero");
+        i += 1;
+    }
+}
+
+fn cr_check_silhouette(style: &CharStyle2D, pose: &RigPose2D, label: &str) {
+    let nx: usize = 41;
+    let ny: usize = 45;
+    let x0 = -1.02;
+    let x1 = 1.02;
+    let y0 = -1.06;
+    let y1 = 1.20;
+    let mut total = 0usize;
+    let mut head_n = 0usize;
+    let mut torso_n = 0usize;
+    let mut limb_n = 0usize;
+    let mut iy: usize = 0;
+    while iy < ny {
+        let y = y0 + (y1 - y0) * (((iy as f64) + 0.5) / (ny as f64));
+        let mut ix: usize = 0;
+        while ix < nx {
+            let x = x0 + (x1 - x0) * (((ix as f64) + 0.5) / (nx as f64));
+            let (c, a) = eval_rigged_char2d(x, y, style, pose, 0.012);
+            let lum = c.r + c.g + c.b;
+            if a > 0.92 && lum > 0.05 {
+                total += 1;
+                if x > -0.36 && x < 0.36 && y > 0.27 && y < 0.76 {
+                    head_n += 1;
+                }
+                if x > -0.24 && x < 0.24 && y > -0.40 && y < 0.18 {
+                    torso_n += 1;
+                }
+                let lower_leg = (y > -1.04 && y < -0.42 && x > -0.42 && x < 0.42);
+                let side_arm = ((x < -0.275 || x > 0.275) && y > -0.52 && y < 0.72);
+                if lower_leg || side_arm {
+                    limb_n += 1;
+                }
+            }
+            ix += 1;
+        }
+        iy += 1;
+    }
+    cr_test_assert(total > 320, label);
+    cr_test_assert(head_n > 28, label);
+    cr_test_assert(torso_n > 18, label);
+    cr_test_assert(limb_n > 30, label);
+    cr_assert_outside(style, pose);
+}
+
+fn cr_mouth_signature(style: &CharStyle2D, pose: &RigPose2D) -> f64 {
+    let nx: usize = 28;
+    let ny: usize = 22;
+    let x0 = -0.16;
+    let x1 = 0.16;
+    let y0 = 0.22;
+    let y1 = 0.47;
+    let mut sig = 0.0f64;
+    let mut iy: usize = 0;
+    while iy < ny {
+        let y = y0 + (y1 - y0) * (((iy as f64) + 0.5) / (ny as f64));
+        let mut ix: usize = 0;
+        while ix < nx {
+            let x = x0 + (x1 - x0) * (((ix as f64) + 0.5) / (nx as f64));
+            let (c, a) = eval_rigged_char2d(x, y, style, pose, 0.010);
+            if a > 0.08 {
+                let lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+                let idx = ((iy * nx + ix) as f64) + 1.0;
+                sig += a * (0.15 + lum) * idx;
+            }
+            ix += 1;
+        }
+        iy += 1;
+    }
+    sig
+}
+
+fn cr_face_difference(style_a: &CharStyle2D, style_b: &CharStyle2D, pose: &RigPose2D) -> f64 {
+    let nx: usize = 25;
+    let ny: usize = 23;
+    let x0 = -0.34;
+    let x1 = 0.34;
+    let y0 = 0.26;
+    let y1 = 0.78;
+    let mut diff = 0.0f64;
+    let mut iy: usize = 0;
+    while iy < ny {
+        let y = y0 + (y1 - y0) * (((iy as f64) + 0.5) / (ny as f64));
+        let mut ix: usize = 0;
+        while ix < nx {
+            let x = x0 + (x1 - x0) * (((ix as f64) + 0.5) / (nx as f64));
+            let (ca, aa) = eval_rigged_char2d(x, y, style_a, pose, 0.010);
+            let (cb, ab) = eval_rigged_char2d(x, y, style_b, pose, 0.010);
+            diff += (ca.r - cb.r).abs() + (ca.g - cb.g).abs() + (ca.b - cb.b).abs() + (aa - ab).abs();
+            ix += 1;
+        }
+        iy += 1;
+    }
+    diff
+}
+
+fn cr_count_region(style: &CharStyle2D, pose: &RigPose2D, x0: f64, x1: f64, y0: f64, y1: f64, nx: usize, ny: usize) -> usize {
+    let mut count = 0usize;
+    let mut iy: usize = 0;
+    while iy < ny {
+        let y = y0 + (y1 - y0) * (((iy as f64) + 0.5) / (ny as f64));
+        let mut ix: usize = 0;
+        while ix < nx {
+            let x = x0 + (x1 - x0) * (((ix as f64) + 0.5) / (nx as f64));
+            let (c, a) = eval_rigged_char2d(x, y, style, pose, 0.010);
+            if a > 0.90 && (c.r + c.g + c.b) > 0.05 {
+                count += 1;
+            }
+            ix += 1;
+        }
+        iy += 1;
+    }
+    count
+}
+
+fn test_visemes() {
+    let style = cr_base_style();
+    let mut sigs = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let mut v: usize = 0;
+    while v < 6 {
+        let pose = RigPose2D::talk(0.37, v as u32);
+        cr_test_assert(pose.viseme == (v as u32), "talk_viseme_field");
+        cr_check_silhouette(&style, &pose, "viseme_silhouette");
+        let sig = cr_mouth_signature(&style, &pose);
+        cr_test_assert(sig > 0.0, "viseme_mouth_drawn");
+        sigs[v] = sig;
+        let mut j: usize = 0;
+        while j < v {
+            cr_test_assert((sigs[v] - sigs[j]).abs() > 1.0e-4, "viseme_shapes_distinct");
+            j += 1;
+        }
+        v += 1;
+    }
+    cr_test_assert(VISEME_CLOSED == 0, "viseme_closed_const");
+    cr_test_assert(VISEME_AA == 1, "viseme_aa_const");
+    cr_test_assert(VISEME_EE == 2, "viseme_ee_const");
+    cr_test_assert(VISEME_OH == 3, "viseme_oh_const");
+    cr_test_assert(VISEME_OO == 4, "viseme_oo_const");
+    cr_test_assert(VISEME_SMILE == 5, "viseme_smile_const");
+}
+
+fn test_pose_presets() {
+    let style = cr_base_style();
+    let p_idle = RigPose2D::idle(0.63);
+    let p_walk = RigPose2D::walk(0.71, 1.35);
+    let p_talk = RigPose2D::talk(0.44, VISEME_AA);
+    let p_point = RigPose2D::point_right(0.52);
+    let p_celebrate = RigPose2D::celebrate(0.81);
+    let p_shocked = RigPose2D::shocked(0.29);
+
+    let poses = [p_idle, p_walk, p_talk, p_point, p_celebrate, p_shocked];
+    let mut i: usize = 0;
+    while i < 6 {
+        cr_check_silhouette(&style, &poses[i], "pose_silhouette");
+        i += 1;
+    }
+
+    cr_test_assert(p_talk.viseme == VISEME_AA, "preset_talk_viseme");
+    cr_test_assert(p_point.right_shoulder_deg > 45.0, "preset_point_right_arm");
+    cr_test_assert(p_celebrate.left_shoulder_deg < -90.0, "preset_celebrate_left_arm");
+    cr_test_assert(p_celebrate.right_shoulder_deg > 90.0, "preset_celebrate_right_arm");
+    cr_test_assert(p_celebrate.viseme == VISEME_SMILE, "preset_celebrate_smile");
+    cr_test_assert(p_shocked.brow_raised > 0.5, "preset_shocked_brow");
+    cr_test_assert(p_shocked.viseme == VISEME_OH, "preset_shocked_mouth");
+
+    let p_walk_a = RigPose2D::walk(0.0, 1.0);
+    let p_walk_b = RigPose2D::walk(0.25, 1.0);
+    cr_test_assert((p_walk_b.walk_phase - p_walk_a.walk_phase).abs() > 0.1, "preset_walk_phase");
+
+    // Blink must visibly change the eye band.
+    let mut p_open = RigPose2D::idle(0.0);
+    p_open.blink_01 = 0.0;
+    p_open.gaze_x = 0.35;
+    p_open.gaze_y = -0.2;
+    let mut p_closed = p_open;
+    p_closed.blink_01 = 1.0;
+    let mut eye_open_sig = 0.0f64;
+    let mut eye_closed_sig = 0.0f64;
+    let mut iy: usize = 0;
+    while iy < 16 {
+        let y = 0.47 + 0.115 * (((iy as f64) + 0.5) / 16.0);
+        let mut ix: usize = 0;
+        while ix < 24 {
+            let x = -0.21 + 0.42 * (((ix as f64) + 0.5) / 24.0);
+            let (co, ao) = eval_rigged_char2d(x, y, &style, &p_open, 0.010);
+            let (cc, ac) = eval_rigged_char2d(x, y, &style, &p_closed, 0.010);
+            eye_open_sig += ao * (0.2 + co.r + co.g + co.b);
+            eye_closed_sig += ac * (0.2 + cc.r + cc.g + cc.b);
+            ix += 1;
+        }
+        iy += 1;
+    }
+    cr_test_assert((eye_open_sig - eye_closed_sig).abs() > 0.5, "blink_changes_eye_pixels");
+}
+
+fn test_hats_glasses_and_style() {
+    let base = cr_base_style();
+    let pose = RigPose2D::idle(0.21);
+    let mut h: u32 = 0;
+    while h < 6 {
+        let mut s = base;
+        s.hat_style = h;
+        cr_check_silhouette(&s, &pose, "hat_silhouette");
+        if h > 0 {
+            let top_n = cr_count_region(&s, &pose, -0.40, 0.40, 0.80, 1.06, 24, 16);
+            cr_test_assert(top_n > 0, "hat_visible_above_head");
+        }
+        h += 1;
+    }
+    let mut bare = base;
+    bare.hat_style = 0;
+    let top_bare = cr_count_region(&bare, &pose, -0.40, 0.40, 0.82, 1.06, 24, 16);
+    cr_test_assert(top_bare == 0, "hat_none_clear_above_head");
+
+    let mut no_glasses = base;
+    no_glasses.hat_style = 0;
+    no_glasses.glasses = false;
+    let mut with_glasses = no_glasses;
+    with_glasses.glasses = true;
+    let diff = cr_face_difference(&no_glasses, &with_glasses, &pose);
+    cr_test_assert(diff > 0.2, "glasses_visible_on_face");
+    cr_check_silhouette(&with_glasses, &pose, "glasses_silhouette");
+}
+
+fn test_viseme_text_sync() {
+    cr_test_assert(viseme_from_text_time(-0.2, 3.0) == VISEME_CLOSED, "sync_negative_t");
+    cr_test_assert(viseme_from_text_time(0.5, 0.0) == VISEME_CLOSED, "sync_zero_wps");
+    let mut mask: u32 = 0;
+    let mut i: usize = 0;
+    while i < 40 {
+        let t = (i as f64) * 0.045;
+        let v = viseme_from_text_time(t, 3.2);
+        cr_test_assert(v <= VISEME_SMILE, "sync_viseme_range");
+        mask = mask | (1u32 << v);
+        i += 1;
+    }
+    cr_test_assert(mask == 63, "sync_cycles_all_visemes");
+}
+
+fn main() {
+    test_visemes();
+    test_pose_presets();
+    test_hats_glasses_and_style();
+    test_viseme_text_sync();
+    println!("CHAR2D_RIG_ALL_PASS");
+}

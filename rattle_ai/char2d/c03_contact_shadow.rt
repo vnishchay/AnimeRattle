@@ -1,0 +1,8 @@
+// AnimeRattle AI-Native Module: c03_contact_shadow (char2d)
+// Verified compiling with real bin/rattle
+
+fn add_contact_shadow(scene: &mut Scene, x: f64, y: f64, z: f64, rx: f64, rz: f64) {
+    let shadow_mat = pbr(Color::new(0.0, 0.0, 0.0), 1.0, 0.0, 0);
+    let xf = xf_at(Vec3::new(x, y + 0.01, z), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf, rx, 0.01, rz, shadow_mat);
+}

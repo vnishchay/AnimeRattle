@@ -1,0 +1,310 @@
+// AnimeRattle consolidated 2D SDF library — sdf2d_clean.rt
+// Pure Rattle. Link as a library crate above studio_engine (or concatenate
+// after stripping this import block).
+// Requires: PI, Color, clamp01, fmin, fmax from the engine.
+//
+// Conventions:
+//   * All coordinates are 2D in pixels/world units; +Y is up; angles in radians.
+//   * Every sd2_* function returns a signed distance: negative inside, zero on
+//     the boundary, positive outside.
+//   * Stroke thickness parameters (`thick`, `stroke`) are full widths; the
+//     half-width is thick * 0.5. `r` in capsule/ring functions is the radius.
+
+use std::f64::consts::PI;
+use studio_engine::{clamp01, fmax, fmin, Color};
+
+// ---------------------------------------------------------------------------
+// Private helpers
+// ---------------------------------------------------------------------------
+
+fn sd2_sstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / (e1 - e0 + 1.0e-12));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn sd2_seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let denom = bax * bax + bay * bay;
+    if denom < 1.0e-12 {
+        return (pax * pax + pay * pay).sqrt();
+    }
+    let h = clamp01((pax * bax + pay * bay) / denom);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+// ---------------------------------------------------------------------------
+// Core primitives (all exact signed distances except ellipse approximation)
+// ---------------------------------------------------------------------------
+
+pub fn sd2_circle(px: f64, py: f64, r: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    d - r
+}
+
+// First-order gradient-corrected ellipse distance (exact sign & boundary).
+pub fn sd2_ellipse(px: f64, py: f64, rx: f64, ry: f64) -> f64 {
+    let arx = rx.abs();
+    let ary = ry.abs();
+    if arx < 1.0e-9 || ary < 1.0e-9 {
+        return (px * px + py * py).sqrt() - fmax(arx, ary);
+    }
+    let ax = px / arx;
+    let ay = py / ary;
+    let k0 = (ax * ax + ay * ay).sqrt();
+    if k0 < 1.0e-9 {
+        return -fmin(arx, ary);
+    }
+    let bx = px / (arx * arx);
+    let by = py / (ary * ary);
+    let k1 = (bx * bx + by * by).sqrt();
+    if k1 < 1.0e-12 {
+        return -fmin(arx, ary);
+    }
+    k0 * (k0 - 1.0) / k1
+}
+
+// bx/by are outer half-extents (the rounding radius r is included inside them).
+pub fn sd2_round_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let rr = fmax(fmin(r, fmin(bx, by)), 0.0);
+    let qx = px.abs() - (bx - rr);
+    let qy = py.abs() - (by - rr);
+    let ox = fmax(qx, 0.0);
+    let oy = fmax(qy, 0.0);
+    let outside = (ox * ox + oy * oy).sqrt();
+    let inside = fmin(fmax(qx, qy), 0.0);
+    outside + inside - rr
+}
+
+pub fn sd2_capsule(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, r: f64) -> f64 {
+    sd2_seg_dist(px, py, ax, ay, bx, by) - r
+}
+
+// Exact signed distance to a triangle given by three vertices (winding agnostic).
+pub fn sd2_triangle(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+) -> f64 {
+    let d0 = sd2_seg_dist(px, py, ax, ay, bx, by);
+    let d1 = sd2_seg_dist(px, py, bx, by, cx, cy);
+    let d2 = sd2_seg_dist(px, py, cx, cy, ax, ay);
+    let d = fmin(d0, fmin(d1, d2));
+
+    let s0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    let s1 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    let s2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    let has_neg = (s0 < 0.0) || (s1 < 0.0) || (s2 < 0.0);
+    let has_pos = (s0 > 0.0) || (s1 > 0.0) || (s2 > 0.0);
+    if has_neg && has_pos {
+        d
+    } else {
+        -d
+    }
+}
+
+// Five-point star pointing +Y. r = outer radius, rf = inner/outer radius ratio.
+pub fn sd2_star5(px: f64, py: f64, r: f64, rf: f64) -> f64 {
+    let k1x = 0.809016994375;
+    let k1y = -0.587785252292;
+    let k2x = -k1x;
+    let k2y = k1y;
+
+    let mut qx = px.abs();
+    let mut qy = py;
+
+    let d1 = qx * k1x + qy * k1y;
+    if d1 > 0.0 {
+        qx -= 2.0 * d1 * k1x;
+        qy -= 2.0 * d1 * k1y;
+    }
+    let d2 = qx * k2x + qy * k2y;
+    if d2 > 0.0 {
+        qx -= 2.0 * d2 * k2x;
+        qy -= 2.0 * d2 * k2y;
+    }
+    qx = qx.abs();
+    qy -= r;
+
+    let bax = rf * (-k1y);
+    let bay = rf * k1x - 1.0;
+    let denom = bax * bax + bay * bay;
+    let h = if denom < 1.0e-12 {
+        0.0
+    } else {
+        fmax(fmin((qx * bax + qy * bay) / denom, r), 0.0)
+    };
+    let ex = qx - bax * h;
+    let ey = qy - bay * h;
+    let dist = (ex * ex + ey * ey).sqrt();
+    let cross = qy * bax - qx * bay;
+    if cross < 0.0 {
+        -dist
+    } else {
+        dist
+    }
+}
+
+// Circular arc of radius r and full thickness `thick`, centred on the -Y axis
+// (a U/smile arc), spanning +/- half_angle radians.
+pub fn sd2_arc(px: f64, py: f64, r: f64, half_angle: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    let ha = half_angle.abs();
+    let half_t = thick * 0.5;
+
+    if ha >= PI {
+        return (d - r).abs() - half_t;
+    }
+
+    let mut ang = py.atan2(px) + PI * 0.5;
+    if ang > PI {
+        ang -= 2.0 * PI;
+    }
+    if ang < -PI {
+        ang += 2.0 * PI;
+    }
+
+    if ang.abs() <= ha {
+        (d - r).abs() - half_t
+    } else {
+        let a1 = -PI * 0.5 + ha;
+        let a2 = -PI * 0.5 - ha;
+        let e1x = r * a1.cos();
+        let e1y = r * a1.sin();
+        let e2x = r * a2.cos();
+        let e2y = r * a2.sin();
+        let d1 = ((px - e1x) * (px - e1x) + (py - e1y) * (py - e1y)).sqrt();
+        let d2 = ((px - e2x) * (px - e2x) + (py - e2y) * (py - e2y)).sqrt();
+        fmin(d1, d2) - half_t
+    }
+}
+
+pub fn sd2_ring(px: f64, py: f64, r: f64, thick: f64) -> f64 {
+    let d = (px * px + py * py).sqrt();
+    (d - r).abs() - thick * 0.5
+}
+
+// Stroke distance to a quadratic bezier polyline, 32 segments.
+// `thick` is the full stroke width.
+pub fn sd2_bezier_quad(
+    px: f64, py: f64,
+    ax: f64, ay: f64,
+    bx: f64, by: f64,
+    cx: f64, cy: f64,
+    thick: f64,
+) -> f64 {
+    let steps = 32;
+    let mut best = 1.0e18;
+    let mut prev_x = ax;
+    let mut prev_y = ay;
+    let mut i = 1;
+    while i <= steps {
+        let t = (i as f64) / (steps as f64);
+        let mt = 1.0 - t;
+        let w0 = mt * mt;
+        let w1 = 2.0 * mt * t;
+        let w2 = t * t;
+        let cur_x = w0 * ax + w1 * bx + w2 * cx;
+        let cur_y = w0 * ay + w1 * by + w2 * cy;
+        let dist = sd2_seg_dist(px, py, prev_x, prev_y, cur_x, cur_y);
+        if dist < best {
+            best = dist;
+        }
+        prev_x = cur_x;
+        prev_y = cur_y;
+        i += 1;
+    }
+    best - thick * 0.5
+}
+
+// ---------------------------------------------------------------------------
+// Iconographic SDFs
+// ---------------------------------------------------------------------------
+
+pub fn sd2_speech_bubble(px: f64, py: f64, w: f64, h: f64) -> f64 {
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let r = fmin(hw, hh) * 0.35;
+    let body = sd2_round_box(px, py, hw, hh, r);
+
+    let bx = -hw * 0.30;
+    let tax = bx - w * 0.11;
+    let tbx = bx + w * 0.11;
+    let tipx = -hw * 0.62;
+    let tipy = -hh - h * 0.42;
+    let tail = sd2_triangle(px, py, tax, -hh, tbx, -hh, tipx, tipy);
+    fmin(body, tail)
+}
+
+// Signed check-mark glyph scaled by `scale` (stroke half-width 0.10 * scale).
+pub fn sd2_check(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let short = sd2_capsule(x, y, -0.42, 0.04, -0.12, -0.26, 0.10);
+    let long = sd2_capsule(x, y, -0.12, -0.26, 0.44, 0.34, 0.10);
+    fmin(short, long) * s
+}
+
+// Diagonal X glyph scaled by `scale` (stroke radius 0.10 * scale, half arm 0.36).
+pub fn sd2_cross(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let a = 0.36;
+    let d1 = sd2_capsule(x, y, -a, -a, a, a, 0.10);
+    let d2 = sd2_capsule(x, y, -a, a, a, -a, 0.10);
+    fmin(d1, d2) * s
+}
+
+// Rounded triangle with an exclamation cut-out.
+pub fn sd2_warning_icon(px: f64, py: f64, scale: f64) -> f64 {
+    let s = if scale.abs() < 1.0e-6 { 1.0 } else { scale };
+    let x = px / s;
+    let y = py / s;
+    let tri = sd2_triangle(x, y, 0.0, 0.46, -0.42, -0.30, 0.42, -0.30);
+    let bar = sd2_capsule(x, y, 0.0, 0.18, 0.0, 0.02, 0.055);
+    let dot = sd2_circle(x, y + 0.14, 0.055);
+    let excl = fmin(bar, dot);
+    fmax(tri, -excl) * s
+}
+
+// ---------------------------------------------------------------------------
+// Boolean ops + ink compositing
+// ---------------------------------------------------------------------------
+
+// Quadratic smooth-min: C1-continuous union of two SDFs with blend radius k.
+pub fn op_smooth_union(d1: f64, d2: f64, k: f64) -> f64 {
+    if k <= 0.0 {
+        return fmin(d1, d2);
+    }
+    let h = clamp01(0.5 + 0.5 * (d2 - d1) / k);
+    d2 + (d1 - d2) * h - k * h * (1.0 - h)
+}
+
+// Composite an inked shape over a base layer.
+// Fill covers d <= 0; the ink outline occupies d in [0, stroke] (outer stroke).
+pub fn ink_layer(
+    base: Color,
+    base_a: f64,
+    d: f64,
+    fill: Color,
+    ink: Color,
+    stroke: f64,
+    aa: f64,
+) -> (Color, f64) {
+    let aaw = fmax(aa, 1.0e-6);
+    let fill_cov = 1.0 - sd2_sstep(-aaw, aaw, d);
+    let ink_cov = 1.0 - sd2_sstep(-aaw, aaw, d - stroke);
+
+    let c1 = base.mix(ink, ink_cov);
+    let a1 = ink_cov + clamp01(base_a) * (1.0 - ink_cov);
+    let c2 = c1.mix(fill, fill_cov);
+    let a2 = fill_cov + a1 * (1.0 - fill_cov);
+    (c2, clamp01(a2))
+}

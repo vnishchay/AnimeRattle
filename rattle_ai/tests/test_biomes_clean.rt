@@ -1,0 +1,195 @@
+#![dialect(Rust)]
+//! Compile + runtime acceptance test for rattle_ai/lib/biomes_clean.rt.
+//! Links studio_engine + biomes_clean as separate crates, verifies all six
+//! world builders populate geometry/lights/materials and render non-empty RGB24.
+
+use studio_engine::*;
+use biomes_clean::*;
+
+fn bc_assert(cond: bool, label: &str) {
+    if !cond {
+        println!("BIOMES_CLEAN_ASSERT_FAIL: {}", label);
+        panic!("BIOMES_CLEAN_ASSERT_FAIL");
+    }
+}
+
+fn bc_finite(x: f64) -> bool {
+    x == x && x.abs() < 1.0e6
+}
+
+struct Stats {
+    meshes: usize,
+    lights: usize,
+    emissive: usize,
+    water: usize,
+    glass: usize,
+}
+
+fn bc_collect_stats(scene: &Scene) -> Stats {
+    let mut emissive = 0usize;
+    let mut water = 0usize;
+    let mut glass = 0usize;
+    let mut i = 0usize;
+    while i < scene.meshes.len() {
+        let m = scene.meshes[i];
+        bc_assert(bc_finite(m.ext.x) && bc_finite(m.ext.y) && bc_finite(m.ext.z), "mesh ext finite");
+        bc_assert(m.ext.x > 0.0001 && m.ext.y > 0.0001 && m.ext.z > 0.0001, "mesh ext positive");
+        bc_assert(bc_finite(m.center.x) && bc_finite(m.center.y) && bc_finite(m.center.z), "mesh center finite");
+        bc_assert(bc_finite(m.rot.ex.x) && bc_finite(m.rot.ex.y) && bc_finite(m.rot.ex.z), "mesh rot ex finite");
+        bc_assert(bc_finite(m.rot.ey.x) && bc_finite(m.rot.ey.y) && bc_finite(m.rot.ey.z), "mesh rot ey finite");
+        bc_assert(bc_finite(m.rot.ez.x) && bc_finite(m.rot.ez.y) && bc_finite(m.rot.ez.z), "mesh rot ez finite");
+        bc_assert(bc_finite(m.mat.roughness) && m.mat.roughness >= 0.0, "mat roughness finite");
+        bc_assert(bc_finite(m.mat.metalness) && m.mat.metalness >= 0.0, "mat metalness finite");
+        bc_assert(bc_finite(m.mat.emissive_strength), "mat emissive finite");
+        if m.mat.emissive_strength > 0.2 {
+            emissive += 1;
+        }
+        if m.mat.water_wave > 0.0 {
+            water += 1;
+        }
+        if m.mat.transmission > 0.1 {
+            glass += 1;
+        }
+        i += 1;
+    }
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let l = scene.point_lights[li];
+        bc_assert(bc_finite(l.position.x) && bc_finite(l.position.y) && bc_finite(l.position.z), "light pos finite");
+        bc_assert(bc_finite(l.intensity) && l.intensity > 0.0, "light intensity positive");
+        bc_assert(bc_finite(l.color.r) && bc_finite(l.color.g) && bc_finite(l.color.b), "light color finite");
+        li += 1;
+    }
+    Stats {
+        meshes: scene.meshes.len(),
+        lights: scene.point_lights.len(),
+        emissive: emissive,
+        water: water,
+        glass: glass,
+    }
+}
+
+fn bc_check_mood(scene: &Scene, t: f64) {
+    bc_assert(bc_finite(scene.sun.intensity) && scene.sun.intensity > 0.0, "sun intensity");
+    bc_assert(scene.sun.direction.length() > 0.5, "sun direction");
+    bc_assert(scene.rim.direction.length() > 0.5, "rim direction");
+    bc_assert(scene.sky_sun.length() > 0.5, "sky sun direction");
+    bc_assert(bc_finite(scene.fog_density) && scene.fog_density > 0.0, "fog density");
+    bc_assert(bc_finite(scene.bloom_strength) && scene.bloom_strength > 0.0, "bloom strength");
+    bc_assert(scene.time == t, "scene time");
+}
+
+fn bc_check_frame(frame: &Vec<u8>, w: usize, h: usize, label: &str) {
+    let expect = w * h * 3;
+    bc_assert(frame.len() == expect, label);
+    let mut non_dark = 0.0f64;
+    let mut sum = 0.0f64;
+    let mut mn = 255u32;
+    let mut mx = 0u32;
+    let mut i = 0usize;
+    while i < frame.len() {
+        let r = frame[i] as u32;
+        let g = frame[i + 1] as u32;
+        let b = frame[i + 2] as u32;
+        let lum = (r + g + b) / 3;
+        if lum > 18 {
+            non_dark += 1.0;
+        }
+        sum += lum as f64;
+        if lum < mn { mn = lum; }
+        if lum > mx { mx = lum; }
+        i += 3;
+    }
+    let npix = (w * h) as f64;
+    bc_assert(non_dark > npix * 0.25, label);
+    bc_assert(mx > 70, label);
+    bc_assert(mx - mn > 35, label);
+    bc_assert(sum > npix * 8.0, label);
+}
+
+fn bc_cam(pos: Vec3, target: Vec3, fov: f64, w: usize, h: usize) -> Camera {
+    Camera::perspective(fov, (w as f64) / (h as f64))
+        .with_position(pos)
+        .with_target(target)
+}
+
+fn bc_run_biome(
+    name: &str,
+    which: u32,
+    min_meshes: usize,
+    max_meshes: usize,
+    min_lights: usize,
+    min_emissive: usize,
+    min_water: usize,
+    min_glass: usize,
+    cam_pos: Vec3,
+    cam_target: Vec3,
+    cam_fov: f64,
+) {
+    let t = 0.65;
+    let mut scene = Scene::new();
+    if which == 1 {
+        build_alpine_lake(&mut scene, t);
+    } else if which == 2 {
+        build_torii_sunset(&mut scene, t);
+    } else if which == 3 {
+        build_cyberpunk_street(&mut scene, t);
+    } else if which == 4 {
+        build_scifi_corridor(&mut scene, t);
+    } else if which == 5 {
+        build_tropical_ocean(&mut scene, t);
+    } else {
+        build_snowy_cabin(&mut scene, t);
+    }
+    bc_check_mood(&scene, t);
+    let st = bc_collect_stats(&scene);
+    bc_assert(st.meshes >= min_meshes && st.meshes <= max_meshes, name);
+    bc_assert(st.lights >= min_lights, name);
+    bc_assert(st.emissive >= min_emissive, name);
+    bc_assert(st.water >= min_water, name);
+    bc_assert(st.glass >= min_glass, name);
+
+    // Animation stability: a second build at another time keeps counts identical.
+    let mut scene_b = Scene::new();
+    if which == 1 {
+        build_alpine_lake(&mut scene_b, 0.0);
+    } else if which == 2 {
+        build_torii_sunset(&mut scene_b, 0.0);
+    } else if which == 3 {
+        build_cyberpunk_street(&mut scene_b, 0.0);
+    } else if which == 4 {
+        build_scifi_corridor(&mut scene_b, 0.0);
+    } else if which == 5 {
+        build_tropical_ocean(&mut scene_b, 0.0);
+    } else {
+        build_snowy_cabin(&mut scene_b, 0.0);
+    }
+    bc_assert(scene_b.meshes.len() == st.meshes, name);
+    bc_assert(scene_b.point_lights.len() == st.lights, name);
+
+    // Render a non-empty test frame.
+    let w = 112usize;
+    let h = 144usize;
+    let renderer = Renderer::new(w, h, 1);
+    let cam = bc_cam(cam_pos, cam_target, cam_fov, w, h);
+    let frame = renderer.render(&scene, &cam);
+    bc_check_frame(&frame, w, h, name);
+    println!("[ok] {} meshes={} lights={} emissive={} water={} glass={} frame_bytes={}",
+        name, st.meshes, st.lights, st.emissive, st.water, st.glass, frame.len());
+}
+
+fn main() {
+    bc_run_biome("alpine_lake", 1, 100, 400, 1, 1, 1, 0,
+        Vec3::new(0.0, 2.6, 9.8), Vec3::new(0.0, 2.0, -8.0), 55.0);
+    bc_run_biome("torii_sunset", 2, 100, 400, 4, 8, 1, 0,
+        Vec3::new(0.0, 1.8, 8.6), Vec3::new(0.0, 2.3, -3.0), 52.0);
+    bc_run_biome("cyberpunk_street", 3, 150, 500, 6, 40, 1, 0,
+        Vec3::new(0.0, 2.0, 8.2), Vec3::new(0.0, 2.7, -8.0), 58.0);
+    bc_run_biome("scifi_corridor", 4, 150, 500, 6, 40, 0, 1,
+        Vec3::new(0.0, 1.65, 4.5), Vec3::new(0.0, 1.6, -5.0), 62.0);
+    bc_run_biome("tropical_ocean", 5, 150, 600, 1, 1, 2, 0,
+        Vec3::new(0.5, 2.8, 11.0), Vec3::new(0.0, 1.9, -3.0), 55.0);
+    bc_run_biome("snowy_cabin", 6, 150, 600, 4, 5, 1, 0,
+        Vec3::new(1.0, 2.5, 10.8), Vec3::new(-0.2, 1.55, -2.5), 54.0);
+    println!("BIOMES_CLEAN_ALL_PASS");
+}

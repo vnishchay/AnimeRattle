@@ -1,0 +1,168 @@
+// AnimeRattle AI-Native Module: m14_palette_kitchen (math)
+// Verified compiling with real bin/rattle
+
+// ── Palette Colors ──────────────────────────────────────────────────────────
+
+fn warm_marble() -> Color {
+    Color::new(0.92, 0.88, 0.82)
+}
+
+fn ceramic_cream() -> Color {
+    Color::new(0.96, 0.93, 0.85)
+}
+
+fn cast_iron() -> Color {
+    Color::new(0.18, 0.17, 0.16)
+}
+
+fn emerald_glass() -> Color {
+    Color::new(0.12, 0.55, 0.38)
+}
+
+fn golden_oil() -> Color {
+    Color::new(0.88, 0.72, 0.22)
+}
+
+fn curd_white() -> Color {
+    Color::new(0.98, 0.97, 0.94)
+}
+
+fn walnut_wood() -> Color {
+    Color::new(0.45, 0.30, 0.18)
+}
+
+fn copper_accent() -> Color {
+    Color::new(0.78, 0.42, 0.25)
+}
+
+// ── PBR Materials ───────────────────────────────────────────────────────────
+
+fn mat_marble() -> PBRMaterial {
+    pbr(warm_marble(), 0.25, 0.0, 1)
+}
+
+fn mat_ceramic() -> PBRMaterial {
+    pbr(ceramic_cream(), 0.35, 0.0, 2)
+}
+
+fn mat_cast_iron() -> PBRMaterial {
+    pbr(cast_iron(), 0.65, 0.85, 0)
+}
+
+fn mat_emerald_glass() -> PBRMaterial {
+    PBRMaterial::new(emerald_glass())
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(emerald_glass(), 0.15)
+        .with_pattern(3)
+}
+
+fn mat_golden_oil() -> PBRMaterial {
+    PBRMaterial::new(golden_oil())
+        .with_roughness(0.1)
+        .with_metalness(0.3)
+        .with_emissive(golden_oil(), 0.08)
+        .with_pattern(4)
+}
+
+fn mat_curd() -> PBRMaterial {
+    pbr(curd_white(), 0.55, 0.0, 5)
+}
+
+fn mat_walnut() -> PBRMaterial {
+    pbr(walnut_wood(), 0.5, 0.0, 6)
+}
+
+fn mat_copper() -> PBRMaterial {
+    pbr(copper_accent(), 0.3, 0.9, 0)
+}
+
+// ── Scene Builder ───────────────────────────────────────────────────────────
+
+fn build_kitchen() -> Scene {
+    let mut scene = Scene::new();
+
+    // Warm ambient lighting
+    scene.ambient_sky = Color::new(0.35, 0.32, 0.28);
+    scene.ambient_ground = Color::new(0.15, 0.12, 0.10);
+
+    // Sunlight from above-left
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(-0.4, -0.8, 0.3).normalize(),
+        color: Color::new(1.0, 0.95, 0.85),
+        intensity: 1.2,
+    };
+
+    // Rim light for glass highlights
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(0.6, 0.3, -0.5).normalize(),
+        color: Color::new(0.7, 0.85, 1.0),
+        intensity: 0.4,
+    };
+
+    // Overhead warm point light
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.5, 0.0),
+        color: Color::new(1.0, 0.92, 0.78),
+        intensity: 2.5,
+    });
+
+    // Accent light near emerald glass
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.5, 1.8, 1.0),
+        color: emerald_glass().scale(1.2),
+        intensity: 0.8,
+    });
+
+    scene
+}
+
+fn build_kitchen_geometry(scene: &mut Scene) {
+    // Marble countertop slab
+    add_box(scene, xf_at(Vec3::new(0.0, 0.9, 0.0), 0.0, 0.0, 0.0), 3.0, 0.08, 1.2, mat_marble());
+
+    // Ceramic backsplash tiles
+    let mut i = 0.0;
+    while i < 6.0 {
+        let tx = -1.25 + i * 0.5;
+        add_box(scene, xf_at(Vec3::new(tx, 1.6, -0.58), 0.0, 0.0, 0.0), 0.45, 0.45, 0.04, mat_ceramic());
+        i += 1.0;
+    }
+
+    // Cast iron skillet
+    add_ellipsoid(scene, xf_at(Vec3::new(0.8, 0.98, 0.1), 0.0, 0.0, 0.0), 0.22, 0.04, 0.22, mat_cast_iron());
+    add_box(scene, xf_at(Vec3::new(1.15, 0.98, 0.1), 0.0, 0.0, 0.0), 0.3, 0.03, 0.05, mat_cast_iron());
+
+    // Emerald glass bottle
+    add_ellipsoid(scene, xf_at(Vec3::new(-1.0, 1.25, 0.2), 0.0, 0.0, 0.0), 0.08, 0.25, 0.08, mat_emerald_glass());
+    add_ellipsoid(scene, xf_at(Vec3::new(-1.0, 1.55, 0.2), 0.0, 0.0, 0.0), 0.03, 0.06, 0.03, mat_emerald_glass());
+
+    // Golden oil drizzle pool on counter
+    add_ellipsoid(scene, xf_at(Vec3::new(0.0, 0.95, 0.15), 0.0, 0.0, 0.0), 0.15, 0.01, 0.12, mat_golden_oil());
+
+    // Curd white bowl
+    add_ellipsoid(scene, xf_at(Vec3::new(-0.3, 1.02, 0.0), 0.0, 0.0, 0.0), 0.18, 0.1, 0.18, mat_curd());
+
+    // Walnut cutting board
+    add_box(scene, xf_at(Vec3::new(0.3, 0.95, -0.2), 0.0, 0.15, 0.0), 0.5, 0.03, 0.35, mat_walnut());
+
+    // Copper pot handle accent
+    add_box(scene, xf_at(Vec3::new(0.8, 1.05, 0.1), 0.0, 0.0, 0.0), 0.04, 0.12, 0.04, mat_copper());
+
+    // Floor tiles
+    let mut fx = -2.0;
+    while fx < 2.5 {
+        let mut fz = -1.5;
+        while fz < 2.0 {
+            add_box(scene, xf_at(Vec3::new(fx, 0.0, fz), 0.0, 0.0, 0.0), 0.48, 0.02, 0.48, mat_marble());
+            fz += 0.5;
+        }
+        fx += 0.5;
+    }
+}
+
+fn kitchen_camera() -> Camera {
+    Camera::perspective(50.0, 1.7778)
+        .with_position(Vec3::new(2.5, 2.2, 2.8))
+        .with_target(Vec3::new(0.0, 1.0, 0.0))
+}

@@ -1,0 +1,93 @@
+{
+  "duration": 9.6,
+  "overlays": [
+    {
+      "type": "title_card",
+      "start": 0.0,
+      "end": 2.1,
+      "title": "ANIMERATTLE V3.0",
+      "subtitle": "SCULPTED OBJ · VOLUMETRICS · 3/4 ACTING",
+      "accent": [255, 184, 72]
+    },
+    {
+      "type": "pill",
+      "start": 0.4,
+      "end": 2.2,
+      "text": "1,766-TRI HERO LOCOMOTIVE",
+      "x": 540,
+      "y": 320,
+      "accent": [255, 165, 64]
+    },
+    {
+      "type": "caption",
+      "start": 0.2,
+      "end": 2.2,
+      "words": [
+        {"text": "Real", "start": 0.2, "end": 0.55},
+        {"text": "sculpted", "start": 0.55, "end": 1.05},
+        {"text": "3D", "start": 1.05, "end": 1.35},
+        {"text": "meshes", "start": 1.35, "end": 1.75},
+        {"text": "on", "start": 1.75, "end": 1.95},
+        {"text": "CPU", "start": 1.95, "end": 2.2}
+      ],
+      "highlight": [255, 200, 72]
+    },
+    {
+      "type": "lower_third",
+      "start": 2.2,
+      "end": 4.5,
+      "title": "VOLUMETRIC AURORA + DOF",
+      "subtitle": "A-Trous Denoised · Altitude Snow Terrain",
+      "accent": [64, 240, 180]
+    },
+    {
+      "type": "caption",
+      "start": 2.3,
+      "end": 4.5,
+      "words": [
+        {"text": "Silky", "start": 2.3, "end": 2.75},
+        {"text": "translucent", "start": 2.75, "end": 3.35},
+        {"text": "aurora", "start": 3.35, "end": 3.85},
+        {"text": "and", "start": 3.85, "end": 4.05},
+        {"text": "campfire", "start": 4.05, "end": 4.5}
+      ],
+      "highlight": [64, 240, 180]
+    },
+    {
+      "type": "pill",
+      "start": 4.7,
+      "end": 6.9,
+      "text": "CYBER RAIN · WET REFLECTIONS",
+      "x": 540,
+      "y": 290,
+      "accent": [0, 225, 255]
+    },
+    {
+      "type": "caption",
+      "start": 4.7,
+      "end": 6.9,
+      "words": [
+        {"text": "Zero", "start": 4.7, "end": 5.05},
+        {"text": "pixel", "start": 5.05, "end": 5.45},
+        {"text": "fonts", "start": 5.45, "end": 5.95},
+        {"text": "native", "start": 5.95, "end": 6.35},
+        {"text": "1080p", "start": 6.35, "end": 6.9}
+      ],
+      "highlight": [0, 225, 255]
+    },
+    {
+      "type": "title_card",
+      "start": 7.1,
+      "end": 9.5,
+      "title": "GOLDEN SANCTUARY",
+      "subtitle": "ACES RRT+ODT · GODRAYS · ANIMATED CLOUDS",
+      "accent": [255, 175, 85]
+    },
+    {
+      "type": "progress_bar",
+      "start": 0.0,
+      "end": 9.6,
+      "accent": [255, 192, 68]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+// AnimeRattle AI-Native Module: w18_curd_bowl (worlds)
+// Verified compiling with real bin/rattle
+
+fn add_curd_bowl(scene: &mut Scene, pos: Vec3, t: f64) {
+    let terracotta = pbr(Color::new(0.76, 0.42, 0.28), 0.75, 0.0, 0);
+    let curd_mat = pbr(Color::new(0.95, 0.92, 0.82), 0.45, 0.0, 0);
+    let silver = pbr(Color::new(0.92, 0.92, 0.95), 0.15, 0.95, 0);
+
+    // Bowl outer shell - wide shallow bowl shape
+    let bowl_outer = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bowl_outer, 1.4, 0.7, 1.4, terracotta);
+
+    // Bowl inner cavity (slightly smaller, darker terracotta)
+    let inner_mat = pbr(Color::new(0.65, 0.35, 0.22), 0.8, 0.0, 0);
+    let bowl_inner = xf_child(bowl_outer, Vec3::new(0.0, 0.15, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bowl_inner, 1.2, 0.55, 1.2, inner_mat);
+
+    // Bowl rim - torus approximation with thin boxes around circumference
+    let rim_mat = pbr(Color::new(0.80, 0.45, 0.30), 0.6, 0.0, 0);
+    let mut i = 0.0f64;
+    while i < 6.2832 {
+        let rx = i.cos() * 1.35;
+        let rz = i.sin() * 1.35;
+        let rim_seg = xf_child(bowl_outer, Vec3::new(rx, 0.35, rz), 0.0, i, 0.0);
+        add_box(scene, rim_seg, 0.18, 0.12, 0.18, rim_mat);
+        i += 0.4;
+    }
+
+    // Bowl foot/base
+    let foot = xf_child(bowl_outer, Vec3::new(0.0, -0.6, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, foot, 0.5, 0.1, 0.5, terracotta);
+
+    // Creamy curd surface - slightly domed ellipsoid sitting in bowl
+    let curd = xf_child(bowl_outer, Vec3::new(0.0, 0.25, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, curd, 1.1, 0.18, 1.1, curd_mat);
+
+    // Curd swirl ridges - spiral of small ellipsoids
+    let mut angle = 0.0f64;
+    let mut radius = 0.15f64;
+    let mut j = 0.0f64;
+    while j < 24.0 {
+        let sx = angle.cos() * radius;
+        let sz = angle.sin() * radius;
+        let sy = 0.38 + 0.03 * (j / 6.0);
+        let swirl = xf_child(bowl_outer, Vec3::new(sx, sy, sz), 0.0, angle, 0.0);
+        add_ellipsoid(scene, swirl, 0.12, 0.04, 0.08, curd_mat);
+        angle += 0.55;
+        radius += 0.04;
+        j += 1.0;
+    }
+
+    // Silver spoon handle - elongated box angled out of bowl
+    let handle_angle = 0.8;
+    let handle_base = xf_child(bowl_outer, Vec3::new(0.6, 0.5, 0.3), 0.0, handle_angle, -0.3);
+    add_box(scene, handle_base, 0.06, 0.04, 1.6, silver);
+
+    // Spoon bowl end - small ellipsoid dipped in curd
+    let spoon_end = xf_child(bowl_outer, Vec3::new(-0.3, 0.35, -0.15), 0.1, handle_angle, 0.0);
+    add_ellipsoid(scene, spoon_end, 0.18, 0.05, 0.25, silver);
+
+    // Spoon reflection highlight (using emissive pattern flag 1)
+    let highlight = xf_child(spoon_end, Vec3::new(0.0, 0.04, 0.0), 0.0, 0.0, 0.0);
+    let glow_mat = pbr(Color::new(0.95, 0.95, 0.98), 0.05, 1.0, 1);
+    add_ellipsoid(scene, highlight, 0.1, 0.02, 0.15, glow_mat);
+
+    // Small curd drops on spoon
+    let drop1 = xf_child(spoon_end, Vec3::new(0.05, 0.06, 0.0), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, drop1, 0.04, 0.03, 0.04, curd_mat);
+    let drop2 = xf_child(spoon_end, Vec3::new(-0.04, 0.05, 0.05), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, drop2, 0.03, 0.025, 0.03, curd_mat);
+}

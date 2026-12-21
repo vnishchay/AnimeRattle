@@ -1,0 +1,64 @@
+// AnimeRattle AI-Native Module: st15_clock_dial_3d (story)
+// Verified compiling with real bin/rattle
+
+fn add_clock_dial_3d(scene: &mut Scene, pos: Vec3, hours: f64) {
+    let face_mat = pbr(Color::new(0.95, 0.92, 0.85), 0.3, 0.0, 0);
+    let rim_mat = pbr(Color::new(0.2, 0.15, 0.1), 0.2, 0.8, 0);
+    let tick_mat = pbr(Color::new(0.1, 0.1, 0.1), 0.5, 0.0, 0);
+    let hand_mat = pbr(Color::new(0.05, 0.05, 0.05), 0.3, 0.0, 0);
+    let sec_mat = pbr(Color::new(0.8, 0.1, 0.1), 0.3, 0.0, 0);
+    let center_mat = pbr(Color::new(0.7, 0.6, 0.2), 0.2, 0.9, 0);
+
+    // Back plate (flat ellipsoid as disc)
+    add_ellipsoid(scene, xf_at(pos, 90.0, 0.0, 0.0), 2.0, 2.0, 0.15, rim_mat);
+
+    // Clock face (slightly in front)
+    let face_pos = pos.add(Vec3::new(0.0, 0.0, 0.1));
+    add_ellipsoid(scene, xf_at(face_pos, 90.0, 0.0, 0.0), 1.8, 1.8, 0.05, face_mat);
+
+    // Hour tick marks
+    let mut i = 0;
+    while i < 12 {
+        let angle = (i as f64) * 30.0;
+        let rad = angle * PI / 180.0;
+        let tx = rad.sin() * 1.55;
+        let ty = rad.cos() * 1.55;
+        let tick_pos = pos.add(Vec3::new(tx, ty, 0.2));
+        add_box(scene, xf_child(xf_at(tick_pos, 0.0, 0.0, -angle), Vec3::zero(), 0.0, 0.0, 0.0), 0.07, 0.2, 0.04, tick_mat);
+        i += 1;
+    }
+
+    // Minute tick marks
+    let mut j = 0;
+    while j < 60 {
+        if j % 5 != 0 {
+            let angle = (j as f64) * 6.0;
+            let rad = angle * PI / 180.0;
+            let tx = rad.sin() * 1.6;
+            let ty = rad.cos() * 1.6;
+            let tick_pos = pos.add(Vec3::new(tx, ty, 0.2));
+            add_box(scene, xf_child(xf_at(tick_pos, 0.0, 0.0, -angle), Vec3::zero(), 0.0, 0.0, 0.0), 0.025, 0.1, 0.03, tick_mat);
+        }
+        j += 1;
+    }
+
+    // Hour hand
+    let hour_angle = (hours % 12.0) * 30.0;
+    let hour_base = xf_at(pos, 90.0, 0.0, -hour_angle);
+    add_box(scene, xf_child(hour_base, Vec3::new(0.0, 0.5, 0.25), 0.0, 0.0, 0.0), 0.09, 1.1, 0.04, hand_mat);
+
+    // Minute hand
+    let minute_frac = (hours * 60.0) % 60.0;
+    let minute_angle = minute_frac * 6.0;
+    let min_base = xf_at(pos, 90.0, 0.0, -minute_angle);
+    add_box(scene, xf_child(min_base, Vec3::new(0.0, 0.65, 0.3), 0.0, 0.0, 0.0), 0.06, 1.4, 0.03, hand_mat);
+
+    // Second hand
+    let sec_frac = (hours * 3600.0) % 60.0;
+    let sec_angle = sec_frac * 6.0;
+    let sec_base = xf_at(pos, 90.0, 0.0, -sec_angle);
+    add_box(scene, xf_child(sec_base, Vec3::new(0.0, 0.7, 0.35), 0.0, 0.0, 0.0), 0.025, 1.6, 0.02, sec_mat);
+
+    // Center cap
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 0.0, 0.35)), 0.0, 0.0, 0.0), 0.1, 0.1, 0.06, center_mat);
+}

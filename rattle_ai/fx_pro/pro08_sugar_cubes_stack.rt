@@ -1,0 +1,69 @@
+// AnimeRattle AI-Native Module: pro08_sugar_cubes_stack (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_sugar_pyramid(scene: &mut Scene, pos: Vec3) {
+    let sugar_mat = PBRMaterial::new(Color::new(0.95, 0.93, 0.88))
+        .with_roughness(0.15)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 1.0, 0.95), 0.03)
+        .with_pattern(3);
+
+    let cube_size = 0.22;
+    let gap = 0.02;
+    let step = cube_size + gap;
+    let layers = 5;
+
+    let mut layer: usize = 0;
+    while layer < layers {
+        let count = layers - layer;
+        let y_off = layer as f64 * step;
+        let half = (count as f64 - 1.0) * 0.5;
+
+        let mut row: usize = 0;
+        while row < count {
+            let mut col: usize = 0;
+            while col < count {
+                let jitter_x = (rand_unit(layer * 100 + row * 10 + col, 0, 0) - 0.5) * 0.015;
+                let jitter_z = (rand_unit(layer * 100 + row * 10 + col, 1, 1) - 0.5) * 0.015;
+                let jitter_y = (rand_unit(layer * 100 + row * 10 + col, 2, 2) - 0.5) * 0.008;
+
+                let rx_off = (row as f64 - half) * step + jitter_x;
+                let rz_off = (col as f64 - half) * step + jitter_z;
+                let ry_off = y_off + cube_size * 0.5 + jitter_y;
+
+                let rot_jitter_x = (rand_unit(layer * 100 + row * 10 + col, 3, 3) - 0.5) * 0.06;
+                let rot_jitter_z = (rand_unit(layer * 100 + row * 10 + col, 4, 4) - 0.5) * 0.06;
+
+                let local_pos = Vec3::new(pos.x + rx_off, pos.y + ry_off, pos.z + rz_off);
+                let xf = xf_at(local_pos, rot_jitter_x, 0.0, rot_jitter_z);
+
+                let s = cube_size * (0.95 + rand_unit(layer * 100 + row * 10 + col, 5, 5) * 0.1);
+                add_box(scene, xf, s, s, s, sugar_mat);
+
+                col += 1;
+            }
+            row += 1;
+        }
+        layer += 1;
+    }
+
+    let sparkle_mat = PBRMaterial::new(Color::new(1.0, 1.0, 1.0))
+        .with_roughness(0.02)
+        .with_metalness(0.9)
+        .with_emissive(Color::new(1.0, 1.0, 1.0), 0.5)
+        .with_pattern(0);
+
+    let mut i: usize = 0;
+    while i < 12 {
+        let angle = rand_unit(77, i, 0) * 2.0 * PI;
+        let radius = 0.3 + rand_unit(77, i, 1) * 0.5;
+        let height = rand_unit(77, i, 2) * 0.8;
+        let sx = pos.x + angle.cos() * radius;
+        let sy = pos.y + height;
+        let sz = pos.z + angle.sin() * radius;
+        let sparkle_xf = xf_at(Vec3::new(sx, sy, sz), 0.0, 0.0, 0.0);
+        let sr = 0.01 + rand_unit(77, i, 3) * 0.015;
+        add_sphere(scene, sparkle_xf, sr, Vec3::zero(), sparkle_mat);
+        i += 1;
+    }
+}

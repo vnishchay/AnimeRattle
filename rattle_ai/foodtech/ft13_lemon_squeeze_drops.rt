@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: ft13_lemon_squeeze_drops (foodtech)
+// Verified compiling with real bin/rattle
+
+fn add_lemon_drops(scene: &mut Scene, pos: Vec3, t: f64) {
+    let pulp_mat = PBRMaterial::new(Color::new(0.95, 0.88, 0.35))
+        .with_roughness(0.25)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.9, 0.8, 0.2), 0.15)
+        .with_pattern(3);
+
+    let rind_mat = PBRMaterial::new(Color::new(0.92, 0.82, 0.18))
+        .with_roughness(0.55)
+        .with_metalness(0.0)
+        .with_pattern(1);
+
+    let drop_mat = PBRMaterial::new(Color::new(0.98, 0.95, 0.65))
+        .with_roughness(0.05)
+        .with_metalness(0.1)
+        .with_emissive(Color::new(1.0, 0.95, 0.5), 0.3)
+        .with_pattern(0);
+
+    let squeeze = fmax(0.0, 1.0 - t * 2.5);
+    let squash_y = 1.0 - squeeze * 0.15;
+    let squash_xz = 1.0 + squeeze * 0.08;
+
+    let body_xf = xf_at(pos, 0.0, t * 0.3, 0.0);
+    add_ellipsoid(scene, body_xf, 0.38 * squash_xz, 0.22 * squash_y, 0.38 * squash_xz, pulp_mat);
+
+    let rind_xf = xf_at(pos, 0.0, t * 0.3, 0.0);
+    add_ellipsoid(scene, rind_xf, 0.40 * squash_xz, 0.24 * squash_y, 0.40 * squash_xz, rind_mat);
+
+    let num_drops = 12;
+    let mut i = 0;
+    while i < num_drops {
+        let fi = i as f64;
+        let angle = fi * 2.3999632 + t * 1.5;
+        let phase = fract(t * 1.8 + fi * 0.17);
+        let drop_dist = 0.3 + phase * 0.6;
+        let drop_y = -0.05 - phase * phase * 0.8;
+        let drop_size = 0.025 + rand_unit(i, 0, 0) * 0.02;
+        let wobble = 0.05 * (t * 4.0 + fi).sin();
+
+        let dx = angle.cos() * drop_dist + wobble;
+        let dz = angle.sin() * drop_dist + wobble * 0.7;
+        let drop_pos = pos.add(Vec3::new(dx, drop_y, dz));
+
+        let stretch = 1.0 + phase * 1.5;
+        let drop_xf = xf_at(drop_pos, 0.0, 0.0, 0.0);
+        add_ellipsoid(scene, drop_xf, drop_size, drop_size * stretch, drop_size, drop_mat);
+
+        i += 1;
+    }
+
+    let num_mist = 8;
+    let mut j = 0;
+    while j < num_mist {
+        let fj = j as f64;
+        let a = fj * 1.8 + t * 2.0;
+        let r = 0.15 + fract(t * 3.0 + fj * 0.31) * 0.4;
+        let my = 0.1 + fract(t * 2.5 + fj * 0.19) * 0.3;
+        let mist_pos = pos.add(Vec3::new(a.cos() * r, my, a.sin() * r));
+        let mist_mat = PBRMaterial::new(Color::new(1.0, 0.97, 0.7))
+            .with_roughness(0.02)
+            .with_metalness(0.0)
+            .with_emissive(Color::new(1.0, 0.95, 0.6), 0.5)
+            .with_pattern(0);
+        add_sphere(scene, xf_at(mist_pos, 0.0, 0.0, 0.0), 0.012, Vec3::new(1.0, 1.0, 1.0), mist_mat);
+        j += 1;
+    }
+}

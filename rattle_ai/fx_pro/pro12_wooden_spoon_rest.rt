@@ -1,0 +1,33 @@
+// AnimeRattle AI-Native Module: pro12_wooden_spoon_rest (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_wooden_spoon(scene: &mut Scene, pos: Vec3) {
+    let teak = PBRMaterial::new(Color::new(0.55, 0.35, 0.15))
+        .with_roughness(0.6)
+        .with_metalness(0.0)
+        .with_pattern(3);
+
+    let ceramic = PBRMaterial::new(Color::new(0.92, 0.90, 0.85))
+        .with_roughness(0.2)
+        .with_metalness(0.0);
+
+    // Ceramic spoon rest - shallow oval dish
+    add_ellipsoid(scene, xf_at(pos, 0.0, 0.0, 0.0), 0.14, 0.025, 0.09, ceramic);
+    // Rim of the rest
+    add_ellipsoid(scene, xf_at(pos.add(Vec3::new(0.0, 0.01, 0.0)), 0.0, 0.0, 0.0), 0.13, 0.02, 0.08, ceramic);
+
+    // Wooden spoon resting on the ceramic rest, slightly tilted
+    let spoon_base = pos.add(Vec3::new(0.0, 0.04, 0.0));
+
+    // Spoon bowl (the scoop part) - ellipsoid, slightly concave look via thin ellipsoid
+    let bowl_xf = xf_child(xf_at(spoon_base, 0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.06), 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, bowl_xf, 0.04, 0.012, 0.055, teak);
+
+    // Spoon handle - elongated box
+    let handle_xf = xf_child(xf_at(spoon_base, 0.0, 0.0, 0.0), Vec3::new(0.0, 0.005, -0.02), 0.05, 0.0, 0.0);
+    add_box(scene, handle_xf, 0.018, 0.008, 0.16, teak);
+
+    // Handle end knob (rounded)
+    let knob_xf = xf_child(xf_at(spoon_base, 0.0, 0.0, 0.0), Vec3::new(0.0, 0.015, -0.10), 0.05, 0.0, 0.0);
+    add_ellipsoid(scene, knob_xf, 0.014, 0.010, 0.014, teak);
+}

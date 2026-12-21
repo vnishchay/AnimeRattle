@@ -1,0 +1,47 @@
+// AnimeRattle AI-Native Module: pro04_heat_shimmer_rings (fx_pro)
+// Verified compiling with real bin/rattle
+
+fn add_heat_shimmer(scene: &mut Scene, origin: Vec3, t: f64) {
+    let ring_count = 5usize;
+    let mut i = 0usize;
+    while i < ring_count {
+        let fi = i as f64;
+        let phase = fract(t * 0.35 + fi * 0.2);
+        let height = phase * 1.8;
+        let expand = 0.15 + phase * 0.55;
+        let fade = 1.0 - phase;
+        let wobble = (fract(t * 2.5 + fi * 1.3) - 0.5) * 0.12;
+        let pos = origin.add(Vec3::new(wobble, height, wobble * 0.7));
+        let emissive = Color::new(1.0, 0.65, 0.15).scale(fade * 0.4);
+        let mat = PBRMaterial::new(Color::zero())
+            .with_roughness(1.0)
+            .with_metalness(0.0)
+            .with_emissive(emissive, fade * 0.6);
+        add_ellipsoid(scene, xf_at(pos, 0.0, 0.0, 0.0), expand, 0.015, expand, mat);
+        i += 1;
+    }
+    let mut j = 0usize;
+    while j < 3 {
+        let fj = j as f64;
+        let drift = fract(t * 0.2 + fj * 0.33);
+        let h = drift * 2.2;
+        let sway = (fract(t * 1.8 + fj * 2.1) - 0.5) * 0.24;
+        let sway2 = (fract(t * 1.4 + fj * 1.7) - 0.5) * 0.18;
+        let pos = origin.add(Vec3::new(sway, h, sway2));
+        let alpha = (1.0 - drift) * 0.25;
+        let warm = Color::new(1.0, 0.5, 0.1).scale(alpha);
+        let mat = PBRMaterial::new(Color::zero())
+            .with_roughness(1.0)
+            .with_metalness(0.0)
+            .with_emissive(warm, alpha * 0.5);
+        let r = 0.04 + drift * 0.03;
+        add_sphere(scene, xf_at(pos, 0.0, 0.0, 0.0), r, Vec3::new(1.0, 0.6, 1.0), mat);
+        j += 1;
+    }
+    let glow_mat = PBRMaterial::new(Color::zero())
+        .with_roughness(1.0)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.4, 0.05).scale(0.3), 0.3);
+    let glow_pos = origin.add(Vec3::new(0.0, 0.05, 0.0));
+    add_ellipsoid(scene, xf_at(glow_pos, 0.0, 0.0, 0.0), 0.35, 0.02, 0.35, glow_mat);
+}

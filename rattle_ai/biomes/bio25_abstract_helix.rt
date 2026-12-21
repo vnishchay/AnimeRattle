@@ -1,0 +1,88 @@
+// AnimeRattle AI-Native Module: bio25_abstract_helix (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_kinetic_helix(scene: &mut Scene, center: Vec3, t: f64) {
+    let turns = 3.5;
+    let height = 6.0;
+    let radius = 1.2;
+    let steps = 48;
+
+    let metallic = pbr(Color::new(0.85, 0.75, 0.35), 0.15, 0.95, 0);
+    let glowing = PBRMaterial::new(Color::new(0.1, 0.9, 0.7))
+        .with_roughness(0.3)
+        .with_metalness(0.2)
+        .with_emissive(Color::new(0.1, 0.95, 0.7), 2.5)
+        .with_pattern(0);
+
+    let mut i = 0.0;
+    while i < 1.0 {
+        let angle = i * turns * 2.0 * PI + t * 0.7;
+        let y_off = (i - 0.5) * height;
+
+        let x1 = angle.cos() * radius;
+        let z1 = angle.sin() * radius;
+        let x2 = (angle + PI).cos() * radius;
+        let z2 = (angle + PI).sin() * radius;
+
+        let p1 = center.add(Vec3::new(x1, y_off, z1));
+        let p2 = center.add(Vec3::new(x2, y_off, z2));
+
+        let sphere_r = 0.12 + 0.04 * (i * 7.0).sin();
+        add_sphere(scene, xf_at(p1, 0.0, 0.0, 0.0), sphere_r, Vec3::zero(), metallic);
+        add_sphere(scene, xf_at(p2, 0.0, 0.0, 0.0), sphere_r, Vec3::zero(), metallic);
+
+        if i > 0.02 {
+            let prev_angle = (i - 1.0 / steps as f64) * turns * 2.0 * PI + t * 0.7;
+            let prev_y = ((i - 1.0 / steps as f64) - 0.5) * height;
+
+            let px1 = prev_angle.cos() * radius;
+            let pz1 = prev_angle.sin() * radius;
+            let px2 = (prev_angle + PI).cos() * radius;
+            let pz2 = (prev_angle + PI).sin() * radius;
+
+            let pp1 = center.add(Vec3::new(px1, prev_y, pz1));
+            let pp2 = center.add(Vec3::new(px2, prev_y, pz2));
+
+            let mid1 = p1.add(pp1).scale(0.5);
+            let mid2 = p2.add(pp2).scale(0.5);
+            let diff1 = p1.sub(pp1);
+            let diff2 = p2.sub(pp2);
+
+            let len1 = diff1.length();
+            let len2 = diff2.length();
+
+            let ry1 = (-diff1.z).atan2(diff1.x);
+            let rx1 = if len1 > 0.001 { (diff1.y / len1).acos() } else { 0.0 };
+
+            let ry2 = (-diff2.z).atan2(diff2.x);
+            let rx2 = if len2 > 0.001 { (diff2.y / len2).acos() } else { 0.0 };
+
+            add_ellipsoid(scene, xf_at(mid1, rx1, ry1, 0.0), 0.04, len1 * 0.55, 0.04, metallic);
+            add_ellipsoid(scene, xf_at(mid2, rx2, ry2, 0.0), 0.04, len2 * 0.55, 0.04, metallic);
+        }
+
+        if (i * 100.0) as i32 % 4 == 0 {
+            let mid = p1.add(p2).scale(0.5);
+            let diff = p2.sub(p1);
+            let len = diff.length();
+            let ry = (-diff.z).atan2(diff.x);
+            let rx = if len > 0.001 { (diff.y / len).acos() } else { 0.0 };
+
+            let pulse = 0.06 + 0.03 * (t * 3.0 + i * 12.0).sin();
+            add_ellipsoid(scene, xf_at(mid, rx, ry, 0.0), pulse, len * 0.48, pulse, glowing);
+        }
+
+        i += 1.0 / steps as f64;
+    }
+
+    let base_mat = pbr(Color::new(0.3, 0.3, 0.35), 0.4, 0.7, 0);
+    add_box(scene, xf_at(center.add(Vec3::new(0.0, -height * 0.5 - 0.15, 0.0)), 0.0, 0.0, 0.0), 3.6, 0.3, 3.6, base_mat);
+    add_box(scene, xf_at(center.add(Vec3::new(0.0, height * 0.5 + 0.15, 0.0)), 0.0, 0.0, 0.0), 3.6, 0.3, 3.6, base_mat);
+
+    let glow_mat = PBRMaterial::new(Color::new(0.05, 0.6, 0.5))
+        .with_roughness(0.5)
+        .with_metalness(0.1)
+        .with_emissive(Color::new(0.05, 0.7, 0.55), 1.2)
+        .with_pattern(0);
+    add_sphere(scene, xf_at(center, 0.0, t * 1.5, 0.0), 0.35, Vec3::new(1.0, 1.0, 1.0), glow_mat);
+}

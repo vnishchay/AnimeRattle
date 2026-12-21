@@ -1,0 +1,54 @@
+// AnimeRattle AI-Native Module: sdf16_warning_tri (sdf2d)
+// Verified compiling with real bin/rattle
+
+fn sd2_triangle(px: f64, py: f64, r: f64) -> f64 {
+    let k = Vec3::new(-0.866025, 0.5, 0.0);
+    let mut d = Vec3::new(px, py, 0.0);
+    let mut p = d;
+    let mut i = 0;
+    while i < 3 {
+        let h = k.scale(k.dot(p));
+        let hh = h.sub(p);
+        let q = Vec3::new(p.x - h.x, p.y - hh.y, 0.0);
+        let s = if hh.dot(q) < 0.0 { -1.0 } else { 1.0 };
+        let q2 = Vec3::new(q.x, q.y * s, 0.0);
+        d = Vec3::new(q2.x, q2.y, 0.0);
+        let mut j = 0;
+        while j < 3 {
+            let t = d.x;
+            d = Vec3::new(
+                k.x * d.x + k.y * d.y,
+                -k.y * d.x + k.x * d.y,
+                0.0
+            );
+            let mut k = Vec3::new(
+                k.x * t + k.y * d.y,
+                -k.y * t + k.x * d.y,
+                0.0
+            );
+            j += 1;
+        }
+        i += 1;
+    }
+    let d2 = Vec3::new(d.x, d.y, 0.0);
+    let m = fmax(fmax(d2.x, d2.y), 0.0);
+    m + fmin(fmax(d2.x, d2.y), 0.0) - r
+}
+
+fn sd2_rounded_box(px: f64, py: f64, bx: f64, by: f64, r: f64) -> f64 {
+    let dx = px.abs() - bx;
+    let dy = py.abs() - by;
+    let outside = Vec3::new(fmax(dx, 0.0), fmax(dy, 0.0), 0.0).length();
+    let inside = fmin(fmax(dx, dy), 0.0);
+    outside + inside - r
+}
+
+fn sd2_warning_icon(px: f64, py: f64, scale: f64) -> f64 {
+    let x = px / scale;
+    let y = py / scale;
+    let tri = sd2_triangle(x, y + 0.05, 0.18);
+    let bar = sd2_rounded_box(x, y + 0.18, 0.0, 0.22, 0.04);
+    let dot = Vec3::new(x, y + 0.28, 0.0).length() - 0.05;
+    let excl = fmin(bar, dot);
+    fmax(tri, -excl) * scale
+}

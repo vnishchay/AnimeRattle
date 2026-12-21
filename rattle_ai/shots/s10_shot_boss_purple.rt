@@ -1,0 +1,124 @@
+// AnimeRattle AI-Native Module: s10_shot_boss_purple (shots)
+// Verified compiling with real bin/rattle
+
+fn build_shot_boss_purple(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+
+    // --- Lighting ---
+    scene.ambient_sky = Color::new(0.15, 0.05, 0.25);
+    scene.ambient_ground = Color::new(0.05, 0.02, 0.08);
+    scene.sun = DirectionalLight {
+        direction: Vec3::new(0.3, -0.8, 0.5).normalize(),
+        color: Color::new(0.9, 0.7, 1.0),
+        intensity: 1.2,
+    };
+    scene.rim = DirectionalLight {
+        direction: Vec3::new(-0.5, -0.3, -0.8).normalize(),
+        color: Color::new(0.6, 0.2, 0.9),
+        intensity: 0.7,
+    };
+
+    // --- Canyon walls ---
+    let wall_mat = pbr(Color::new(0.35, 0.2, 0.45), 0.85, 0.05, 2);
+    let mut i = 0.0;
+    while i < 12.0 {
+        let z = i * 4.0 - 20.0;
+        let h = 6.0 + rand_unit(0, i as usize, 0) * 4.0;
+        add_box(&mut scene, xf_at(Vec3::new(-8.0, h * 0.5, z), 0.0, 0.0, 0.0), 3.0, h, 4.5, wall_mat);
+        let h2 = 6.0 + rand_unit(1, i as usize, 0) * 4.0;
+        add_box(&mut scene, xf_at(Vec3::new(8.0, h2 * 0.5, z), 0.0, 0.0, 0.0), 3.0, h2, 4.5, wall_mat);
+        i += 1.0;
+    }
+
+    // --- Canyon floor ---
+    let floor_mat = pbr(Color::new(0.2, 0.12, 0.3), 0.9, 0.0, 1);
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -0.25, 0.0), 0.0, 0.0, 0.0), 14.0, 0.5, 50.0, floor_mat);
+
+    // --- Boss body ---
+    let boss_pulse = 1.0 + 0.05 * (t * 3.0).sin();
+    let boss_mat = PBRMaterial::new(Color::new(0.55, 0.1, 0.8))
+        .with_roughness(0.4)
+        .with_metalness(0.3)
+        .with_emissive(Color::new(0.8, 0.2, 1.0), 0.6 + 0.3 * (t * 2.5).sin());
+    let boss_y = 2.5 + 0.3 * (t * 1.5).sin();
+    add_ellipsoid(&mut scene, xf_at(Vec3::new(0.0, boss_y, 0.0), 0.0, t * 0.4, 0.0),
+        1.8 * boss_pulse, 2.2 * boss_pulse, 1.5 * boss_pulse, boss_mat);
+
+    // --- Boss head ---
+    let head_mat = PBRMaterial::new(Color::new(0.6, 0.15, 0.85))
+        .with_roughness(0.35)
+        .with_metalness(0.4)
+        .with_emissive(Color::new(1.0, 0.3, 1.0), 0.4);
+    add_sphere(&mut scene, xf_at(Vec3::new(0.0, boss_y + 2.8, 0.0), 0.0, t * 0.6, 0.0),
+        1.0, Vec3::new(1.0, 1.1, 0.9), head_mat);
+
+    // --- Boss eyes (emissive) ---
+    let eye_mat = PBRMaterial::new(Color::new(1.0, 0.0, 0.2))
+        .with_roughness(0.1)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(1.0, 0.1, 0.3), 2.0);
+    add_sphere(&mut scene, xf_at(Vec3::new(-0.4, boss_y + 3.1, 0.8), 0.0, 0.0, 0.0),
+        0.2, Vec3::new(1.0, 1.0, 1.0), eye_mat);
+    add_sphere(&mut scene, xf_at(Vec3::new(0.4, boss_y + 3.1, 0.8), 0.0, 0.0, 0.0),
+        0.2, Vec3::new(1.0, 1.0, 1.0), eye_mat);
+
+    // --- Boss arms ---
+    let arm_mat = pbr(Color::new(0.45, 0.08, 0.7), 0.5, 0.2, 0);
+    let arm_swing = (t * 2.0).sin() * 0.4;
+    add_box(&mut scene, xf_child(xf_at(Vec3::new(0.0, boss_y, 0.0), 0.0, t * 0.4, 0.0),
+        Vec3::new(-2.2, 0.5, 0.0), arm_swing, 0.0, 0.0), 0.8, 2.5, 0.8, arm_mat);
+    add_box(&mut scene, xf_child(xf_at(Vec3::new(0.0, boss_y, 0.0), 0.0, t * 0.4, 0.0),
+        Vec3::new(2.2, 0.5, 0.0), -arm_swing, 0.0, 0.0), 0.8, 2.5, 0.8, arm_mat);
+
+    // --- Purple energy orbs orbiting boss ---
+    let orb_mat = PBRMaterial::new(Color::new(0.7, 0.2, 1.0))
+        .with_roughness(0.05)
+        .with_metalness(0.0)
+        .with_emissive(Color::new(0.9, 0.4, 1.0), 1.5);
+    let mut j = 0;
+    while j < 6 {
+        let angle = t * 1.8 + (j as f64) * (PI * 2.0 / 6.0);
+        let ox = angle.cos() * 3.5;
+        let oz = angle.sin() * 3.5;
+        let oy = boss_y + 1.0 + (t * 2.0 + j as f64).sin() * 0.8;
+        add_sphere(&mut scene, xf_at(Vec3::new(ox, oy, oz), 0.0, 0.0, 0.0),
+            0.35, Vec3::new(1.0, 1.0, 1.0), orb_mat);
+        j += 1;
+    }
+
+    // --- Point lights for boss glow ---
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, boss_y + 1.0, 0.0),
+        color: Color::new(0.8, 0.2, 1.0),
+        intensity: 3.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, boss_y + 3.0, 1.0),
+        color: Color::new(1.0, 0.1, 0.3),
+        intensity: 1.5,
+    });
+
+    // --- Scattered rocks on floor ---
+    let rock_mat = pbr(Color::new(0.25, 0.15, 0.35), 0.95, 0.0, 3);
+    let mut k = 0;
+    while k < 10 {
+        let rx = (rand_unit(k, 0, 1) - 0.5) * 10.0;
+        let rz = (rand_unit(k, 1, 1) - 0.5) * 30.0;
+        let rs = 0.3 + rand_unit(k, 2, 1) * 0.6;
+        add_ellipsoid(&mut scene, xf_at(Vec3::new(rx, rs * 0.4, rz), 0.0, rand_unit(k, 3, 1) * 6.0, 0.0),
+            rs, rs * 0.6, rs * 0.8, rock_mat);
+        k += 1;
+    }
+
+    // --- Camera ---
+    let cam_angle = t * 0.3;
+    let cam_dist = 12.0 + 2.0 * (t * 0.5).sin();
+    let cam_x = cam_angle.cos() * cam_dist;
+    let cam_z = cam_angle.sin() * cam_dist;
+    let cam_y = 4.0 + 1.5 * (t * 0.7).sin();
+    let camera = Camera::perspective(55.0, 16.0 / 9.0)
+        .with_position(Vec3::new(cam_x, cam_y, cam_z))
+        .with_target(Vec3::new(0.0, boss_y + 1.0, 0.0));
+
+    (scene, camera)
+}

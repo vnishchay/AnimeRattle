@@ -1,0 +1,70 @@
+// AnimeRattle AI-Native Module: st02_freeze_flash (story)
+// Verified compiling with real bin/rattle
+
+pub fn hook_flash_boost(t: f64, hit_t: f64) -> f64 {
+    let dt = t - hit_t;
+    if dt < 0.0 {
+        return 0.0;
+    }
+    let attack = 0.015;
+    let decay = 0.12;
+    if dt < attack {
+        let p = dt / attack;
+        p * p * (3.0 - 2.0 * p)
+    } else {
+        let p = (dt - attack) / decay;
+        if p >= 1.0 {
+            0.0
+        } else {
+            let e = 1.0 - p;
+            e * e * e
+        }
+    }
+}
+
+pub fn hook_flash_color(t: f64, hit_t: f64) -> Color {
+    let boost = hook_flash_boost(t, hit_t);
+    if boost < 0.001 {
+        return Color::zero();
+    }
+    let dt = t - hit_t;
+    let warm = clamp01(dt / 0.06);
+    let white = Color::new(1.0, 1.0, 1.0);
+    let amber = Color::new(1.0, 0.72, 0.25);
+    let col = white.mix(amber, warm);
+    col.scale(boost)
+}
+
+pub fn hook_flash_intensity(t: f64, hit_t: f64) -> f64 {
+    let boost = hook_flash_boost(t, hit_t);
+    boost * 18.0
+}
+
+pub fn hook_flash_screen_tint(t: f64, hit_t: f64) -> Color {
+    let boost = hook_flash_boost(t, hit_t);
+    if boost < 0.001 {
+        return Color::zero();
+    }
+    let dt = t - hit_t;
+    let warm = clamp01(dt / 0.08);
+    let white = Color::new(1.0, 1.0, 1.0);
+    let amber = Color::new(1.0, 0.65, 0.15);
+    let col = white.mix(amber, warm);
+    col.scale(boost * 0.6)
+}
+
+pub fn hook_flash_vignette_darken(t: f64, hit_t: f64) -> f64 {
+    let boost = hook_flash_boost(t, hit_t);
+    boost * 0.35
+}
+
+pub fn hook_flash_pulse(t: f64, hit_t: f64, freq: f64) -> f64 {
+    let boost = hook_flash_boost(t, hit_t);
+    if boost < 0.001 {
+        return 0.0;
+    }
+    let dt = t - hit_t;
+    let osc = (dt * freq * 2.0 * PI).sin();
+    let ripple = 0.5 + 0.5 * osc;
+    boost * (0.7 + 0.3 * ripple)
+}

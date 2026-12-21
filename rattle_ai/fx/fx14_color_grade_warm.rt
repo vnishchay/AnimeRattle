@@ -1,0 +1,122 @@
+// AnimeRattle AI-Native Module: fx14_color_grade_warm (fx)
+// Verified compiling with real bin/rattle
+
+fn grade_warm_editorial(col: Color) -> Color {
+    // Lift (shadows pushed slightly warm/blue)
+    let lift_r = 0.04;
+    let lift_g = 0.02;
+    let lift_b = 0.06;
+
+    // Gamma (midtones warmed)
+    let gamma_r = 0.95;
+    let gamma_g = 1.0;
+    let gamma_b = 1.08;
+
+    // Gain (highlights pushed warm/amber)
+    let gain_r = 1.12;
+    let gain_g = 1.04;
+    let gain_b = 0.88;
+
+    // Extract channels
+    let r = col.r;
+    let g = col.g;
+    let b = col.b;
+
+    // Apply lift
+    let lr = r + lift_r * (1.0 - r);
+    let lg = g + lift_g * (1.0 - g);
+    let lb = b + lift_b * (1.0 - b);
+
+    // Apply gamma (power curve per channel)
+    let gr = pow_approx(lr, gamma_r);
+    let gg = pow_approx(lg, gamma_g);
+    let gb = pow_approx(lb, gamma_b);
+
+    // Apply gain
+    let hr = gr * gain_r;
+    let hg = gg * gain_g;
+    let hb = gb * gain_b;
+
+    // Subtle S-curve contrast for editorial punch
+    let cr = s_curve_contrast(hr, 0.05);
+    let cg = s_curve_contrast(hg, 0.05);
+    let cb = s_curve_contrast(hb, 0.05);
+
+    // Warm split-tone: shadows cool, highlights warm
+    let luma = cr * 0.2126 + cg * 0.7152 + cb * 0.0722;
+    let shadow_mask = 1.0 - clamp01(luma * 2.0);
+    let highlight_mask = clamp01(luma * 2.0 - 1.0);
+
+    let sr = cr + shadow_mask * -0.02;
+    let sg = cg + shadow_mask * 0.0;
+    let sb = cb + shadow_mask * 0.04;
+
+    let hr2 = sr + highlight_mask * 0.03;
+    let hg2 = sg + highlight_mask * 0.01;
+    let hb2 = sb + highlight_mask * -0.03;
+
+    Color { r: clamp01(hr2), g: clamp01(hg2), b: clamp01(hb2) }
+}
+
+fn pow_approx(base: f64, exp: f64) -> f64 {
+    if base <= 0.0 {
+        return 0.0;
+    }
+    // Approximate pow via exp(exp * ln(base)) using rational approximation
+    let lb = ln_approx(base);
+    let v = exp * lb;
+    exp_approx(v)
+}
+
+fn ln_approx(x: f64) -> f64 {
+    if x <= 0.0 {
+        return -100.0;
+    }
+    // Use a few iterations of Newton's method for ln
+    // Initial guess
+    let mut guess = if x > 1.0 { x - 1.0 } else { x - 1.0 };
+    let mut i = 0.0;
+    while i < 6.0 {
+        let e = exp_approx(guess);
+        guess = guess - (e - x) / x;
+        i = i + 1.0;
+    }
+    guess
+}
+
+fn exp_approx(x: f64) -> f64 {
+    // Clamp to avoid overflow
+    let cx = if x > 20.0 { 20.0 } else { if x < -20.0 { -20.0 } else { x } };
+    // Taylor series around 0 with range reduction
+    // e^x = (e^(x/2^n))^(2^n)
+    let mut reduced = cx;
+    let mut n = 0.0;
+    while reduced > 1.0 || reduced < -1.0 {
+        reduced = reduced * 0.5;
+        n = n + 1.0;
+    }
+    // Taylor series for e^reduced
+    let mut term = 1.0;
+    let mut sum = 1.0;
+    let mut k = 1.0;
+    while k < 16.0 {
+        term = term * reduced / k;
+        sum = sum + term;
+        k = k + 1.0;
+    }
+    // Square n times
+    let mut result = sum;
+    let mut j = 0.0;
+    while j < n {
+        result = result * result;
+        j = j + 1.0;
+    }
+    result
+}
+
+fn s_curve_contrast(x: f64, strength: f64) -> f64 {
+    // Smooth S-curve: x + strength * sin(pi * (2x - 1)) / pi
+    let t = 2.0 * x - 1.0;
+    let s = t - t * t * t / 3.0;
+    x + strength * s
+}

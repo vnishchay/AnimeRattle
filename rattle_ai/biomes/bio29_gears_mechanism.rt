@@ -1,0 +1,99 @@
+// AnimeRattle AI-Native Module: bio29_gears_mechanism (biomes)
+// Verified compiling with real bin/rattle
+
+fn add_clockwork_gears(scene: &mut Scene, center: Vec3, t: f64) {
+    let brass = pbr(Color::new(0.85, 0.72, 0.35), 0.25, 0.9, 0);
+    let dark_brass = pbr(Color::new(0.55, 0.45, 0.20), 0.35, 0.85, 0);
+    let steel = pbr(Color::new(0.6, 0.62, 0.65), 0.2, 0.95, 0);
+
+    let base_speed = t * 1.2;
+
+    // Gear 1: Large central gear (12 teeth)
+    let g1_pos = center;
+    let g1_angle = base_speed;
+    add_gear(scene, g1_pos, g1_angle, 1.0, 12, brass);
+
+    // Gear 2: Medium gear meshing with G1 (8 teeth), ratio 12/8 = 1.5
+    let g2_offset = Vec3::new(1.85, 0.0, 0.0);
+    let g2_pos = center.add(g2_offset);
+    let g2_angle = -base_speed * 1.5 + 0.26;
+    add_gear(scene, g2_pos, g2_angle, 0.7, 8, dark_brass);
+
+    // Gear 3: Small gear meshing with G2 (6 teeth), ratio 8/6 = 1.333
+    let g3_offset = Vec3::new(1.35, 1.1, 0.0);
+    let g3_pos = g2_pos.add(g3_offset);
+    let g3_angle = base_speed * 1.5 * 1.3333 + 0.4;
+    add_gear(scene, g3_pos, g3_angle, 0.5, 6, brass);
+
+    // Gear 4: Another gear meshing with G1 from below (10 teeth)
+    let g4_offset = Vec3::new(-0.5, -1.7, 0.0);
+    let g4_pos = center.add(g4_offset);
+    let g4_angle = -base_speed * 1.2 + 0.3;
+    add_gear(scene, g4_pos, g4_angle, 0.85, 10, dark_brass);
+
+    // Gear 5: Tiny gear on G4 (5 teeth)
+    let g5_offset = Vec3::new(-1.2, -0.9, 0.0);
+    let g5_pos = g4_pos.add(g5_offset);
+    let g5_angle = base_speed * 1.2 * 2.0 + 0.5;
+    add_gear(scene, g5_pos, g5_angle, 0.4, 5, steel);
+
+    // Gear 6: Upper-left gear meshing with G1 (9 teeth)
+    let g6_offset = Vec3::new(-1.6, 1.0, 0.0);
+    let g6_pos = center.add(g6_offset);
+    let g6_angle = -base_speed * 1.2 * (12.0 / 9.0) + 0.15;
+    add_gear(scene, g6_pos, g6_angle, 0.75, 9, brass);
+
+    // Axle pins for each gear
+    let axle_mat = steel;
+    add_axle(scene, g1_pos, 0.12, 0.3);
+    add_axle(scene, g2_pos, 0.10, 0.25);
+    add_axle(scene, g3_pos, 0.08, 0.2);
+    add_axle(scene, g4_pos, 0.11, 0.28);
+    add_axle(scene, g5_pos, 0.06, 0.18);
+    add_axle(scene, g6_pos, 0.10, 0.25);
+}
+
+fn add_gear(scene: &mut Scene, pos: Vec3, angle: f64, radius: f64, teeth: usize, mat: PBRMaterial) {
+    let xf = xf_at(pos, 0.0, 0.0, angle);
+
+    // Main disc body
+    add_ellipsoid(scene, xf, radius * 0.85, radius * 0.85, radius * 0.12, mat);
+
+    // Hub (center raised part)
+    let hub_mat = pbr(Color::new(0.7, 0.6, 0.3), 0.3, 0.9, 0);
+    add_ellipsoid(scene, xf, radius * 0.25, radius * 0.25, radius * 0.18, hub_mat);
+
+    // Teeth around the perimeter
+    let tooth_w = radius * 0.22;
+    let tooth_h = radius * 0.18;
+    let tooth_d = radius * 0.13;
+    let mut i = 0;
+    while i < teeth {
+        let a = (i as f64) * 2.0 * PI / (teeth as f64);
+        let tx = (a as f64).cos() * radius * 0.92;
+        let ty = (a as f64).sin() * radius * 0.92;
+        let tooth_xf = xf_child(xf, Vec3::new(tx, ty, 0.0), 0.0, 0.0, a);
+        add_box(scene, tooth_xf, tooth_w, tooth_h, tooth_d, mat);
+        i += 1;
+    }
+
+    // Spokes (4 spokes for larger gears)
+    if teeth >= 8 {
+        let spoke_mat = pbr(Color::new(0.6, 0.5, 0.25), 0.4, 0.8, 0);
+        let mut s = 0;
+        while s < 4 {
+            let sa = (s as f64) * PI * 0.5 + angle * 0.0;
+            let sx = (sa as f64).cos() * radius * 0.45;
+            let sy = (sa as f64).sin() * radius * 0.45;
+            let spoke_xf = xf_child(xf, Vec3::new(sx, sy, 0.0), 0.0, 0.0, sa);
+            add_box(scene, spoke_xf, radius * 0.55, radius * 0.08, radius * 0.06, spoke_mat);
+            s += 1;
+        }
+    }
+}
+
+fn add_axle(scene: &mut Scene, pos: Vec3, radius: f64, length: f64) {
+    let mat = pbr(Color::new(0.5, 0.52, 0.55), 0.15, 0.95, 0);
+    let xf = xf_at(pos, 0.0, 0.0, 0.0);
+    add_ellipsoid(scene, xf, radius, radius, length, mat);
+}
