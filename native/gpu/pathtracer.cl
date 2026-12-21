@@ -654,20 +654,24 @@ inline float3 eval_live_face(float3 base_col, float3 lp, GpuMat m, float3* out_e
         return (float3)(0.98f, 0.98f, 1.0f);
     }
 
-    // Expressive eyebrows based on mood (1=TENSE, 2=GRIEF, 4=SHOCK)
-    float slope = (mood == 1) ? -0.35f : ((mood == 2 || mood == 4) ? 0.32f : 0.0f);
+    // Expressive eyebrows based on mood (1=TENSE, 2=GRIEF, 3=SMILE, 4=SHOCK)
+    float slope = (mood == 1) ? -0.35f : ((mood == 2 || mood == 4) ? 0.32f : ((mood == 3) ? 0.08f : 0.0f));
     float brow_y_l = fy - (0.20f + slope * ex_l);
     float brow_y_r = fy - (0.20f - slope * ex_r);
-    if ((fabs(ex_l) < 0.12f && fabs(brow_y_l) < 0.028f) || (fabs(ex_r) < 0.12f && fabs(brow_y_r) < 0.028f)) {
+    if ((fabs(ex_l) < 0.12f && fabs(brow_y_l) < 0.025f) || (fabs(ex_r) < 0.12f && fabs(brow_y_r) < 0.025f)) {
         return ink;
     }
 
-    // Mouth (shock O-mouth, tense straight line, grief frown, or talking viseme)
+    // Mouth (shock O-mouth, serene smile, grief frown, tense line, or talking viseme)
     float my = fy + 0.18f;
     if (mood == 4) {
         // Shocked open mouth
         float md2 = (fx * fx) / (0.11f * 0.11f) + (my * my) / (0.095f * 0.095f);
         if (md2 < 1.0f) return (md2 > 0.65f) ? ink : (float3)(0.18f, 0.05f, 0.06f);
+    } else if (mood == 3) {
+        // Serene knowing half-smile curve!
+        float curve = -0.02f + fx * fx * 1.9f;
+        if (fabs(fx) < 0.17f && fabs(my - curve) < 0.023f) return ink;
     } else if (mood == 2) {
         // Grief frown
         float curve = -0.04f - fx * fx * 1.4f;
@@ -721,14 +725,17 @@ inline float3 apply_fog(float3 col, float dist, float hit_y, float3 rd, const Fr
                         __global const GpuTexMeta* tex_meta, __global const uchar* tex_data) {
     float dens = U.fog_params.x;
     if (dens <= 1e-6f) return col;
+    // Start fog past 7.5m so foreground/midground heroes & props stay crisp and rich!
+    float eff_d = max(dist - 7.5f, 0.0f);
+    if (eff_d <= 0.0f) return col;
     float hfall = U.fog_params.y;
     float hbase = U.fog_params.z;
     float hfactor = exp(-max(hit_y - hbase, 0.0f) * hfall);
-    float f = 1.0f - exp(-dist * dens * hfactor);
+    float f = 1.0f - exp(-eff_d * dens * hfactor);
     f = clamp01(f);
     int use_custom = as_int(U.sky_hor.w);
     float3 fcol = (use_custom != 0) ? U.fog_col_blm.xyz : eval_sky(rd, U, tex_meta, tex_data);
-    return mix(col, fcol, f * clamp01(0.45f + U.fog_params.w));
+    return mix(col, fcol, f * clamp01(0.40f + U.fog_params.w));
 }
 
 // ============================================================================
@@ -1017,6 +1024,11 @@ __kernel void postprocess_tonemap(
 
     // Linear -> sRGB gamma
     c = pow(c, (float3)(1.0f / 2.2f));
+
+    // Cinema Color Grade: crisp S-curve contrast + rich 1.24x vibrance (zero washed-out haze!)
+    c = clamp((c - 0.5f) * 1.12f + 0.495f, 0.0f, 1.0f);
+    float luma = dot(c, (float3)(0.2126f, 0.7152f, 0.0722f));
+    c = clamp(mix((float3)(luma), c, 1.24f), 0.0f, 1.0f);
 
     int idx = (py * W + px) * 3;
     rgb_out[idx + 0] = (uchar)clamp(c.x * 255.0f + 0.5f, 0.0f, 255.0f);
