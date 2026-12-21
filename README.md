@@ -1,25 +1,36 @@
-# AnimeRattle v4.1 — Pure-Rattle Code-to-Video 3D Animation & Fluid Physics Engine
+# AnimeRattle v4.5 — Pure-Rattle 3D Animation, Ray-Tracing & Fluid Physics Library
 
-**AnimeRattle** is a fast, self-contained, CPU ray-traced **2D-in-3D animation engine** written in pure **Rattle** (`#![dialect(Rust)]`) designed for AI agents and developers to turn code and scripts directly into studio-grade vertical YouTube Shorts and 3D animated films—with **zero Blender, zero GPU/CUDA, and zero external 3D engine dependencies**.
+[![CI](https://github.com/vnishchay/AnimeRattle/actions/workflows/ci.yml/badge.svg)](https://github.com/vnishchay/AnimeRattle/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-205%20passing-brightgreen.svg)](tests/run_all_tests.py)
+
+**AnimeRattle** is a fast, self-contained, CPU ray-traced **3D animation, rendering, and fluid physics library** written in pure **Rattle** (`#![dialect(Rust)]`), designed for developers and AI coding agents to compile code or declarative scene manifests directly into deterministic 3D animated videos—with **zero Blender, zero GPU/CUDA, and zero external 3D engine dependencies**.
+
+![Fluid Physics Showcase](renders/v41_fluid_physics_sheet.jpg)
+![Multi-World Reusable Entities Showcase](renders/v41_world_entities_sheet.jpg)
+
 ---
 
 ## Key Capabilities
 
-- **CPU PBR Ray-Tracer (`rattle_ai/studio_engine.rt`):**
-  - Analytically bounded primitives (`RoundBox`, `Cylinder`, `Capsule`, `Cone`, `Sphere`, `Box`), BVH-accelerated `.OBJ` triangle meshes, and ridged-fBM procedural terrain.
-  - Physically based materials: metallic/roughness GGX specular, Snell glass refraction (`PBRMaterial::glass`), reflective water (`PBRMaterial::water`), volumetric clouds/fog (`PBRMaterial::volumetric`), additive glow volumes (`PBRMaterial::glow_volume`), and 15 procedural surface patterns (marble, wood, brick, checker, Voronoi ballast, painted canyon strata, foliage dapple, stucco, etc.).
-  - 6 sky presets (`SKY_SUNSET`, `SKY_ALPINE_NOON`, `SKY_NIGHT_AURORA`, `SKY_NEON_CYBER`, `SKY_STUDIO_COVE`, `SKY_CUSTOM`), shadowed point lights, thin-lens depth-of-field + camera roll, 3-pass edge-preserving A-Trous denoiser, and ACES RRT+ODT tonemapping.
+- **CPU PBR Ray-Tracer & Deep-3D Engine (`rattle_ai/studio_engine.rt`):**
+  - Analytically bounded primitives (`RoundBox`, `Cylinder`, `Capsule`, `Cone`, `Sphere`, `Box`), BVH-accelerated `.OBJ` triangle meshes, ridged-fBM procedural terrain, and **Top-Level Instance BVH** (`MeshInstance` + `Prefab` instancing so any of the 2,992 reusable assets can be instanced dozens or hundreds of times in `O(log N)`).
+  - **Parent-Child Transform Hierarchy:** `Xform::compose` + `Scene::push_transform` / `push_transform_scaled` / `pop_transform` applied automatically across meshes, trimeshes, instances, and attached point lights.
+  - **Physically Based Materials & Image Textures:** GGX metallic/roughness specular, Snell glass refraction (`PBRMaterial::glass`), reflective water (`PBRMaterial::water`), volumetric clouds/fog, additive glow volumes, 15 procedural surface patterns, plus a zero-dependency **`.ppm` (P6/P3) texture loader**, tangent-space **normal maps**, and **world-space triplanar mapping**.
+  - **Atmospheric Depth & Post-FX:** Analytical height + distance exponential aerial-perspective fog (`scene.set_fog`), jittered raymarched **volumetric sun god-rays** (`scene.set_god_rays`), 6 sky presets, thin-lens depth-of-field, 3-pass edge-preserving A-Trous denoiser, **3-mip separable Gaussian bloom** (`scene.set_bloom`), and ACES RRT+ODT tonemapping.
 - **3D Fluid Physics (`rattle_ai/lib/fluid_v4.rt`):**
   - **`FluidSPH`:** 3D Smoothed Particle Hydrodynamics (Poly6 density, linear Tait pressure, Spiky pressure gradient, viscosity, gravity, tank + spherical obstacle collisions, dam-break blocks, pouring streams) rendered as a continuous **smooth-union (`smin`) raymarched refractive metaball liquid surface** with splash foam droplets.
   - **`FluidGrid`:** 2D Shallow-Water Wave PDE (Verlet heightfield with reflecting Neumann walls, Gaussian splash impulses, intersecting ripples, and smooth-normaled `TriMesh` export).
-- **Articulated 2D-in-3D Characters (`Char2D`):**
-  - Stylized cartoon hosts (`worker`, `boss`, `mogul`, `scientist`) with 10 poses, smooth pose blending, 3/4 views, auto-blink, lip-sync visemes (`viseme_from_text_time`), contact AO blobs, and comic FX.
-- **Mega Reusable World-Entity Library (38 Crates · 304 Builders · 2,992 Presets):**
-  - Auto-linked Blender-style Lego-Brick libraries (`rattle_ai/lib/lego_*.rt`) covering cars, bikes, tuk-tuks, trucks, aircraft, ships, houses, villas, forts, Mughal/baroque palaces, clouds, sun, moon, stars, waterfalls, fountains, wave ponds, temples, markets, bridges, trees, furniture, animals, dinosaurs, dragons, sci-fi/cyberpunk, and more.
-  - Searchable CLI Asset Browser (`tools/asset_browser.py`) backed by `rattle_ai/assets_registry.json`.
-- **End-to-End Shorts Production Pipeline:**
-  - `tools/transcript_to_short.py`: neural voiceover (`edge-tts`), procedural foley SFX, ducked score bed, and word-synced caption cues.
-  - `tools/native_1080p_overlay.py`: crisp native 1080×1920 TrueType captions, banners, and callout badges composited onto rendered video.
+- **Articulated 3D & 2D-in-3D Characters:**
+  - **`Char3D` (`rattle_ai/lib/char3d_rig.rt`):** 16-joint hierarchical, 360°-orbitable 3D character rig built on `push_transform`/`pop_transform` with 7 archetypes, 8 animated poses + smooth pose blending, 3D facial expressions/visemes, and 6 hand-socket props (including a live flashlight `PointLight`).
+  - **`Char2D`:** Stylized 2D-in-3D characters with 10 poses, smooth pose blending, 3/4 views, auto-blink, and lip-sync visemes.
+- **Mega Reusable 3D World Library (38 Crates · 304 Builders · 2,992 Presets):**
+  - Dynamically auto-linked modular libraries (`rattle_ai/lib/lego_*.rt`) covering vehicles, aircraft, ships, houses, villas, forts, palaces, skies, waterfalls, fountains, wave ponds, temples, bridges, trees, wildlife, sci-fi/cyberpunk, and more—searchable via `tools/asset_browser.py`.
+- **Zero-Failure Developer & Agent Tooling (`tools/`):**
+  - `tools/scene_compiler.py`: Declarative JSON → pure-Rattle `.rt` compiler (supports easing curves, orbit/handheld camera, biomes, VFX, fluids, instanced prefabs, `Char3D`/`Char2D`, and automatic PNG→PPM texture conversion).
+  - `tools/rattle_autofix.py` & `tools/lint_rattle_module.py`: Auto-rewrites common Rust-isms (`for..in` → `while`, int→`f64`, missing imports) before compilation.
+  - `tools/import_asset.py`: Pure-Python `.stl` / `.glb` / `.obj` → normalized AnimeRattle `.obj` importer.
+  - `tools/frame_qa.py`: Automated visual/audio QA + `--storyboard <N>` contact-sheet generator.
 
 ---
 

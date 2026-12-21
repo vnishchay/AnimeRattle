@@ -1,0 +1,36 @@
+name: AnimeRattle CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --upgrade pillow
+
+      - name: Build C11 core & pathtracer test binaries
+        run: |
+          gcc -O2 -std=c11 -Wall -I native/core -I native/render tests/test_native_core.c -lm -o tests/test_native_core
+          gcc -O2 -std=c11 -Wall -I native/core -I native/render tests/test_render_utils.c -lm -o tests/test_render_utils
+          gcc -O2 -std=c11 -Wall -I native/core -I native/render tests/test_pathtracer.c -lm -o tests/test_pathtracer
+
+      - name: Run C11, Python SDK & Rattle syntax test suites
+        run: |
+          ./tests/test_native_core
+          ./tests/test_render_utils
+          ./tests/test_pathtracer
+          python3 -m unittest tests/test_sdk.py tests/test_rattle_syntax.py
+          python3 -m unittest tests.test_agent_tools.TestRattleAutofixAndLint tests.test_agent_tools.TestSceneCompiler tests.test_agent_tools.TestAssetImporterAndFrameQA
