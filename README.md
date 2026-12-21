@@ -1,10 +1,6 @@
 # AnimeRattle v4.1 — Pure-Rattle Code-to-Video 3D Animation & Fluid Physics Engine
 
 **AnimeRattle** is a fast, self-contained, CPU ray-traced **2D-in-3D animation engine** written in pure **Rattle** (`#![dialect(Rust)]`) designed for AI agents and developers to turn code and scripts directly into studio-grade vertical YouTube Shorts and 3D animated films—with **zero Blender, zero GPU/CUDA, and zero external 3D engine dependencies**.
-
-![Fluid Physics Showcase](renders/v41_fluid_physics_sheet.jpg)
-![Multi-World Reusable Entities Showcase](renders/v41_world_entities_sheet.jpg)
-
 ---
 
 ## Key Capabilities
