@@ -16,13 +16,15 @@ tests/test_render_utils
 *.exe
 *.out
 
-# Generated media, renders & binary assets (keep only README showcase images)
+# Generated media, renders & binary assets (keep only First Light hero showcase)
 renders/*
-!renders/v41_fluid_physics_sheet.jpg
-!renders/v41_world_entities_sheet.jpg
 assets/obj/
 assets/tex/
 assets/raw_gen/
+monsoon/First-Light-source.zip
+monsoon/Continuity.jpg
+monsoon/QA.json
+*.zip
 *.arx
 *.ppm
 *.obj
@@ -40,6 +42,9 @@ assets/raw_gen/
 *.mp3
 *.m4a
 *.vtt
+!monsoon/First-Light.mp4
+!monsoon/First-Light.png
+!monsoon/Comparison.jpg
 
 # Scratch workspaces, benchmarks & one-off experiment scripts
 work/

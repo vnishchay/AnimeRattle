@@ -1,0 +1,125 @@
+#![dialect(Rust)]
+use studio_engine::{Camera,Color,Scene,Vec3,PointLight,PBRMaterial,add_box,add_ellipsoid,xf_at,pbr,render_movie,clamp01};
+use fluid_v4::FluidGrid;
+const MOVIE_FRAMES:usize=120;
+fn v(x:f64,y:f64,z:f64)->Vec3 {Vec3::new(x,y,z)}
+fn col(r:f64,g:f64,b:f64)->Color {Color::new(r,g,b)}
+fn ease(t:f64,a:f64,b:f64)->f64 {let k=clamp01((t-a)/(b-a));k*k*(3.0-2.0*k)}
+// Rib spread lags the head. Below the waterline the spine stays anchored.
+fn pose(p:Vec3,normal:bool,h:f64,swivel:f64,nod:f64,spread:f64,ypos:f64,xpos:f64)->Vec3 {
+ let w=ease(h,-2.95,-0.39);
+ let head=ease(h,-0.98,-0.27);
+ let k=1.0+spread*w*(1.0-head);
+ let px=if normal { p.x/k } else { p.x*k };
+ let angle=swivel*w;
+ let pitch=nod*head;
+ let py=p.y*pitch.cos()-p.z*pitch.sin();
+ let pz=p.y*pitch.sin()+p.z*pitch.cos();
+ let x=px*angle.cos()+pz*angle.sin();
+ let z=pz*angle.cos()-px*angle.sin();
+ if normal {return v(x,py,z).normalize();}
+ v(x+0.21+(xpos-0.21)*w,py+2.89+(ypos-2.89)*w,z)
+}
+fn flick(p:Vec3,t:f64)->Vec3 {
+ let reach=ease(t,2.63,2.91)*(1.0-ease(t,3.34,3.63));
+ let u=clamp01((p.z-0.984)/0.56);
+ let flutter=0.084*(t*33.0).sin()*u*u;
+ return v(p.x*reach,-0.098+(p.y+0.098+flutter)*reach,0.984+(p.z-0.984)*reach*0.69);
+}
+fn rig(s:&mut Scene,t:f64,yaw:f64,y:f64,x:f64) {
+ let pid=s.register_obj_mtl("monsoon/ketu.obj");
+ if pid<0 {return;}
+ // Detach the newly registered prototype and rebuild acceleration after posing.
+ let mut body=s.proto_meshes.pop().unwrap();
+ s.proto_bvhs.pop(); s.proto_bounds.pop();
+ s.obj_proto_paths.pop(); s.obj_proto_ids.pop();
+ let swivel=yaw+0.13*(t*1.86).sin()-0.18*ease(t,2.1,3.05);
+ let nod=0.097-0.187*ease(t,0.17,1.96)+0.14*ease(t,2.08,3.43)-0.09*ease(t,3.53,4.94);
+ let spread=0.083*(t*1.65).sin();
+ let mut i=0usize;
+ while i<body.tris.len() {
+  let mut tr=body.tris[i];
+  if tr.mat.tex_id>=0 { tr.mat.bump_strength=0.57; }
+  if tr.mat.metalness>0.0129 && tr.mat.metalness<0.0131 {
+   tr.v0=flick(tr.v0,t);
+   tr.v1=flick(tr.v1,t);
+   tr.v2=flick(tr.v2,t);
+  }
+  tr.n0=pose(tr.n0,true,tr.v0.y,swivel,nod,spread,y,x);
+  tr.n1=pose(tr.n1,true,tr.v1.y,swivel,nod,spread,y,x);
+  tr.n2=pose(tr.n2,true,tr.v2.y,swivel,nod,spread,y,x);
+  tr.v0=pose(tr.v0,false,tr.v0.y,swivel,nod,spread,y,x);
+  tr.v1=pose(tr.v1,false,tr.v1.y,swivel,nod,spread,y,x);
+  tr.v2=pose(tr.v2,false,tr.v2.y,swivel,nod,spread,y,x);
+  body.tris[i]=tr;
+  i+=1;
+ }
+ s.add_trimesh(body);
+}
+fn build_frame(t:f64)->(Scene,Camera){
+ let mut s=Scene::new();
+ let q=ease(t,-0.7,5.7);
+ s.time=t;
+ s.denoise_passes=0;
+ s.bloom_strength=0.24;
+ s.vignette=0.31;
+ s.sun.direction=v(0.68,0.69,0.75).normalize();
+ s.sun.intensity=3.18;
+ s.sun.color=col(1.0,0.842,0.59);
+ s.rim.direction=v(-0.73,0.48,-0.57).normalize();
+ s.rim.color=col(1.0,0.71,0.37);
+ s.rim.intensity=6.8;
+ s.ambient_sky=col(0.34,0.51,0.67);
+ s.ambient_ground=col(0.31,0.241,0.16);
+ let sky=s.load_texture("monsoon/morning.arx");
+ s.set_sky_texture(sky,1.67);
+ s.fog_density=0.043;
+ s.fog_height_falloff=0.137;
+ s.fog_color=col(0.127,0.217,0.309);
+ s.fog_use_custom_color=true;
+ s.aerial_perspective=0.51;
+ let yaw=-0.61+0.055*ease(t,1.36,4.67);
+ let y=2.85+0.085*(1.41*t).sin()+0.19*ease(t,0.8,2.91);
+ let x=0.14+0.083*(1.3*t).cos();
+ rig(&mut s,t,yaw,y,x);
+ s.load_obj_mtl("monsoon/highlands.obj",1.0,v(0.0,0.0,0.0),0.0);
+ s.load_obj_mtl("monsoon/cedars.obj",1.0,v(0.0,0.0,0.0),0.0);
+ add_box(&mut s,xf_at(v(0.0,-0.162,0.0),0.0,0.0,0.0),170.0,0.24,170.0,PBRMaterial::water(col(0.016,0.073,0.085)).with_water(0.024));
+ s.load_obj_mtl("monsoon/ghat.obj",0.564,v(-1.73,0.015,-4.25),0.28);
+ let lx=-0.67+0.082*(t*1.1).sin();
+ let ly=0.013+0.007*(4.3*t).sin();
+ let lz=1.38-0.13*t;
+ s.load_obj_mtl("monsoon/jyoti.obj",0.87,v(lx,ly,lz),t*0.15);
+ let light=col(1.0,0.25,0.018);
+ let fire=pbr(light,0.34,0.0,0).with_emissive(light,9.8);
+ let f=0.007*(t*11.3).sin()+0.006*(t*18.2).cos();
+ add_ellipsoid(&mut s,xf_at(v(lx,ly+0.113,lz),0.0,0.0,-f*10.0),0.031,0.071+f,0.03,fire);
+ add_ellipsoid(&mut s,xf_at(v(lx+f,ly+0.16+f,lz),0.0,0.0,-0.12-f*19.0),0.014,0.061+f,0.015,fire);
+ s.add_point_light(PointLight{position:v(lx,ly+0.18,lz),color:light,intensity:0.64+f*3.0});
+ s.add_point_light(PointLight{position:v(-1.55,0.48,-3.68),color:light,intensity:0.61});
+ let mut lake=FluidGrid::new(113,101,6.8,6.0);
+ let mut j=0usize;
+ while j<((t+0.66)*48.0) as usize {
+  if j%56==0 {lake.splash(0.23,0.02,0.13,0.028);}
+  if j%43==0 {lake.splash(-0.67,1.2,0.071,0.011);}
+  lake.step(0.02083333);
+  j+=1;
+ }
+ lake.emit_to_scene(&mut s,v(0.0,0.0,0.0),PBRMaterial::water(col(0.016,0.073,0.085)).with_water(0.015));
+ // Marigold petals drift through the same swell as the diya.
+ let petal=pbr(col(0.91,0.21,0.005),0.48,0.0,0);
+ let mut m=0usize;
+ while m<19 {
+  let a=m as f64;
+  let z=1.34+0.85*(a*2.9).cos()-0.11*t;
+  let x=-0.45+1.23*(a*21.32).sin()+0.08*(t+a).sin();
+  let h=lake.height_at(((x+3.4)*16.47) as usize,((z+3.0)*16.66) as usize);
+  add_ellipsoid(&mut s,xf_at(v(x,h+0.009,z),0.176,a+t*0.48,0.25),0.031,0.006,0.015,petal);
+  m+=1;
+ }
+ let eye=v(-0.125+0.46*q,1.61+2.08*q,6.93-2.93*q);
+ let target=v(-0.035-0.122*q-0.196*ease(t,2.21,2.94)*(1.0-ease(t,3.49,4.53)),y-1.07+0.83*q,0.17+0.28*q);
+ let cam=Camera::perspective(43.0,0.5625).with_position(eye).with_target(target).with_dof_at_target(0.0021);
+ (s,cam)
+}
+fn main(){render_movie(MOVIE_FRAMES,8,build_frame);}

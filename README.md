@@ -6,6 +6,13 @@
 
 **AnimeRattle** is a fast, self-contained, CPU ray-traced **3D animation, rendering, and fluid physics library** written in pure **Rattle** (`#![dialect(Rust)]`), designed for developers and AI coding agents to compile code or declarative scene manifests directly into deterministic 3D animated videos—with **zero Blender, zero GPU/CUDA, and zero external 3D engine dependencies**.
 
+### First Light — Native 1080×1920 Pure-CPU AnimeRattle Render
+
+> **[Watch First Light (`First-Light.mp4`, 1080×1920 @ 24fps)](https://github.com/vnishchay/AnimeRattle/blob/main/monsoon/First-Light.mp4)** · **[Before vs. After](monsoon/Comparison.jpg)** · **[Full-resolution 8-SPP still](monsoon/First-Light.png)** · **[Editable source (`first_light.rt`)](monsoon/first_light.rt)**
+
+![First Light — Before vs. After](monsoon/Comparison.jpg)
+
+*(5-second uninterrupted camera move rendered natively at 1080×1920 on CPU with sculpted `.OBJ` geometry, ARX texture-derived scale bump, `FluidGrid` shallow-water ripples + reflections, glowing oil lamp, snow-capped procedural highlands, and synthesized audio — see [monsoon/README.md](monsoon/README.md) to reproduce.)*
 ---
 
 ## Key Capabilities
