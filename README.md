@@ -67,11 +67,24 @@
   --overlay-spec path/to/cues.json
 ```
 
+### First Light production workflow
+
+[Shot direction, material setup and reproducible examples](rattle_ai/FIRST_LIGHT.md)
+
+```bash
+bash monsoon/assets.sh
+python3 tools/produce_short.py --manifest monsoon/lighting.json --out-dir renders/study --lookdev --hero-frame 23
+python3 tools/produce_short.py --manifest monsoon/lighting.json --out-dir renders/study --first-light
+```
+
 ### All `build_and_render.sh` Flags
 
 | Flag | Description |
 | :--- | :--- |
 | `[width] [height] [fps]` | Render resolution & framerate (defaults: `360 640 24`; auto-upscaled to `1080×1920` for 9:16, `1920×1080` for 16:9) |
+| `--lookdev` | Review each shot with a JPG sheet and JSON checks for assets, center detail, lighting and motion |
+| `--hero-frame N` | Add a full-size 8-SPP still to look development. Repeat for additional action poses. |
+| `--first-light` | Native 1080×1920 by default, resumable 4-SPP movie or 8-SPP still, no upscale, delivery checks |
 | `--still <N>` | Render only frame `N` to a `.png` file |
 | `--preview` | Fast draft mode (`180×320`, `1 SPP`, `--stride 2`) |
 | `--spp <N>` | Samples per pixel (default `4`; `2` with A-Trous denoiser is fast & clean) |

@@ -53,7 +53,8 @@ SUITES = [
     {
         'name': 'test_agent_tools.py',
         'layer': 'Agent Autofix, Scene Compiler, QA & Importer',
-        'cmd': [sys.executable, '-m', 'unittest', 'tests/test_agent_tools.py'],
+        'cmd': [sys.executable, '-m', 'unittest', 'tests/test_agent_tools.py', 'tests/test_first_light.py',
+                'tests/test_production_assets.py', 'tests/test_shot_diagnostics.py'],
         'kind': 'unittest',
         'notes': 'Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer',
     },

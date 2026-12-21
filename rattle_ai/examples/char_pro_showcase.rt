@@ -1,0 +1,56 @@
+#![dialect(Rust)]
+// ============================================================================
+// High-Detail Sculpted Character Turnaround Proof (Front, 3/4, Side, Back + Villain + Civilians!)
+// Rendered in native 720x1280 @ 4 SPP inside our sunlit 3D city avenue!
+// ============================================================================
+
+use studio_engine::{
+    Camera, Color, PBRMaterial, Scene, Vec3,
+    HEIGHT, SKY_ALPINE_NOON, WIDTH,
+    add_box, render_movie, xf_at,
+};
+use char_pro::{
+    HERO_POSE_SHIELD, HERO_POSE_VICTORY,
+    add_sculpted_civilian, add_sculpted_hero, add_sculpted_villain,
+};
+
+const MOVIE_FRAMES: usize = 1;
+
+fn build_frame(_t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    scene.sun.direction = Vec3::new(0.45, 0.72, 0.52).normalize();
+    scene.sun.color = Color::new(1.0, 0.96, 0.88);
+    scene.sun.intensity = 4.2;
+    scene.ambient_sky = Color::new(0.48, 0.66, 0.94);
+    scene.ambient_ground = Color::new(0.38, 0.36, 0.34);
+    scene.fog_density = 0.004;
+    scene.bloom_strength = 0.16;
+    scene.denoise_passes = 0;
+
+    let t_asph = scene.load_texture("assets/tex/tex_asphalt.arx");
+    let asph_m = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_roughness(0.56).with_texture(t_asph).with_uv_scale(14.0);
+    add_box(&mut scene, xf_at(Vec3::new(0.0, -0.15, -6.0), 0.0, 0.0, 0.0), 40.0, 0.30, 40.0, asph_m);
+
+    // Front row: Hero Front (center), Hero 3/4 Action (left), Villain Tactical Armor + Rifle (right)!
+    add_sculpted_hero(&mut scene, Vec3::new(0.0, 0.0, -3.1), 0.0, HERO_POSE_VICTORY, 0.2, 1.05);
+    add_sculpted_hero(&mut scene, Vec3::new(-1.32, 0.0, -3.55), 0.78, HERO_POSE_SHIELD, 0.5, 1.0);
+    add_sculpted_villain(&mut scene, Vec3::new(1.32, 0.0, -3.55), -0.58, true, 0.0, 0.2, 1.02);
+
+    // Back row: Hero Side Profile (left-back), Hero Back Profile showing pleated cape (right-back) + 3 Sculpted Civilians!
+    add_sculpted_hero(&mut scene, Vec3::new(-0.95, 0.0, -5.6), 1.57, HERO_POSE_VICTORY, 0.3, 0.96);
+    add_sculpted_hero(&mut scene, Vec3::new( 0.95, 0.0, -5.6), 3.14, HERO_POSE_VICTORY, 0.4, 0.96);
+    add_sculpted_civilian(&mut scene, Vec3::new(-2.1, 0.0, -6.2), 0.2, 0, 0.5, false, 0.0);
+    add_sculpted_civilian(&mut scene, Vec3::new( 0.0, 0.0, -6.4), 0.0, 1, 0.5, true, 1.1);
+    add_sculpted_civilian(&mut scene, Vec3::new( 2.1, 0.0, -6.2), -0.2, 2, 0.5, false, 2.2);
+
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+    let cam = Camera::perspective(46.0, aspect)
+        .with_position(Vec3::new(0.0, 1.38, 1.85))
+        .with_target(Vec3::new(0.0, 1.05, -4.0));
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

@@ -1,0 +1,347 @@
+#![dialect(Rust)]
+// ============================================================================
+// world_layout.rt — Exact 3D Spatial World Coordinate System for AI Agents
+// Eliminates magic-number (x, z, yaw) guessing forever!
+//
+// Convention (matches studio_engine::Mat3::rot_y(yaw) EXACTLY):
+//   Mat3::rot_y(yaw) maps local +Z (0, 0, 1) -> world (sin(yaw), 0, cos(yaw))
+//   Therefore: yaw_from_dir(dx, dz) = dx.atan2(dz) ALWAYS points local +Z
+//   along world direction (dx, 0, dz)!
+//
+// RoadFrame places EVERY road, sidewalk, curb, crosswalk, car, traffic light,
+// pothole, building, streetlamp, and character in exact street-relative (s, offset)
+// coordinates:
+//   s      = distance forward along the road from road.origin (meters)
+//   offset = lateral distance from the LEFT CURB EDGE:
+//            offset > 0 -> ON THE ASPHALT ROAD (e.g. +1.35m = right beside curb)
+//            offset = 0 -> EXACT CURB LINE
+//            offset < 0 -> ON THE LEFT SIDEWALK / BUILDING LOTS (e.g. -1.1m = pole)
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+pub fn yaw_from_dir(dx: f64, dz: f64) -> f64 {
+    dx.atan2(dz)
+}
+
+pub fn look_yaw(from: Vec3, to: Vec3) -> f64 {
+    (to.x - from.x).atan2(to.z - from.z)
+}
+
+pub struct RoadFrame {
+    pub origin: Vec3,
+    pub fwd: Vec3,       // unit vector along road (+s)
+    pub right: Vec3,     // unit vector from left curb into the road (+offset)
+    pub yaw: f64,        // exact Mat3::rot_y yaw matching `fwd`
+    pub road_width: f64, // asphalt width (m)
+    pub sw_width: f64,   // sidewalk width on each side (m)
+    pub curb_h: f64,     // sidewalk elevation above road y=0 (m)
+}
+
+impl RoadFrame {
+    pub fn new(origin: Vec3, dir_x: f64, dir_z: f64, road_width: f64, sw_width: f64, curb_h: f64) -> RoadFrame {
+        let len = (dir_x * dir_x + dir_z * dir_z).sqrt();
+        let fx = if len > 1e-9 { dir_x / len } else { 0.0 };
+        let fz = if len > 1e-9 { dir_z / len } else { -1.0 };
+        // Right-hand perpendicular in XZ when looking along fwd:
+        // If fwd = (0, 0, -1) (into screen), right = (+1, 0, 0) (screen right)!
+        let rx = -fz;
+        let rz = fx;
+        RoadFrame {
+            origin,
+            fwd: Vec3::new(fx, 0.0, fz),
+            right: Vec3::new(rx, 0.0, rz),
+            yaw: fx.atan2(fz),
+            road_width,
+            sw_width,
+            curb_h,
+        }
+    }
+
+    // Exact world point at distance `s` along road, `offset` from left curb (+ = road, - = sidewalk), height `y`
+    pub fn at(&self, s: f64, offset: f64, y: f64) -> Vec3 {
+        Vec3::new(
+            self.origin.x + self.fwd.x * s + self.right.x * offset,
+            self.origin.y + y,
+            self.origin.z + self.fwd.z * s + self.right.z * offset,
+        )
+    }
+
+    // Exact grounded asphalt point (y = 0.0) inside the driving lane
+    pub fn on_lane(&self, s: f64, from_left_curb: f64) -> Vec3 {
+        self.at(s, from_left_curb, 0.0)
+    }
+
+    // Exact grounded left-sidewalk point (y = curb_h) at `from_curb` meters back from the curb
+    pub fn on_left_sidewalk(&self, s: f64, from_curb: f64) -> Vec3 {
+        self.at(s, -from_curb, self.curb_h)
+    }
+
+    // Exact grounded right-sidewalk point (y = curb_h) at `from_curb` meters back from right curb
+    pub fn on_right_sidewalk(&self, s: f64, from_curb: f64) -> Vec3 {
+        self.at(s, self.road_width + from_curb, self.curb_h)
+    }
+
+    // Exact yaw for vehicles driving forward along the road (+s)
+    pub fn yaw_forward(&self) -> f64 {
+        self.yaw
+    }
+
+    // Exact yaw for vehicles driving opposite along the road (-s)
+    pub fn yaw_reverse(&self) -> f64 {
+        (-self.fwd.x).atan2(-self.fwd.z)
+    }
+
+    // Exact yaw for buildings/signs on the LEFT sidewalk facing INTO the road (+right)
+    pub fn yaw_from_left_facing_road(&self) -> f64 {
+        self.right.x.atan2(self.right.z)
+    }
+
+    // Exact yaw for buildings/signs on the RIGHT sidewalk facing INTO the road (-right)
+    pub fn yaw_from_right_facing_road(&self) -> f64 {
+        (-self.right.x).atan2(-self.right.z)
+    }
+
+    // Build exact aligned asphalt + left/right sidewalks + curbs from s_start to s_end
+    pub fn add_street_deck(
+        &self,
+        scene: &mut Scene,
+        s_start: f64,
+        s_end: f64,
+        asphalt_mat: PBRMaterial,
+        sidewalk_mat: PBRMaterial,
+        curb_mat: PBRMaterial,
+    ) {
+        let len = s_end - s_start;
+        let sm = 0.5 * (s_start + s_end);
+        // Asphalt roadbed (top surface at exact y = 0.0)
+        add_box(
+            scene,
+            xf_at(self.at(sm, self.road_width * 0.5, -0.10), 0.0, self.yaw, 0.0),
+            self.road_width + 0.2,
+            0.20,
+            len,
+            asphalt_mat,
+        );
+        // Left sidewalk (top surface at exact y = curb_h)
+        add_box(
+            scene,
+            xf_at(self.at(sm, -self.sw_width * 0.5, self.curb_h * 0.5), 0.0, self.yaw, 0.0),
+            self.sw_width,
+            self.curb_h,
+            len,
+            sidewalk_mat,
+        );
+        // Left beveled curb stone right at offset = 0.0
+        add_round_box(
+            scene,
+            xf_at(self.at(sm, -0.09, self.curb_h * 0.5 + 0.005), 0.0, self.yaw, 0.0),
+            0.18,
+            self.curb_h + 0.01,
+            len,
+            0.025,
+            curb_mat,
+        );
+        // Right sidewalk
+        add_box(
+            scene,
+            xf_at(self.at(sm, self.road_width + self.sw_width * 0.5, self.curb_h * 0.5), 0.0, self.yaw, 0.0),
+            self.sw_width,
+            self.curb_h,
+            len,
+            sidewalk_mat,
+        );
+        add_round_box(
+            scene,
+            xf_at(self.at(sm, self.road_width + 0.09, self.curb_h * 0.5 + 0.005), 0.0, self.yaw, 0.0),
+            0.18,
+            self.curb_h + 0.01,
+            len,
+            0.025,
+            curb_mat,
+        );
+    }
+
+    // Crisp zebra crosswalk stripes spanning the road at distance `s`
+    pub fn add_crosswalk(&self, scene: &mut Scene, s: f64, stripe_len: f64, stripe_mat: PBRMaterial) {
+        let mut lat = 0.75;
+        while lat < self.road_width - 0.55 {
+            add_box(
+                scene,
+                xf_at(self.at(s, lat, 0.006), 0.0, self.yaw, 0.0),
+                0.58,
+                0.012,
+                stripe_len,
+                stripe_mat,
+            );
+            lat += 1.28;
+        }
+    }
+
+    // Overhead traffic signal mast-arm gantry rooted on the right sidewalk spanning across the lanes
+    pub fn add_traffic_gantry(&self, scene: &mut Scene, s: f64) {
+        let pole_m = pbr(Color::new(0.18, 0.20, 0.23), 0.34, 0.78, 0);
+        let box_m = pbr(Color::new(0.12, 0.13, 0.15), 0.40, 0.55, 0);
+        let red_l = PBRMaterial::new(Color::new(1.0, 0.15, 0.10)).with_emissive(Color::new(1.0, 0.15, 0.10), 2.4);
+        let grn_l = PBRMaterial::new(Color::new(0.12, 0.95, 0.32)).with_emissive(Color::new(0.12, 0.95, 0.32), 0.35);
+        // Vertical mast on right sidewalk
+        let mast_p = self.on_right_sidewalk(s, 0.45);
+        add_cylinder(scene, xf_at(Vec3::new(mast_p.x, 2.9, mast_p.z), 0.0, 0.0, 0.0), 0.09, 5.8, pole_m);
+        // Horizontal cantilever arm across road
+        let arm_len = self.road_width * 0.78;
+        let arm_center = self.at(s, self.road_width + 0.45 - arm_len * 0.5, 5.45);
+        add_box(scene, xf_at(arm_center, 0.0, self.yaw, 0.0), arm_len, 0.11, 0.11, pole_m);
+        // Two hanging signal heads facing oncoming traffic (-fwd)
+        let mut hi = 0;
+        while hi < 2 {
+            let off = self.road_width * (0.28 + (hi as f64) * 0.36);
+            let hp = self.at(s, off, 5.02);
+            add_round_box(scene, xf_at(hp, 0.0, self.yaw, 0.0), 0.30, 0.78, 0.26, 0.03, box_m);
+            let lp_r = self.at(s - 0.14, off, 5.22);
+            let lp_g = self.at(s - 0.14, off, 4.82);
+            add_sphere(scene, xf_at(lp_r, 0.0, 0.0, 0.0), 0.075, Vec3::new(1.0, 1.0, 1.0), red_l);
+            add_sphere(scene, xf_at(lp_g, 0.0, 0.0, 0.0), 0.075, Vec3::new(1.0, 1.0, 1.0), grn_l);
+            hi += 1;
+        }
+    }
+
+    // Curved city streetlamp on either sidewalk (`side = -1.0` left, `+1.0` right)
+    pub fn add_streetlamp(&self, scene: &mut Scene, s: f64, side: f64) {
+        let pole_m = pbr(Color::new(0.28, 0.30, 0.34), 0.32, 0.80, 0);
+        let base = if side < 0.0 {
+            self.on_left_sidewalk(s, 0.45)
+        } else {
+            self.on_right_sidewalk(s, 0.45)
+        };
+        add_cylinder(scene, xf_at(Vec3::new(base.x, 3.2, base.z), 0.0, 0.0, 0.0), 0.065, 6.4, pole_m);
+        let arm_off = if side < 0.0 { 0.45 } else { self.road_width - 0.45 };
+        add_box(scene, xf_at(self.at(s, arm_off, 6.32), 0.0, self.yaw, 0.0), 1.8, 0.08, 0.08, pole_m);
+        let head_off = if side < 0.0 { 1.25 } else { self.road_width - 1.25 };
+        add_round_box(scene, xf_at(self.at(s, head_off, 6.24), 0.0, self.yaw, 0.0), 0.42, 0.10, 0.22, 0.02, pole_m);
+    }
+
+    // Lush city street tree (organic multi-canopy foliage + dark bark trunk)
+    pub fn add_street_tree(&self, scene: &mut Scene, s: f64, offset: f64, scale: f64) {
+        let trunk_m = pbr(Color::new(0.24, 0.17, 0.12), 0.82, 0.0, 4);
+        let leaf_a = pbr(Color::new(0.14, 0.38, 0.12), 0.72, 0.0, 0);
+        let leaf_b = pbr(Color::new(0.20, 0.48, 0.15), 0.68, 0.0, 0);
+        let p = self.at(s, offset, self.curb_h);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 1.15 * scale, p.z), 0.0, 0.0, 0.0), 0.14 * scale, 2.3 * scale, trunk_m);
+        add_sphere(scene, xf_at(Vec3::new(p.x, p.y + 2.65 * scale, p.z), 0.0, 0.0, 0.0), 1.05 * scale, Vec3::new(1.1, 0.95, 1.1), leaf_a);
+        add_sphere(scene, xf_at(Vec3::new(p.x + 0.55 * scale, p.y + 2.35 * scale, p.z - 0.35 * scale), 0.0, 0.0, 0.0), 0.82 * scale, Vec3::new(1.0, 1.0, 1.0), leaf_b);
+        add_sphere(scene, xf_at(Vec3::new(p.x - 0.52 * scale, p.y + 2.45 * scale, p.z + 0.38 * scale), 0.0, 0.0, 0.0), 0.78 * scale, Vec3::new(1.0, 1.0, 1.0), leaf_b);
+    }
+
+    // Realistic road pothole (dark recessed patch + cracked rim)
+    pub fn add_pothole(&self, scene: &mut Scene, s: f64, from_left_curb: f64, radius: f64) {
+        let rim_m = pbr(Color::new(0.22, 0.23, 0.25), 0.88, 0.0, 4);
+        let hole_m = pbr(Color::new(0.06, 0.06, 0.07), 0.92, 0.0, 4);
+        let p = self.on_lane(s, from_left_curb);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, 0.004, p.z), 0.0, 0.0, 0.0), radius * 1.16, 0.008, rim_m);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, 0.008, p.z), 0.0, 0.0, 0.0), radius * 0.92, 0.010, hole_m);
+    }
+
+    // Realistic fallen safety cone (square black rubber base + orange body + white reflective bands!)
+    pub fn add_fallen_cone(&self, scene: &mut Scene, s: f64, from_curb: f64, yaw_spin: f64) {
+        let base_m = pbr(Color::new(0.08, 0.08, 0.09), 0.75, 0.05, 0);
+        let org_m = pbr(Color::new(0.96, 0.36, 0.06), 0.38, 0.0, 0);
+        let wht_m = pbr(Color::new(0.95, 0.96, 0.98), 0.28, 0.05, 0);
+        let p = self.on_left_sidewalk(s, from_curb);
+        let cy = yaw_spin.cos();
+        let sy = yaw_spin.sin();
+        // Base resting on its edge
+        add_round_box(scene, xf_at(Vec3::new(p.x, p.y + 0.14, p.z), 0.0, yaw_spin, 0.0), 0.06, 0.28, 0.28, 0.01, base_m);
+        // Tapered body lying horizontally along local +X
+        add_cone(scene, xf_at(Vec3::new(p.x + 0.26 * cy, p.y + 0.11, p.z - 0.26 * sy), 0.0, yaw_spin, -1.5708), 0.13, 0.48, org_m);
+        // Crisp white reflective collar ring
+        add_cylinder(scene, xf_at(Vec3::new(p.x + 0.26 * cy, p.y + 0.11, p.z - 0.26 * sy), 0.0, yaw_spin, -1.5708), 0.095, 0.11, wht_m);
+    }
+
+    // Classic red city fire hydrant with side nozzles & domed bonnet cap!
+    pub fn add_fire_hydrant(&self, scene: &mut Scene, s: f64, side: f64) {
+        let red_m = pbr(Color::new(0.84, 0.12, 0.10), 0.36, 0.25, 0);
+        let cap_m = pbr(Color::new(0.76, 0.78, 0.82), 0.28, 0.85, 0);
+        let p = if side < 0.0 { self.on_left_sidewalk(s, 0.55) } else { self.on_right_sidewalk(s, 0.55) };
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 0.36, p.z), 0.0, 0.0, 0.0), 0.13, 0.72, red_m);
+        add_sphere(scene, xf_at(Vec3::new(p.x, p.y + 0.72, p.z), 0.0, 0.0, 0.0), 0.145, Vec3::new(1.0, 0.65, 1.0), red_m);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 0.54, p.z), 0.0, self.yaw, 1.5708), 0.055, 0.36, cap_m);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 0.82, p.z), 0.0, 0.0, 0.0), 0.045, 0.09, cap_m);
+    }
+
+    // Ribbed city sidewalk trash bin
+    pub fn add_trash_can(&self, scene: &mut Scene, s: f64, side: f64) {
+        let bin_m = pbr(Color::new(0.20, 0.28, 0.24), 0.52, 0.45, 0);
+        let rim_m = pbr(Color::new(0.14, 0.15, 0.18), 0.38, 0.72, 0);
+        let p = if side < 0.0 { self.on_left_sidewalk(s, 1.05) } else { self.on_right_sidewalk(s, 1.05) };
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 0.44, p.z), 0.0, 0.0, 0.0), 0.24, 0.88, bin_m);
+        add_cylinder(scene, xf_at(Vec3::new(p.x, p.y + 0.90, p.z), 0.0, 0.0, 0.0), 0.26, 0.08, rim_m);
+    }
+
+    // Glass-and-steel city bus stop shelter with bench & illuminated ad panel!
+    pub fn add_bus_shelter(&self, scene: &mut Scene, s: f64, side: f64) {
+        let steel_m = pbr(Color::new(0.20, 0.22, 0.26), 0.30, 0.82, 0);
+        let glass_m = PBRMaterial::glass(Color::new(0.45, 0.72, 0.86), 1.48).with_roughness(0.04);
+        let wood_m = pbr(Color::new(0.46, 0.30, 0.16), 0.68, 0.0, 4);
+        let ad_m = PBRMaterial::new(Color::new(0.95, 0.82, 0.22)).with_emissive(Color::new(0.95, 0.82, 0.22), 0.35);
+        let p = if side < 0.0 { self.on_left_sidewalk(s, 2.2) } else { self.on_right_sidewalk(s, 2.2) };
+        let yaw = if side < 0.0 { self.yaw_from_left_facing_road() } else { self.yaw_from_right_facing_road() };
+        add_box(scene, xf_at(Vec3::new(p.x, p.y + 2.45, p.z), 0.0, yaw, 0.0), 3.4, 0.12, 1.45, steel_m);
+        add_box(scene, xf_at(Vec3::new(p.x, p.y + 1.22, p.z), 0.0, yaw, 0.0), 3.2, 2.35, 0.06, glass_m);
+        add_round_box(scene, xf_at(Vec3::new(p.x, p.y + 0.52, p.z), 0.0, yaw, 0.0), 2.2, 0.08, 0.45, 0.02, wood_m);
+        add_box(scene, xf_at(Vec3::new(p.x, p.y + 1.25, p.z), 0.0, yaw, 0.0), 0.95, 1.55, 0.14, ad_m);
+    }
+
+    // Cracked asphalt superhero landing crater + jagged radial fissures + 12 flying concrete debris chunks!
+    pub fn add_impact_crater(&self, scene: &mut Scene, pos: Vec3, radius: f64, dt: f64) {
+        let crater_m = pbr(Color::new(0.08, 0.08, 0.09), 0.94, 0.0, 4);
+        let crack_m = pbr(Color::new(0.05, 0.05, 0.06), 0.96, 0.0, 0);
+        let chunk_m = pbr(Color::new(0.30, 0.31, 0.34), 0.84, 0.0, 4);
+        // Subtle recessed dark impact core
+        add_cylinder(scene, xf_at(Vec3::new(pos.x, 0.008, pos.z), 0.0, 0.0, 0.0), radius * 0.52, 0.016, crater_m);
+        // 10 jagged radial asphalt fissure cracks + upturned rim rubble slabs
+        let mut ci: i32 = 0;
+        while ci < 10 {
+            let f = ci as f64;
+            let ang = f * 0.6283 + ((ci * 13) % 7) as f64 * 0.06;
+            let len = radius * (0.78 + ((ci * 5) % 4) as f64 * 0.22);
+            let mid = len * 0.52;
+            let cx = pos.x + ang.cos() * mid;
+            let cz = pos.z + ang.sin() * mid;
+            add_box(scene, xf_at(Vec3::new(cx, 0.010, cz), 0.0, -ang, 0.0), len, 0.014, 0.055, crack_m);
+            // Resting jagged rubble slab around crater rim
+            let rx = pos.x + ang.cos() * (radius * 0.62);
+            let rz = pos.z + ang.sin() * (radius * 0.62);
+            let rsz = 0.14 + ((ci * 3) % 3) as f64 * 0.06;
+            add_round_box(
+                scene,
+                xf_at(Vec3::new(rx, 0.045, rz), 0.22, -ang + 0.4, 0.18),
+                rsz * 1.4, 0.075, rsz, 0.012, chunk_m,
+            );
+            ci += 1;
+        }
+        // 12 flying concrete/asphalt debris chunks bursting upward on impact!
+        if dt >= 0.0 && dt < 2.2 {
+            let mut di = 0;
+            while di < 12 {
+                let f = di as f64;
+                let ang = f * 0.5236 + 0.2;
+                let spd = 2.4 + ((di * 7) % 5) as f64 * 0.65;
+                let vy = 4.2 + ((di * 3) % 4) as f64 * 1.1;
+                let r = radius * 0.5 + dt * spd;
+                let y = 0.12 + dt * vy - 4.9 * dt * dt;
+                if y > 0.04 {
+                    let sz = 0.08 + ((di * 5) % 3) as f64 * 0.05;
+                    add_round_box(
+                        scene,
+                        xf_at(Vec3::new(pos.x + ang.cos() * r, y, pos.z + ang.sin() * r), dt * 6.0 + f, dt * 4.5, f),
+                        sz * 1.4, sz, sz * 1.2, 0.015, chunk_m,
+                    );
+                }
+                di += 1;
+            }
+        }
+    }
+}

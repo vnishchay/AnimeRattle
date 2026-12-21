@@ -44,16 +44,39 @@ def main() -> int:
     parser.add_argument("--audio", type=Path, help="Optional pre-built audio mix (.wav/.m4a/.mp3)")
     parser.add_argument("--cues", type=Path, help="Optional pre-built caption cues.json for native 1080p overlay")
     parser.add_argument("--words", type=Path, help="Optional pre-built words.json for frame-accurate lip-sync")
-    parser.add_argument("--width", type=int, default=540, help="Render width (default 540 -> 1080x1920)")
-    parser.add_argument("--height", type=int, default=960, help="Render height (default 960 -> 1080x1920)")
-    parser.add_argument("--fps", type=int, default=24, help="Framerate (default 24)")
+    parser.add_argument("--width", type=int, help="Render width (default 540 -> 1080x1920)")
+    parser.add_argument("--height", type=int, help="Render height (default 960 -> 1080x1920)")
+    parser.add_argument("--fps", type=int, help="Framerate (default 24)")
     parser.add_argument("--spp", type=int, default=2, help="Samples per pixel (default 2)")
     parser.add_argument("--threads", type=int, default=8, help="CPU threads (default 8)")
     parser.add_argument("--storyboard", type=int, default=0, help="If >0, render N-frame contact sheet instead of full MP4")
     parser.add_argument("--preview", action="store_true", help="Fast 180x320 1-SPP draft MP4")
     parser.add_argument("--no-scale", action="store_true", help="Keep native render resolution")
     parser.add_argument("--skip-qa", action="store_true", help="Skip automated frame_qa.py check")
+    parser.add_argument("--first-light", action="store_true", help="Native 1080p final with shot proofs, material checks and resumable frames")
+    parser.add_argument("--lookdev", action="store_true", help="First Light per-shot contact sheet only")
+    parser.add_argument("--hero-frame", type=int, action="append", help="Also inspect this absolute frame at native resolution with --lookdev (repeatable)")
     args = parser.parse_args()
+    if args.hero_frame and not args.lookdev:
+        parser.error("--hero-frame requires --lookdev")
+    manifest_data = json.loads(args.manifest.read_text(encoding="utf-8"))
+    detailed = args.first_light or args.lookdev or manifest_data.get("quality") == "first_light"
+    if (args.first_light or args.lookdev) and (args.preview or args.storyboard):
+        parser.error("Choose --lookdev or --first-light separately from draft flags")
+    if detailed:
+        manifest_data["quality"] = "first_light"
+    if (args.width is None) != (args.height is None) and detailed:
+        parser.error("Supply both --width and --height or neither for First Light")
+    if args.fps is None:
+        args.fps = int(manifest_data.get("fps",24))
+    manifest_data["fps"] = args.fps
+    if args.width is None:
+        args.width = 1080 if detailed and not args.storyboard else 540
+    if args.height is None:
+        args.height = 1920 if detailed and not args.storyboard else 960
+    for path in (args.audio,args.cues,args.words):
+        if path and not path.is_file():
+            parser.error(f"Missing input: {path}")
 
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -63,20 +86,24 @@ def main() -> int:
     words_path = args.words
 
     # Step 1: Optional TTS + SFX + music + cues generation
-    if args.script:
+    if args.script and not args.lookdev:
         run_step(
-            [sys.executable, str(TOOLS_DIR / "transcript_to_short.py"), str(args.script), str(out_dir)],
+            [sys.executable, str(TOOLS_DIR / "transcript_to_short.py"), "--script", str(args.script), "--out-dir", str(out_dir)],
             "Synthesize audio & word-sync cues",
         )
-        if not audio_path and (out_dir / "mix.wav").exists():
-            audio_path = out_dir / "mix.wav"
+        if not audio_path and (out_dir / "mix.m4a").exists():
+            audio_path = out_dir / "mix.m4a"
         if not cues_path and (out_dir / "cues.json").exists():
             cues_path = out_dir / "cues.json"
-        if not words_path and (out_dir / "words.json").exists():
-            words_path = out_dir / "words.json"
+        if not words_path and not manifest_data.get("words_json"):
+            generated = json.loads((out_dir / "cues.json").read_text(encoding="utf-8"))
+            words = [word for cue in generated.get("overlays", [])
+                     if cue.get("type") == "ricks_caption" for word in cue.get("words", [])]
+            if words:
+                words_path = out_dir / "words.json"
+                words_path.write_text(json.dumps(words), encoding="utf-8")
 
     # Step 2: Compile JSON manifest -> .rt (injecting words_json if available)
-    manifest_data = json.loads(args.manifest.read_text(encoding="utf-8"))
     if words_path and words_path.exists() and not manifest_data.get("words_json"):
         manifest_data["words_json"] = str(words_path.resolve())
     resolved_manifest = out_dir / "resolved_manifest.json"
@@ -84,7 +111,7 @@ def main() -> int:
 
     out_rt = out_dir / f"{args.manifest.stem}.rt"
     run_step(
-        [sys.executable, str(TOOLS_DIR / "scene_compiler.py"), str(resolved_manifest), "-o", str(out_rt)],
+        [sys.executable, str(TOOLS_DIR / "scene_compiler.py"), str(resolved_manifest), "--base-dir", str(args.manifest.resolve().parent), "-o", str(out_rt)],
         "Compile JSON manifest -> Rattle (.rt)",
     )
 
@@ -104,7 +131,8 @@ def main() -> int:
             render_cmd.append("--no-scale")
         run_step(render_cmd, f"Render {args.storyboard}-frame storyboard contact sheet")
     else:
-        out_media = out_dir / f"{args.manifest.stem}_final.mp4"
+        suffix = "_lookdev.jpg" if args.lookdev else ("_preview.mp4" if args.preview else "_final.mp4")
+        out_media = out_dir / (args.manifest.stem + suffix)
         render_cmd = [
             str(BUILD_RENDER_SH),
             str(out_rt),
@@ -113,6 +141,10 @@ def main() -> int:
             "--spp", str(args.spp),
             "--threads", str(args.threads),
         ]
+        if detailed and not args.preview:
+            render_cmd.append("--lookdev" if args.lookdev else "--first-light")
+        for frame in args.hero_frame or []:
+            render_cmd.extend(["--hero-frame", str(frame)])
         if args.preview:
             render_cmd.append("--preview")
         if args.no_scale:
@@ -121,7 +153,7 @@ def main() -> int:
             render_cmd.extend(["--audio", str(audio_path)])
         if cues_path and cues_path.exists():
             render_cmd.extend(["--overlay-spec", str(cues_path)])
-        run_step(render_cmd, "Render final MP4")
+        run_step(render_cmd, "Review shot framing" if args.lookdev else "Render MP4")
 
     # Step 4: Automated visual/audio QA
     if not args.skip_qa:

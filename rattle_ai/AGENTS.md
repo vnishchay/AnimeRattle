@@ -4,6 +4,10 @@
 
 Run from the repository root with `bin/rattle`, `stdlib/`, `ffmpeg`, and Python 3 + Pillow available.
 
+## First Light for finished cinematic 3D shots
+
+For detailed 3D work, use [First Light](FIRST_LIGHT.md) as the default production workflow. Run `--lookdev` first, inspect each shot and a native hero still, then use `--first-light` for delivery. For raw Rattle, apply the lighting helper or author a scene-specific rig. Check silhouettes, material separation, contact and action poses visually. Technical QA alone cannot approve art direction. Preserve explicit user settings for drafts and other styles.
+
 ## 1. Recommended Agent Workflow (Zero Syntax Errors)
 
 For 90% of Shorts and animations, author a declarative JSON manifest and let `tools/produce_short.py` or `tools/scene_compiler.py` generate valid Rattle code, link crates, render, and run automated QA:
@@ -16,11 +20,11 @@ python3 tools/asset_browser.py --category fluid_water
 # 2. Inspect the JSON manifest schema (shots, easing, orbit/handheld, biomes, VFX, fluids, OBJ, Char2D)
 python3 tools/scene_compiler.py --schema
 
-# 3. Fast look-dev storyboard contact sheet + automated frame QA (takes ~3-5s)
-python3 tools/produce_short.py --manifest scene.json --out-dir renders/my_short --storyboard 4 --width 270 --height 480 --spp 1
+# 3. Check every shot plus one full-size action pose. Choose the frame for your scene.
+python3 tools/produce_short.py --manifest scene.json --out-dir renders/my_short --lookdev --hero-frame 0
 
 # 4. Full production Short (TTS + SFX + lip-sync + 1080x1920 MP4 + TrueType captions + QA)
-python3 tools/produce_short.py --manifest scene.json --script script.json --out-dir renders/my_short
+python3 tools/produce_short.py --manifest scene.json --script script.json --out-dir renders/my_short --first-light
 ```
 
 ## 2. Writing Raw `.rt` Scenes Directly
@@ -31,11 +35,11 @@ python3 tools/produce_short.py --manifest scene.json --script script.json --out-
 # Single keyframe still with auto-fix + linter + frame QA
 ./rattle_ai/build_and_render.sh my_scene.rt /tmp/still.png 540 960 24 --still 24 --spp 2 --no-scale --autofix --lint --qa
 
-# 4-frame storyboard contact sheet
-./rattle_ai/build_and_render.sh my_scene.rt /tmp/board.jpg 270 480 24 --storyboard 4 --spp 1
+# Inspect the opening pose and the marked beats in each shot
+./rattle_ai/build_and_render.sh my_scene.rt /tmp/board.jpg --lookdev --hero-frame 0
 
 # Full HD 1080x1920 render with audio & 1080p TrueType caption overlay
-./rattle_ai/build_and_render.sh my_scene.rt renders/out.mp4 540 960 24 --spp 2 --threads 8 --audio mix.wav --overlay-spec cues.json --qa
+./rattle_ai/build_and_render.sh my_scene.rt renders/out.mp4 --first-light --threads 8 --audio mix.wav --overlay-spec cues.json --qa
 ```
 
 ### Rattle Compiler Rules (or pass `--autofix`)

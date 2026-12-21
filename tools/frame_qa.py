@@ -58,7 +58,7 @@ def analyze_video(mp4_path: Path, sample_count: int = 4) -> dict[str, Any]:
     probe = subprocess.run(
         [
             "ffprobe", "-v", "error", "-show_entries",
-            "format=duration:stream=codec_type,width,height",
+            "format=duration:stream=codec_type,width,height,avg_frame_rate,nb_frames,duration",
             "-of", "json", str(mp4_path),
         ],
         capture_output=True,
@@ -73,6 +73,11 @@ def analyze_video(mp4_path: Path, sample_count: int = 4) -> dict[str, Any]:
     has_video = any(s.get("codec_type") == "video" for s in streams)
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
 
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    rate = video.get("avg_frame_rate", "0/1").split("/")
+    fps = float(rate[0]) / max(1.0, float(rate[-1]))
+    frames = int(video["nb_frames"]) if str(video.get("nb_frames")).isdigit() else 0
+    video_duration = float(video.get("duration", duration))
     issues: list[str] = []
     if not has_video or duration <= 0.0:
         issues.append("Video stream missing or zero duration")
@@ -81,13 +86,18 @@ def analyze_video(mp4_path: Path, sample_count: int = 4) -> dict[str, Any]:
     if has_video and duration > 0.0:
         with tempfile.TemporaryDirectory() as td:
             for i in range(max(1, sample_count)):
-                ts = (duration * (i + 0.5)) / max(1, sample_count)
+                ts = (video_duration * (i + 0.5)) / max(1, sample_count)
+                # Seek to an actual presentation time, including for very short clips.
+                if fps > 0 and frames:
+                    ts = min(int(ts * fps), frames - 1) / fps
                 out_png = Path(td) / f"sample_{i}.png"
-                subprocess.run(
-                    ["ffmpeg", "-v", "error", "-y", "-ss", f"{ts:.3f}", "-i", str(mp4_path), "-frames:v", "1", str(out_png)],
+                extraction = subprocess.run(
+                    ["ffmpeg", "-v", "error", "-y", "-ss", f"{math.floor(ts * 1e6) / 1e6:.6f}", "-i", str(mp4_path), "-frames:v", "1", str(out_png)],
                     check=False,
                 )
-                if out_png.exists():
+                if extraction.returncode or not out_png.is_file() or not out_png.stat().st_size:
+                    issues.append(f"@{ts:.3f}s: failed to extract QA frame")
+                else:
                     rep = analyze_image(out_png)
                     rep["timestamp_s"] = round(ts, 2)
                     frame_reports.append(rep)
@@ -101,6 +111,8 @@ def analyze_video(mp4_path: Path, sample_count: int = 4) -> dict[str, Any]:
             capture_output=True,
             text=True,
         )
+        if vol.returncode:
+            issues.append("Audio analysis failed")
         for line in vol.stderr.splitlines():
             if "mean_volume:" in line:
                 try:

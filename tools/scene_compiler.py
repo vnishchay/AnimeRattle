@@ -24,6 +24,7 @@ import argparse
 import difflib
 import hashlib
 import json
+import math
 import shlex
 import subprocess
 import sys
@@ -64,10 +65,10 @@ def ensure_ppm_texture(tex_path: str, base_dir: Path | None = None) -> str:
         p = (base_dir / p).resolve()
     elif not p.is_absolute() and (REPO_ROOT / p).exists():
         p = (REPO_ROOT / p).resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"Texture file not found: {p}")
     if p.suffix.lower() in (".ppm", ".arx"):
         return str(p).replace("\\", "/")
-    if not p.exists():
-        raise FileNotFoundError(f"Texture file not found: {p}")
     TEX_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256(p.read_bytes()).hexdigest()[:12]
     out_ppm = TEX_CACHE_DIR / f"{p.stem}_{h}.ppm"
@@ -139,12 +140,17 @@ EASING_TYPES = {"linear", "ease_in", "ease_out", "ease_in_out", "smoothstep"}
 
 SCHEMA_DOC = {
     "title": "Optional film title",
+    "quality": "standard | first_light",
     "fps": 24,
     "threads": 8,
     "words_json": "Optional path to words.json ([{word, start, end}, ...]) for exact lip-sync",
     "shots": [
         {
             "name": "shot_0_hero",
+            "proof_times": [0.25, 1.75],
+            "hero_time": 1.25,
+            "sky_texture": "Optional path to sky texture",
+            "sky_exposure": 1.0,
             "duration": 3.0,
             "sky": "sunset | alpine_noon | night_aurora | neon_cyber | studio_cove",
             "biome": "Optional: alpine_lake | torii_sunset | cyberpunk_street | scifi_corridor | tropical_ocean | snowy_cabin",
@@ -186,6 +192,9 @@ SCHEMA_DOC = {
             "obj_meshes": [
                 {
                     "path": "assets/obj/lantern_hero.obj",
+                    "material": "auto | mtl | override",
+                    "yaw": 0.0,
+                    "bump": 0.57,
                     "pos": [0.0, 0.0, -4.0],
                     "scale": 1.0,
                     "color": [0.85, 0.72, 0.45],
@@ -336,6 +345,45 @@ def load_words_schedule(words_path: Path) -> list[tuple[float, float, int]]:
     return schedule
 
 
+def mesh_config(obj, base_dir, detailed):
+    """Explicit surface overrides win in auto mode. Otherwise retain authored materials."""
+    path = Path(obj["path"])
+    if not path.is_absolute():
+        for directory in (base_dir, REPO_ROOT, Path.cwd()):
+            if directory and (directory / path).is_file():
+                path = (directory / path).resolve()
+                break
+    mode = obj.get("material", "auto")
+    if mode not in ("auto", "mtl", "override"):
+        raise ValueError(f"Unknown material mode: {mode}")
+    override = any(k in obj for k in ("color", "roughness", "metallic", "pattern", "glass_ior"))
+    if mode == "auto" and not override and path.is_file():
+        with path.open(encoding="utf-8", errors="replace") as src:
+            mode = "mtl" if any(line.split()[:1] == ["mtllib"] for line in src) else "override"
+    if (detailed or mode == "mtl") and not path.is_file():
+        raise FileNotFoundError(f"OBJ not found: {path}")
+    if mode != "mtl" and ("bump" in obj or obj.get("yaw") or obj.get("yaw_end")):
+        raise ValueError(f"{path}: bump or yaw requires material=mtl")
+    return path.as_posix(), mode == "mtl"
+
+
+def shot_proofs(shot, index, start, duration, fps, total_frames):
+    """Convert local action cues to presentation frames within this shot."""
+    first = math.ceil(start*fps - 1e-7)
+    stop = min(total_frames, math.ceil((start+duration)*fps - 1e-7))
+    times = shot.get("proof_times", [])
+    if not isinstance(times, list):
+        raise ValueError(f"Shot {index}: proof_times must be an array of local seconds")
+    points = [("proof", t) for t in times]
+    if "hero_time" in shot:
+        points.append(("hero", shot["hero_time"]))
+    for label, seconds in points:
+        if (type(seconds) not in (int, float) or not 0 <= seconds < duration or first >= stop):
+            raise ValueError(f"Shot {index}: {label} time {seconds!r} has no frame in this shot")
+        nearest = math.floor((start + seconds)*fps + 0.5)
+        yield label, min(stop-1, max(first, nearest))
+
+
 def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> str:
     registry = load_registry()
     shots = manifest.get("shots", [])
@@ -344,6 +392,13 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
 
     fps = int(manifest.get("fps", 24))
     threads = int(manifest.get("threads", 8))
+    quality = manifest.get("quality", "standard")
+    if quality not in ("standard", "first_light"):
+        raise ValueError(f"Unknown quality: {quality}")
+    detailed = quality == "first_light"
+    if fps < 1 or threads < 1:
+        raise ValueError("fps and threads must be positive")
+    meshes = {}
     title = str(manifest.get("title", "Compiled AnimeRattle Scene"))
 
     words_schedule: list[tuple[float, float, int]] = []
@@ -361,6 +416,8 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
     }
     crate_imports: dict[str, set[str]] = {}
 
+    if detailed:
+        crate_imports["first_light"] = {"first_light"}
     total_duration = 0.0
     for s_idx, shot in enumerate(shots):
         dur = float(shot.get("duration", 2.0))
@@ -419,8 +476,17 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
                     raise ValueError(f"Shot {s_idx}: unknown 3D prop `{pr_key}`. Valid: {sorted(PROP3D_MAP)}")
                 crate_imports["char3d_rig"].add(PROP3D_MAP[pr_key])
 
-        for obj in shot.get("obj_meshes", []):
-            studio_imports.update({"load_obj_file", "pbr", "PBRMaterial"})
+        bumps = {}
+        for index, obj in enumerate(shot.get("obj_meshes", [])):
+            path, use_mtl = mesh_config(obj, base_dir, detailed)
+            meshes[s_idx, index] = (path, use_mtl)
+            if use_mtl:
+                bump = float(obj.get("bump", 0.57 if detailed else 0.0))
+                if bump != bumps.setdefault(path, bump):
+                    raise ValueError(f"{path}: instances in one shot share the same bump strength")
+                crate_imports.setdefault("first_light", set()).add("place_detailed_obj")
+            else:
+                studio_imports.update({"load_obj_file", "pbr", "PBRMaterial"})
 
         for vfx in shot.get("vfx", []):
             vtype = str(vfx.get("type", "")).lower()
@@ -529,6 +595,11 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
         lines.append(f"{indent}if u < 0.0 {{ u = 0.0; }}")
         lines.append(f"{indent}if u > 1.0 {{ u = 1.0; }}")
 
+        lines.append(f"{indent}// @shot-start {t_cursor:.9f}")
+        for marker, frame in shot_proofs(shot, s_idx, t_cursor, dur, fps, total_frames):
+            lines.append(f"{indent}// @{marker} {frame}")
+        if detailed:
+            lines.append(f"{indent}first_light(&mut scene);")
         # Sky & sun
         sky_const = SKY_MAP[str(shot.get("sky", "sunset")).lower()]
         lines.append(f"{indent}scene.set_sky_preset({sky_const});")
@@ -538,6 +609,10 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
             bfn = BIOME_MAP[str(shot["biome"]).lower()]
             lines.append(f"{indent}{bfn}(&mut scene, t);")
 
+        if shot.get("sky_texture"):
+            path = ensure_ppm_texture(shot["sky_texture"], base_dir)
+            lines.append(f"{indent}let sky_id = scene.load_texture({json.dumps(path, ensure_ascii=False)});")
+            lines.append(f"{indent}scene.set_sky_texture(sky_id, {f64(shot.get('sky_exposure', 1.0))});")
         sun = shot.get("sun")
         if sun:
             if "direction" in sun:
@@ -718,10 +793,19 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
             lines.append(f"{indent}{{ let c3u = {ease_u_expr(easing)}; {''.join(chain)}.emit(&mut scene); }}")
 
         # Custom .OBJ triangle meshes
-        for obj in shot.get("obj_meshes", []):
-            obj_path = str(obj["path"]).replace("\\", "/")
+        for index, obj in enumerate(shot.get("obj_meshes", [])):
+            path, use_mtl = meshes[s_idx, index]
+            obj_path = json.dumps(path, ensure_ascii=False)
             pos = obj.get("pos", [0.0, 0.0, -5.0])
             scale = f64(obj.get("scale", 1.0))
+            if use_mtl:
+                blend = ease_u_expr(obj.get("easing", "smoothstep"))
+                lines.append(f"{indent}let obj_u_{index} = {blend};")
+                xyz = vec3_expr(pos, obj.get("pos_end"), f"obj_u_{index}")
+                yaw = scalar_lerp_expr(obj.get("yaw", 0.0), obj.get("yaw_end"), f"obj_u_{index}")
+                bump = f64(obj.get("bump", 0.57 if detailed else 0.0))
+                lines.append(f"{indent}place_detailed_obj(&mut scene, {obj_path}, {scale}, {xyz}, {yaw}, {bump});")
+                continue
             if "glass_ior" in obj:
                 mat_expr = f"PBRMaterial::glass({color_expr(obj.get('color', [0.7, 0.92, 1.0]))}, {f64(obj['glass_ior'])})"
             else:
@@ -729,7 +813,7 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
                     f"pbr({color_expr(obj.get('color', [0.8, 0.8, 0.8]))}, "
                     f"{f64(obj.get('roughness', 0.4))}, {f64(obj.get('metallic', 0.0))}, {int(obj.get('pattern', 0))})"
                 )
-            lines.append(f'{indent}scene.add_trimesh(load_obj_file("{obj_path}", {scale}, {vec3_expr(pos)}, {mat_expr}));')
+            lines.append(f'{indent}scene.add_trimesh(load_obj_file({obj_path}, {scale}, {vec3_expr(pos, obj.get("pos_end"))}, {mat_expr}));')
 
         # VFX layers
         for vfx in shot.get("vfx", []):
@@ -906,7 +990,8 @@ def compile_manifest(manifest: dict[str, Any], base_dir: Path | None = None) -> 
         lines.append(
             f"{indent}let cam = Camera::perspective({fov}, aspect)"
             f".with_position(cam_pos)"
-            f".with_target(cam_tgt);"
+            f".with_target(cam_tgt)"
+            f".with_dof_at_target({f64(cam.get('aperture', 0.0021 if detailed else 0.0))});"
         )
         lines.append(f"{indent}(scene, cam)")
         t_cursor = t_end
@@ -926,6 +1011,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Compile a declarative JSON scene manifest into pure Rattle (.rt)")
     parser.add_argument("manifest", nargs="?", type=Path, help="Path to JSON scene manifest")
     parser.add_argument("-o", "--output", type=Path, help="Output .rt file path")
+    parser.add_argument("--base-dir", type=Path, help="Resolve media next to the original manifest")
     parser.add_argument("--schema", action="store_true", help="Print the JSON manifest schema and exit")
     parser.add_argument("--render", type=Path, help="Also render via build_and_render.sh to this .mp4 or .png path")
     parser.add_argument("--render-args", default="", help="Extra args for build_and_render.sh")
@@ -939,7 +1025,7 @@ def main() -> int:
         parser.error("manifest path is required (or pass --schema)")
 
     manifest_data = json.loads(args.manifest.read_text(encoding="utf-8"))
-    rt_code = compile_manifest(manifest_data, base_dir=args.manifest.resolve().parent)
+    rt_code = compile_manifest(manifest_data, base_dir=args.base_dir or args.manifest.resolve().parent)
 
     out_rt = args.output
     if out_rt is None:
@@ -955,8 +1041,13 @@ def main() -> int:
 
     if args.render:
         cmd = [str(BUILD_RENDER_SH), str(out_rt), str(args.render)]
-        if args.render_args:
-            cmd.extend(shlex.split(args.render_args))
+        options = shlex.split(args.render_args)
+        if manifest_data.get("quality") == "first_light" and not {"--preview","--storyboard"}.intersection(options):
+            if not options or options[0].startswith("--"):
+                cmd.extend(["1080","1920",str(manifest_data.get("fps",24))])
+            if "--lookdev" not in options:
+                options.append("--first-light")
+        cmd.extend(options)
         print(f"[scene_compiler] rendering: {' '.join(cmd)}", file=sys.stderr)
         res = subprocess.run(cmd)
         return res.returncode

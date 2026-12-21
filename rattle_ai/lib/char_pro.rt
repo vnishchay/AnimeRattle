@@ -1,0 +1,245 @@
+#![dialect(Rust)]
+// ============================================================================
+// char_pro.rt — High-Detail Stylized Sculpted 3D/2.5D Articulated Character Rig
+// Zero ugly plastic cylinders! Mounts Catmull-Clark SubSurf sculpted .OBJ body
+// parts (jawline + ears + nose + layered swept hair, V-tapered heroic torso with
+// raised golden emblem + utility belt + pauldrons, pleated flowing cloth cape,
+// cuffed heroic boots & gauntlets, armored visor villain + tactical rifle) onto
+// our analytic 2-bone 3D IK skeleton!
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_capsule, add_round_box, add_sphere, xf_at,
+};
+
+fn solve_ik_2bone(root: Vec3, target: Vec3, l1: f64, l2: f64, pole_hint: Vec3) -> Vec3 {
+    let diff = target.sub(root);
+    let mut d = diff.length();
+    let max_d = (l1 + l2) * 0.992;
+    let min_d = (l1 - l2).abs() + 0.02;
+    if d < min_d { d = min_d; }
+    if d > max_d { d = max_d; }
+    let fwd = if diff.length() > 1e-6 { diff.normalize() } else { Vec3::new(0.0, -1.0, 0.0) };
+    let p_perp = pole_hint.sub(fwd.scale(pole_hint.dot(fwd)));
+    let bend_dir = if p_perp.length() > 1e-5 { p_perp.normalize() } else { Vec3::new(0.0, 0.0, 1.0) };
+    let cos_a = (l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d);
+    let ca = if cos_a < -0.99 { -0.99 } else if cos_a > 0.99 { 0.99 } else { cos_a };
+    let sin_a = (1.0 - ca * ca).sqrt();
+    root.add(fwd.scale(l1 * ca)).add(bend_dir.scale(l1 * sin_a))
+}
+
+fn add_seg_capsule(scene: &mut Scene, a: Vec3, b: Vec3, rad: f64, mat: PBRMaterial) {
+    let d = b.sub(a);
+    let len = d.length();
+    if len < 1e-5 { return; }
+    let mid = a.add(b).scale(0.5);
+    let yaw = d.x.atan2(d.z);
+    let horiz = (d.x * d.x + d.z * d.z).sqrt();
+    let pitch = horiz.atan2(d.y);
+    add_capsule(scene, xf_at(mid, pitch, yaw, 0.0), rad, len, mat);
+}
+
+pub const HERO_POSE_VICTORY: i32 = 0;
+pub const HERO_POSE_LANDING: i32 = 1;
+pub const HERO_POSE_SHIELD: i32 = 2;
+pub const HERO_POSE_MATRIX_DODGE: i32 = 3;
+pub const HERO_POSE_KICK_DEFLECT: i32 = 4;
+pub const HERO_POSE_SHOCKWAVE: i32 = 5;
+
+// Tapered athletic limb (muscular upper -> defined joint -> armored cuff/boot!)
+pub fn add_tapered_limb(
+    scene: &mut Scene,
+    root: Vec3,
+    mid: Vec3,
+    end: Vec3,
+    r_upper: f64,
+    r_lower: f64,
+    upper_m: PBRMaterial,
+    lower_m: PBRMaterial,
+) {
+    add_seg_capsule(scene, root, mid, r_upper, upper_m);
+    add_sphere(scene, xf_at(mid, 0.0, 0.0, 0.0), r_upper * 0.92, Vec3::new(1.0, 1.0, 1.0), upper_m);
+    add_seg_capsule(scene, mid, end, r_lower, lower_m);
+    add_sphere(scene, xf_at(end, 0.0, 0.0, 0.0), r_lower * 1.06, Vec3::new(1.0, 1.0, 1.0), lower_m);
+}
+
+// High-Detail Sculpted Superhero with full 3D IK animation & multi-angle profile fidelity!
+pub fn add_sculpted_hero(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    pose: i32,
+    t: f64,
+    scale: f64,
+) {
+    let sc = scale;
+    let cy = yaw.cos();
+    let sy = yaw.sin();
+    let fwd = Vec3::new(sy, 0.0, cy);
+    let rgt = Vec3::new(cy, 0.0, -sy);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+
+    let suit_m = PBRMaterial::new(Color::new(0.09, 0.28, 0.78)).with_roughness(0.42).with_metalness(0.14).with_ink_outline(0.24);
+    let red_m = PBRMaterial::new(Color::new(0.86, 0.09, 0.11)).with_roughness(0.38).with_metalness(0.12).with_ink_outline(0.24);
+    let gold_m = PBRMaterial::new(Color::new(0.98, 0.80, 0.16)).with_roughness(0.22).with_metalness(0.88).with_ink_outline(0.20);
+
+    let breathe = 0.015 * (t * 2.6).sin();
+    let mut pelvis_y = 0.88 * sc + breathe;
+    let mut head_yaw = yaw;
+    if pose == HERO_POSE_LANDING {
+        pelvis_y = 0.56 * sc;
+    } else if pose == HERO_POSE_MATRIX_DODGE {
+        pelvis_y = 0.72 * sc;
+    }
+
+    let pelvis = pos.add(up.scale(pelvis_y));
+    let chest_top = pelvis.add(up.scale(0.56 * sc));
+    let sh_l = pelvis.add(up.scale(0.48 * sc)).sub(rgt.scale(0.25 * sc));
+    let sh_r = pelvis.add(up.scale(0.48 * sc)).add(rgt.scale(0.25 * sc));
+
+    // 1. Sculpted SubSurf V-Tapered Hero Torso (pauldrons, golden emblem, utility belt, pouches!)
+    scene.load_obj_mtl("assets/obj/hero_torso_sculpt.obj", sc, pelvis, yaw);
+
+    // 2. Sculpted SubSurf Stylized Head (jawline, cheekbones, ears, nose, layered swept bangs, domino mask!)
+    if pose == HERO_POSE_SHIELD {
+        head_yaw = yaw + 0.12 * (t * 3.0).sin();
+    }
+    scene.load_obj_mtl("assets/obj/hero_head_sculpt.obj", sc, chest_top, head_yaw);
+
+    // 3. Sculpted Pleated Flowing Cloth Hero Cape!
+    let cape_sway = 0.12 * (t * 5.2).sin();
+    scene.load_obj_mtl("assets/obj/hero_cape_sculpt.obj", sc, pelvis.add(up.scale(0.52 * sc)).sub(fwd.scale(0.09 * sc)), yaw + cape_sway);
+
+    // 4. Sculpted Athletic 3D IK Legs + Cuffed Red Superhero Boots with Golden Trim!
+    let hip_l = pelvis.sub(rgt.scale(0.12 * sc)).add(up.scale(0.02 * sc));
+    let hip_r = pelvis.add(rgt.scale(0.12 * sc)).add(up.scale(0.02 * sc));
+    let mut foot_l = pos.sub(rgt.scale(0.19 * sc)).add(up.scale(0.06 * sc));
+    let mut foot_r = pos.add(rgt.scale(0.19 * sc)).add(up.scale(0.06 * sc));
+    if pose == HERO_POSE_LANDING {
+        foot_l = pos.sub(rgt.scale(0.26 * sc)).add(fwd.scale(0.32 * sc)).add(up.scale(0.06 * sc));
+        foot_r = pos.add(rgt.scale(0.22 * sc)).sub(fwd.scale(0.30 * sc)).add(up.scale(0.06 * sc));
+    } else if pose == HERO_POSE_KICK_DEFLECT {
+        foot_r = pos.add(rgt.scale(0.24 * sc)).add(fwd.scale(0.62 * sc)).add(up.scale(1.08 * sc));
+    } else if pose == HERO_POSE_SHIELD || pose == HERO_POSE_SHOCKWAVE {
+        foot_l = pos.sub(rgt.scale(0.24 * sc)).add(fwd.scale(0.22 * sc)).add(up.scale(0.06 * sc));
+        foot_r = pos.add(rgt.scale(0.24 * sc)).sub(fwd.scale(0.20 * sc)).add(up.scale(0.06 * sc));
+    }
+    let knee_l = solve_ik_2bone(hip_l, foot_l, 0.44 * sc, 0.44 * sc, fwd);
+    let knee_r = solve_ik_2bone(hip_r, foot_r, 0.44 * sc, 0.44 * sc, fwd);
+    add_tapered_limb(scene, hip_l, knee_l, foot_l, 0.082 * sc, 0.068 * sc, suit_m, red_m);
+    add_tapered_limb(scene, hip_r, knee_r, foot_r, 0.082 * sc, 0.068 * sc, suit_m, red_m);
+    // Golden boot cuffs & sculpted hero boot soles!
+    add_sphere(scene, xf_at(knee_l.add(foot_l).scale(0.5), 0.0, yaw, 0.0), 0.074 * sc, Vec3::new(1.0, 0.32, 1.0), gold_m);
+    add_sphere(scene, xf_at(knee_r.add(foot_r).scale(0.5), 0.0, yaw, 0.0), 0.074 * sc, Vec3::new(1.0, 0.32, 1.0), gold_m);
+    add_round_box(scene, xf_at(foot_l.add(fwd.scale(0.06 * sc)), 0.0, yaw, 0.0), 0.125 * sc, 0.09 * sc, 0.25 * sc, 0.025 * sc, red_m);
+    add_round_box(scene, xf_at(foot_r.add(fwd.scale(0.06 * sc)), 0.0, yaw, 0.0), 0.125 * sc, 0.09 * sc, 0.25 * sc, 0.025 * sc, red_m);
+
+    // 5. Sculpted Athletic 3D IK Arms + Red Heroic Gauntlet Gloves!
+    let mut hand_l = pelvis.sub(rgt.scale(0.24 * sc)).add(up.scale(0.14 * sc));
+    let mut hand_r = pelvis.add(rgt.scale(0.24 * sc)).add(up.scale(0.14 * sc));
+    if pose == HERO_POSE_LANDING {
+        hand_r = pos.add(rgt.scale(0.18 * sc)).add(fwd.scale(0.42 * sc)).add(up.scale(0.05 * sc)); // fist slammed on road!
+        hand_l = pelvis.sub(rgt.scale(0.42 * sc)).sub(fwd.scale(0.22 * sc)).add(up.scale(0.42 * sc));
+    } else if pose == HERO_POSE_SHIELD {
+        hand_l = chest_top.add(fwd.scale(0.46 * sc)).sub(rgt.scale(0.06 * sc)).add(up.scale(-0.08 * sc));
+        hand_r = chest_top.add(fwd.scale(0.48 * sc)).add(rgt.scale(0.10 * sc)).add(up.scale(-0.14 * sc));
+    } else if pose == HERO_POSE_MATRIX_DODGE {
+        hand_l = chest_top.sub(rgt.scale(0.55 * sc)).add(up.scale(0.08 * sc));
+        hand_r = chest_top.add(rgt.scale(0.55 * sc)).add(up.scale(0.18 * sc));
+    } else if pose == HERO_POSE_KICK_DEFLECT {
+        hand_l = chest_top.sub(rgt.scale(0.42 * sc)).sub(fwd.scale(0.18 * sc));
+        hand_r = chest_top.add(rgt.scale(0.32 * sc)).add(fwd.scale(0.36 * sc));
+    } else if pose == HERO_POSE_SHOCKWAVE {
+        hand_l = chest_top.sub(rgt.scale(0.16 * sc)).add(fwd.scale(0.58 * sc)).add(up.scale(-0.08 * sc));
+        hand_r = chest_top.add(rgt.scale(0.16 * sc)).add(fwd.scale(0.58 * sc)).add(up.scale(-0.08 * sc));
+    }
+    let elbow_l = solve_ik_2bone(sh_l, hand_l, 0.30 * sc, 0.30 * sc, rgt.scale(-1.0).sub(fwd.scale(0.5)));
+    let elbow_r = solve_ik_2bone(sh_r, hand_r, 0.30 * sc, 0.30 * sc, rgt.sub(fwd.scale(0.5)));
+    add_tapered_limb(scene, sh_l, elbow_l, hand_l, 0.066 * sc, 0.056 * sc, suit_m, red_m);
+    add_tapered_limb(scene, sh_r, elbow_r, hand_r, 0.066 * sc, 0.056 * sc, suit_m, red_m);
+
+    scene.add_ao_blob(Vec3::new(pos.x, pos.y + 0.01, pos.z), 0.52 * sc, 0.44 * sc, 0.72);
+}
+
+// High-Detail Sculpted Armored Villain Gunman + Tactical Rifle!
+pub fn add_sculpted_villain(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    firing: bool,
+    knocked: f64,
+    t: f64,
+    scale: f64,
+) {
+    let sc = scale;
+    let cy = yaw.cos();
+    let sy = yaw.sin();
+    let fwd = Vec3::new(sy, 0.0, cy);
+    let rgt = Vec3::new(cy, 0.0, -sy);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+
+    let armor_m = PBRMaterial::new(Color::new(0.12, 0.13, 0.16)).with_roughness(0.34).with_metalness(0.68).with_ink_outline(0.24);
+    let red_m = PBRMaterial::new(Color::new(0.58, 0.08, 0.09)).with_roughness(0.42).with_metalness(0.35).with_ink_outline(0.22);
+
+    let pelvis = pos.add(up.scale((0.88 + knocked * 0.65) * sc));
+    let chest_top = pelvis.add(up.scale(0.56 * sc));
+    scene.load_obj_mtl("assets/obj/villain_torso_sculpt.obj", sc, pelvis, yaw);
+    scene.load_obj_mtl("assets/obj/villain_head_sculpt.obj", sc, chest_top, yaw);
+
+    // Legs
+    let hip_l = pelvis.sub(rgt.scale(0.13 * sc));
+    let hip_r = pelvis.add(rgt.scale(0.13 * sc));
+    let foot_l = pos.sub(rgt.scale(0.22 * sc)).add(fwd.scale(0.16 * sc)).add(up.scale((0.06 + knocked * 0.45) * sc));
+    let foot_r = pos.add(rgt.scale(0.22 * sc)).sub(fwd.scale(0.16 * sc)).add(up.scale((0.06 + knocked * 0.35) * sc));
+    let knee_l = solve_ik_2bone(hip_l, foot_l, 0.44 * sc, 0.44 * sc, fwd);
+    let knee_r = solve_ik_2bone(hip_r, foot_r, 0.44 * sc, 0.44 * sc, fwd);
+    add_tapered_limb(scene, hip_l, knee_l, foot_l, 0.082 * sc, 0.070 * sc, armor_m, red_m);
+    add_tapered_limb(scene, hip_r, knee_r, foot_r, 0.082 * sc, 0.070 * sc, armor_m, red_m);
+    add_round_box(scene, xf_at(foot_l.add(fwd.scale(0.05 * sc)), 0.0, yaw, 0.0), 0.13 * sc, 0.09 * sc, 0.24 * sc, 0.02 * sc, armor_m);
+    add_round_box(scene, xf_at(foot_r.add(fwd.scale(0.05 * sc)), 0.0, yaw, 0.0), 0.13 * sc, 0.09 * sc, 0.24 * sc, 0.02 * sc, armor_m);
+
+    // Arms + Detailed Sculpted Tactical Rifle
+    let sh_l = pelvis.add(up.scale(0.48 * sc)).sub(rgt.scale(0.25 * sc));
+    let sh_r = pelvis.add(up.scale(0.48 * sc)).add(rgt.scale(0.25 * sc));
+    let recoil = if firing { -0.04 * (t * 48.0).sin().abs() } else { 0.0 };
+    let gun_pos = pelvis.add(up.scale(0.36 * sc)).add(rgt.scale(0.14 * sc)).add(fwd.scale((0.36 + recoil) * sc));
+    let hand_r = if knocked > 0.1 { sh_r.add(rgt.scale(0.35 * sc)).add(up.scale(0.35 * sc)) } else { gun_pos };
+    let hand_l = if knocked > 0.1 { sh_l.sub(rgt.scale(0.35 * sc)).add(up.scale(0.35 * sc)) } else { gun_pos.add(fwd.scale(0.28 * sc)) };
+    let elbow_l = solve_ik_2bone(sh_l, hand_l, 0.30 * sc, 0.30 * sc, rgt.scale(-1.0).sub(fwd.scale(0.4)));
+    let elbow_r = solve_ik_2bone(sh_r, hand_r, 0.30 * sc, 0.30 * sc, rgt.sub(fwd.scale(0.4)));
+    add_tapered_limb(scene, sh_l, elbow_l, hand_l, 0.068 * sc, 0.058 * sc, armor_m, red_m);
+    add_tapered_limb(scene, sh_r, elbow_r, hand_r, 0.068 * sc, 0.058 * sc, armor_m, red_m);
+
+    if knocked <= 0.1 {
+        scene.load_obj_mtl("assets/obj/villain_rifle_sculpt.obj", sc, gun_pos, yaw);
+    }
+    scene.add_ao_blob(Vec3::new(pos.x, pos.y + 0.01, pos.z), 0.52 * sc, 0.44 * sc, 0.72);
+}
+
+// High-Detail Stylized Human Civilian (3 sculpted archetypes + animated waving/cheering arms!)
+pub fn add_sculpted_civilian(scene: &mut Scene, pos: Vec3, yaw: f64, kind: i32, t: f64, cheering: bool, phase: f64) {
+    let jump = if cheering { 0.14 * (t * 7.5 + phase).sin().abs() } else { 0.0 };
+    let p = Vec3::new(pos.x, pos.y + jump, pos.z);
+    if kind == 0 {
+        scene.load_obj_mtl("assets/obj/civ_sculpt_a.obj", 1.0, p, yaw);
+    } else if kind == 1 {
+        scene.load_obj_mtl("assets/obj/civ_sculpt_b.obj", 1.0, p, yaw);
+    } else {
+        scene.load_obj_mtl("assets/obj/civ_sculpt_c.obj", 1.0, p, yaw);
+    }
+    // Animated raised waving/panicking/cheering arms!
+    let cy = yaw.cos();
+    let sy = yaw.sin();
+    let rgt = Vec3::new(cy, 0.0, -sy);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let arm_col = if kind == 0 { Color::new(0.16, 0.48, 0.78) } else if kind == 1 { Color::new(0.82, 0.28, 0.22) } else { Color::new(0.20, 0.62, 0.42) };
+    let arm_m = PBRMaterial::new(arm_col).with_roughness(0.68);
+    let wave = 0.16 * (t * 8.5 + phase).sin();
+    let sh_l = p.add(up.scale(1.24)).sub(rgt.scale(0.22));
+    let sh_r = p.add(up.scale(1.24)).add(rgt.scale(0.22));
+    let hl = sh_l.sub(rgt.scale(0.18 + wave * 0.4)).add(up.scale(0.42 + wave * 0.3));
+    let hr = sh_r.add(rgt.scale(0.18 - wave * 0.4)).add(up.scale(0.42 - wave * 0.3));
+    add_seg_capsule(scene, sh_l, hl, 0.044, arm_m);
+    add_seg_capsule(scene, sh_r, hr, 0.044, arm_m);
+}

@@ -6,6 +6,7 @@
 bin/
 .rattle_cache/
 native/animerattle
+native/gpu/ar_gpu_render
 tests/test_native_core
 tests/test_pathtracer
 tests/test_render_utils

@@ -17,7 +17,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <example.rt> <out.mp4|out.png|out.jpg> [width=360] [height=640] [fps=24] [--preview] [--still N] [--storyboard N] [--spp N] [--threads N] [--audio path] [--overlay-spec cues.json] [--autofix] [--lint] [--qa] [--no-scale]" >&2
+    echo "Usage: $0 <example.rt> <out.mp4|out.png|out.jpg> [width=360] [height=640] [fps=24] [--gpu] [--preview] [--still N] [--storyboard N] [--spp N] [--threads N] [--audio path] [--overlay-spec cues.json] [--first-light | --lookdev [--hero-frame N]] [--autofix] [--lint] [--qa] [--no-scale]" >&2
     exit 2
 }
 
@@ -50,11 +50,33 @@ AUTOFIX=0
 RUN_LINT=0
 STORYBOARD_N=0
 RUN_QA=0
+FIRST_LIGHT=0
+LOOKDEV=0
+USE_GPU="${AR_GPU:-0}"
+HERO_ARGS=()
 
 # Parse optional positional [width] [height] [fps] followed by flags
 POS_IDX=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --gpu)
+            USE_GPU=1
+            shift
+            ;;
+        --first-light)
+            FIRST_LIGHT=1
+            shift
+            ;;
+        --hero-frame)
+            [[ "${2:-}" =~ ^[0-9]+$ ]] || { echo 'error: --hero-frame needs a nonnegative index' >&2; exit 2; }
+            HERO_ARGS+=(--hero-frame "$2")
+            shift 2
+            ;;
+        --lookdev)
+            FIRST_LIGHT=1
+            LOOKDEV=1
+            shift
+            ;;
         --preview)
             PREVIEW=1
             WIDTH=180
@@ -120,6 +142,37 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if (( ${#HERO_ARGS[@]} && !LOOKDEV )); then
+    echo 'error: --hero-frame requires --lookdev' >&2
+    exit 2
+fi
+if (( FIRST_LIGHT )); then
+    if (( PREVIEW || STORYBOARD_N || STRIDE != 1 )); then
+        echo 'error: use --lookdev for proofs or --first-light for uninterrupted final frames' >&2
+        exit 2
+    fi
+    if (( POS_IDX == 0 )); then WIDTH=1080; HEIGHT=1920; fi
+    if (( WIDTH < 8 || HEIGHT < 8 || WIDTH % 2 || HEIGHT % 2 || POS_IDX == 1 )); then
+        echo 'error: supply both native dimensions as even numbers >= 8' >&2
+        exit 2
+    fi
+    if (( LOOKDEV )); then
+        [[ "$OUTPUT" == *.jpg && "$STILL_FRAME" == -1 ]] || { echo 'error: --lookdev expects an output.jpg' >&2; exit 2; }
+    elif [[ "$OUTPUT" == *.png ]]; then
+        if (( STILL_FRAME < 0 )); then STILL_FRAME=0; fi
+        if (( SPP < 8 )); then SPP=8; fi
+    elif [[ "$OUTPUT" != *.mp4 || "$STILL_FRAME" != -1 ]]; then
+        echo 'error: --first-light expects .mp4 or .png' >&2
+        exit 2
+    fi
+    if (( SPP < 4 )); then SPP=4; fi
+    for input in "$AUDIO_FILE" "$OVERLAY_SPEC"; do
+        [[ -z "$input" || -s "$input" ]] || { echo "error: missing input: $input" >&2; exit 2; }
+    done
+    NO_SCALE=1
+    RUN_QA=1
+fi
 
 [[ -f "$EXAMPLE" ]] || { echo "error: example not found: $EXAMPLE" >&2; exit 1; }
 [[ -x "$RATTLE_BIN" ]] || { echo "error: rattle binary not found: $RATTLE_BIN" >&2; exit 1; }
@@ -261,7 +314,37 @@ export AR_PREVIEW="$PREVIEW"
 export AR_FRAME="$STILL_FRAME"
 export AR_STRIDE="$STRIDE"
 
-if [[ "$STORYBOARD_N" -gt 0 ]]; then
+GPU_BIN="$REPO_ROOT/native/gpu/ar_gpu_render"
+if [[ "$USE_GPU" -eq 1 ]]; then
+    if [[ ! -x "$GPU_BIN" || "$REPO_ROOT/native/gpu/ar_gpu_render.c" -nt "$GPU_BIN" ]]; then
+        echo "[gpu] compiling native OpenCL renderer -> $GPU_BIN" >&2
+        gcc -O3 -Wall -o "$GPU_BIN" "$REPO_ROOT/native/gpu/ar_gpu_render.c" -lOpenCL -lm
+    fi
+fi
+
+run_stream() {
+    if [[ "$USE_GPU" -eq 1 ]]; then
+        AR_GPU_DUMP=1 "$BIN" | "$GPU_BIN"
+    else
+        "$BIN"
+    fi
+}
+
+if (( FIRST_LIGHT )); then
+    DESTINATION="$OUTPUT_ABS"
+    BOARD="${DESTINATION%.*}.review.jpg"
+    STAGE="$(mktemp -d "$(dirname "$DESTINATION")/.first-light-stage.XXXXXX")"
+    trap 'rm -f "$STAGE"/candidate.{mp4,png} "$STAGE"/candidate.raw_pre_overlay.{mp4,png}; rmdir "$STAGE" 2>/dev/null || true' EXIT
+    OUTPUT_ABS="$STAGE/candidate.${DESTINATION##*.}"
+    OPTIONS=("${HERO_ARGS[@]}")
+    if (( LOOKDEV )); then BOARD="$DESTINATION"; OPTIONS+=(--proof-only); fi
+    if [[ "$USE_GPU" -eq 1 ]]; then OPTIONS+=(--gpu); fi
+    if [[ -n "$AUDIO_FILE" ]]; then OPTIONS+=(--audio "$AUDIO_FILE"); fi
+    if [[ -n "$OVERLAY_SPEC" ]]; then OPTIONS+=(--cues "$OVERLAY_SPEC"); fi
+    python3 "$REPO_ROOT/tools/quality_render.py" "$BIN" "$EXAMPLE_ABS" "$OUTPUT_ABS" "$BOARD" \
+        "$WIDTH" "$HEIGHT" "$FPS" "$SPP" "$THREADS" --still "$STILL_FRAME" "${OPTIONS[@]}"
+    if (( LOOKDEV )); then exit 0; fi
+elif [[ "$STORYBOARD_N" -gt 0 ]]; then
     TOTAL_F="$(grep -Eo 'MOVIE_FRAMES[^=]*=\s*[0-9]+' "$EXAMPLE_ABS" | grep -Eo '[0-9]+' | head -n1 || true)"
     [[ -n "$TOTAL_F" && "$TOTAL_F" -gt 0 ]] || TOTAL_F=96
     SB_TMP="$(mktemp -d)"
@@ -276,7 +359,7 @@ if [[ "$STORYBOARD_N" -gt 0 ]]; then
         fi
         TSEC="$(python3 -c "print(f'{$FNUM / $FPS:.2f}s')")"
         FPNG="$SB_TMP/sb_${idx}.png"
-        AR_FRAME="$FNUM" "$BIN" | ffmpeg -v error -y -nostdin \
+        AR_FRAME="$FNUM" run_stream | ffmpeg -v error -y -nostdin \
             -f rawvideo -pix_fmt rgb24 -s "${WIDTH}x${HEIGHT}" -r "$FPS" -i - \
             -frames:v 1 "$FPNG"
         SB_FRAMES+=("$FPNG")
@@ -286,8 +369,8 @@ if [[ "$STORYBOARD_N" -gt 0 ]]; then
     rm -rf "$SB_TMP"
 elif [[ "$STILL_FRAME" -ge 0 || "$OUTPUT_ABS" == *.png ]]; then
     [[ "$STILL_FRAME" -ge 0 ]] || export AR_FRAME=0
-    echo "[render-still] frame=$AR_FRAME (${WIDTH}x${HEIGHT} @ ${SPP}spp) -> $OUTPUT_ABS" >&2
-    "$BIN" | ffmpeg -v error -y -nostdin \
+    echo "[render-still] frame=$AR_FRAME (${WIDTH}x${HEIGHT} @ ${SPP}spp, gpu=${USE_GPU}) -> $OUTPUT_ABS" >&2
+    run_stream | ffmpeg -v error -y -nostdin \
         -f rawvideo -pix_fmt rgb24 -s "${WIDTH}x${HEIGHT}" -r "$FPS" -i - \
         -frames:v 1 -vf "$VF_SCALE" "$OUTPUT_ABS"
 else
@@ -297,9 +380,9 @@ else
     fi
     PRESET="medium"
     [[ "$PREVIEW" -eq 1 ]] && PRESET="ultrafast"
-    echo "[render] streaming (${WIDTH}x${HEIGHT} @ ${SPP}spp, stride=${STRIDE}, threads=${THREADS}) -> $OUTPUT_ABS" >&2
+    echo "[render] streaming (${WIDTH}x${HEIGHT} @ ${SPP}spp, stride=${STRIDE}, threads=${THREADS}, gpu=${USE_GPU}) -> $OUTPUT_ABS" >&2
     if [[ -n "$AUDIO_FILE" && -f "$AUDIO_FILE" ]]; then
-        "$BIN" | ffmpeg -v error -y -nostdin \
+        run_stream | ffmpeg -v error -y -nostdin \
             -f rawvideo -pix_fmt rgb24 -s "${WIDTH}x${HEIGHT}" -r "$OUT_FPS" -i - \
             -i "$AUDIO_FILE" \
             -vf "$VF_SCALE" \
@@ -307,7 +390,7 @@ else
             -c:a aac -b:a 192k -shortest -movflags +faststart \
             "$OUTPUT_ABS"
     else
-        "$BIN" | ffmpeg -v error -y -nostdin \
+        run_stream | ffmpeg -v error -y -nostdin \
             -f rawvideo -pix_fmt rgb24 -s "${WIDTH}x${HEIGHT}" -r "$OUT_FPS" -i - \
             -vf "$VF_SCALE" \
             -c:v libx264 -preset "$PRESET" -crf 16 -pix_fmt yuv420p \
@@ -336,4 +419,11 @@ if [[ "$RUN_QA" -eq 1 && -f "$REPO_ROOT/tools/frame_qa.py" ]]; then
     python3 "$REPO_ROOT/tools/frame_qa.py" --check "$OUTPUT_ABS"
 fi
 
+if (( FIRST_LIGHT )); then
+    if [[ "$OUTPUT_ABS" == *.mp4 ]]; then
+        python3 "$REPO_ROOT/tools/quality_verify.py" "$OUTPUT_ABS" "${BOARD%.*}.json" "$AUDIO_FILE"
+    fi
+    mv -f "$OUTPUT_ABS" "$DESTINATION"
+    OUTPUT_ABS="$DESTINATION"
+fi
 echo "[done] $OUTPUT_ABS" >&2

@@ -1,0 +1,426 @@
+#![dialect(Rust)]
+// ============================================================================
+// ricks_char25d.rt — True @ricksclips3000 2.5D Character Engine (100% Pure Rattle!)
+//
+// Signature @ricksclips3000 visual language — ZERO ugly thick cylinder limbs,
+// ZERO static 1-frame PNG stickers, 100% live 24-fps 3D IK animation:
+//   - Flat-shaded 2-tone cel white cartoon head (shallow 2.5D ellipsoid + bold ink!)
+//   - Live projected expressive face (squinting toothy grin, talking lip-sync,
+//     blinks, shocked/angry brows) that naturally foreshortens as the head turns!
+//   - Sleek pure matte-black 3D IK stick arms & stick legs (r = 0.025m) + oval feet!
+//   - Crisp flat-shaded 2.5D wardrobe (neon hi-vis cop vest + peaked cap, superhero
+//     suit + emblem + cape, villain visor armor, colorful civilian tees/hoodies)!
+//   - Full 3D spatial depth: casts real shadows, sits in 3D cars/chairs, grips props!
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_capsule, add_cylinder, add_round_box, add_sphere, xf_at,
+};
+
+pub const RICKS_IDLE: i32 = 0;
+pub const RICKS_LEAN_TALK: i32 = 1;
+pub const RICKS_WALK: i32 = 2;
+pub const RICKS_WAVE_PANIC: i32 = 3;
+pub const RICKS_CHEER: i32 = 4;
+pub const RICKS_SIT_DRIVE: i32 = 5;
+pub const RICKS_HERO_SHIELD: i32 = 6;
+pub const RICKS_HERO_VICTORY: i32 = 7;
+pub const RICKS_VILLAIN_SHOOT: i32 = 8;
+pub const RICKS_HERO_DIVE: i32 = 9;
+pub const RICKS_HERO_LAND: i32 = 10;
+pub const RICKS_HERO_DODGE: i32 = 11;
+pub const RICKS_HERO_KICK: i32 = 12;
+pub const RICKS_HERO_WAVE: i32 = 13;
+pub const RICKS_VILLAIN_KNOCKED: i32 = 14;
+pub const RICKS_SPRINT_FLEE: i32 = 15;
+pub const RICKS_DUCK_COVER: i32 = 16;
+pub const RICKS_HIT_FALL: i32 = 17;
+
+pub const RICKS_MOOD_TENSE: i32 = 1;
+pub const RICKS_MOOD_GRIEF: i32 = 2;
+pub const RICKS_MOOD_SMILE: i32 = 3;
+pub const RICKS_MOOD_SHOCK: i32 = 4;
+pub const RICKS_MOOD_GRIN: i32 = 5; // Signature @ricksclips3000 ^ ^ squinting toothy grin!
+
+fn solve_ik(root: Vec3, target: Vec3, l1: f64, l2: f64, pole_hint: Vec3) -> Vec3 {
+    let diff = target.sub(root);
+    let mut d = diff.length();
+    let max_d = (l1 + l2) * 0.992;
+    let min_d = (l1 - l2).abs() + 0.02;
+    if d < min_d { d = min_d; }
+    if d > max_d { d = max_d; }
+    let fwd = if diff.length() > 1e-6 { diff.normalize() } else { Vec3::new(0.0, -1.0, 0.0) };
+    let p_perp = pole_hint.sub(fwd.scale(pole_hint.dot(fwd)));
+    let bend_dir = if p_perp.length() > 1e-5 { p_perp.normalize() } else { Vec3::new(0.0, 0.0, 1.0) };
+    let cos_a = (l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d);
+    let ca = if cos_a < -0.99 { -0.99 } else if cos_a > 0.99 { 0.99 } else { cos_a };
+    let sin_a = (1.0 - ca * ca).sqrt();
+    root.add(fwd.scale(l1 * ca)).add(bend_dir.scale(l1 * sin_a))
+}
+
+fn add_stick(scene: &mut Scene, a: Vec3, b: Vec3, rad: f64, mat: PBRMaterial) {
+    let d = b.sub(a);
+    let len = d.length();
+    if len < 1e-5 { return; }
+    let mid = a.add(b).scale(0.5);
+    let yaw = d.x.atan2(d.z);
+    let horiz = (d.x * d.x + d.z * d.z).sqrt();
+    let pitch = horiz.atan2(d.y);
+    add_capsule(scene, xf_at(mid, pitch, yaw, 0.0), rad, len, mat);
+}
+
+fn add_stick_limb(scene: &mut Scene, a: Vec3, mid: Vec3, b: Vec3, rad: f64, mat: PBRMaterial) {
+    add_stick(scene, a, mid, rad, mat);
+    add_stick(scene, mid, b, rad, mat);
+    add_sphere(scene, xf_at(mid, 0.0, 0.0, 0.0), rad * 1.02, Vec3::new(1.0, 1.0, 1.0), mat);
+}
+
+pub struct RicksSpec {
+    pub head_col: Color,
+    pub shirt_col: Color,
+    pub belt_col: Color,
+    pub hat_kind: i32, // 0=hair, 1=cop_cap, 2=hero_bangs, 3=villain_cyber_helmet, 4=baseball_cap
+    pub acc_kind: i32, // 0=none, 1=tie, 2=sunglasses, 3=backpack, 4=filming_phone
+    pub is_cop_vest: bool,
+    pub is_superhero: bool,
+    pub is_villain: bool,
+    pub scale: f64,
+}
+
+impl RicksSpec {
+    pub fn cop() -> RicksSpec {
+        RicksSpec {
+            head_col: Color::new(0.97, 0.97, 0.98),
+            shirt_col: Color::new(0.76, 0.96, 0.12),
+            belt_col: Color::new(0.12, 0.16, 0.28),
+            hat_kind: 1,
+            acc_kind: 0,
+            is_cop_vest: true,
+            is_superhero: false,
+            is_villain: false,
+            scale: 1.12,
+        }
+    }
+    pub fn superhero() -> RicksSpec {
+        RicksSpec {
+            head_col: Color::new(0.98, 0.95, 0.92),
+            shirt_col: Color::new(0.10, 0.34, 0.88),
+            belt_col: Color::new(0.88, 0.12, 0.14),
+            hat_kind: 2,
+            acc_kind: 0,
+            is_cop_vest: false,
+            is_superhero: true,
+            is_villain: false,
+            scale: 1.08,
+        }
+    }
+    pub fn villain() -> RicksSpec {
+        RicksSpec {
+            head_col: Color::new(0.16, 0.17, 0.21),
+            shirt_col: Color::new(0.12, 0.13, 0.17),
+            belt_col: Color::new(0.74, 0.10, 0.12),
+            hat_kind: 3,
+            acc_kind: 0,
+            is_cop_vest: false,
+            is_superhero: false,
+            is_villain: true,
+            scale: 1.06,
+        }
+    }
+    pub fn civilian(idx: i32) -> RicksSpec {
+        let c = idx % 6;
+        let col = if c == 0 { Color::new(0.90, 0.26, 0.24) }
+            else if c == 1 { Color::new(0.18, 0.64, 0.86) }
+            else if c == 2 { Color::new(0.96, 0.74, 0.16) }
+            else if c == 3 { Color::new(0.22, 0.74, 0.40) }
+            else if c == 4 { Color::new(0.68, 0.34, 0.86) }
+            else { Color::new(0.94, 0.50, 0.18) };
+        let hat = if idx % 4 == 0 { 4 } else { 0 };
+        let acc = idx % 5; // mix of ties, sunglasses, backpacks & filming phones!
+        RicksSpec {
+            head_col: Color::new(0.97, 0.97, 0.98),
+            shirt_col: col,
+            belt_col: Color::new(0.16, 0.18, 0.24),
+            hat_kind: hat,
+            acc_kind: acc,
+            is_cop_vest: false,
+            is_superhero: false,
+            is_villain: false,
+            scale: 0.94,
+        }
+    }
+}
+
+pub fn add_ricks_char25d(
+    scene: &mut Scene,
+    spec: RicksSpec,
+    pos: Vec3,
+    yaw: f64,
+    pose: i32,
+    t: f64,
+    mood: i32,
+    viseme: f64,
+    head_turn: f64,
+) {
+    let sc = spec.scale;
+    let cy = yaw.cos();
+    let sy = yaw.sin();
+    let fwd = Vec3::new(sy, 0.0, cy);
+    let rgt = Vec3::new(cy, 0.0, -sy);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+
+    // Pure matte black ink material for signature @ricksclips3000 stick arms, legs, hands & shoes!
+    let ink_m = PBRMaterial::new(Color::new(0.02, 0.02, 0.03)).with_toon_flat();
+    let white_m = PBRMaterial::new(Color::new(0.97, 0.97, 0.99)).with_toon_flat().with_ink_outline(0.36);
+    let shirt_m = PBRMaterial::new(spec.shirt_col).with_toon_flat().with_ink_outline(0.46);
+    let belt_m = PBRMaterial::new(spec.belt_col).with_toon_flat().with_ink_outline(0.42);
+    let gold_m = PBRMaterial::new(Color::new(0.98, 0.80, 0.16)).with_toon_flat().with_ink_outline(0.28);
+    let silver_m = PBRMaterial::new(Color::new(0.88, 0.91, 0.95)).with_toon_flat().with_ink_outline(0.22);
+    let cape_m = PBRMaterial::new(Color::new(0.88, 0.10, 0.12)).with_toon_flat().with_ink_outline(0.32);
+
+    // Natural auto-blink every ~3.2s
+    let blink = if ((t + pos.x * 0.9) % 3.2) > 3.07 { 1.0 } else { 0.0 };
+    let breathe = 0.015 * (t * 2.5).sin();
+    let walk_ph = if pose == RICKS_WALK { t * 6.5 }
+        else if pose == RICKS_SPRINT_FLEE { t * 14.5 }
+        else { 0.0 };
+    let hop = if pose == RICKS_CHEER { 0.14 * (t * 7.5 + pos.x).sin().abs() }
+        else if pose == RICKS_SPRINT_FLEE { 0.085 * walk_ph.sin().abs() }
+        else if pose == RICKS_WALK { 0.04 * walk_ph.sin().abs() }
+        else { 0.0 };
+
+    let base = pos.add(up.scale(hop));
+    let pelvis_y = if pose == RICKS_SIT_DRIVE { 0.42 * sc }
+        else if pose == RICKS_HERO_LAND { 0.38 * sc }
+        else if pose == RICKS_HERO_DODGE { 0.50 * sc }
+        else if pose == RICKS_DUCK_COVER { 0.28 * sc }
+        else if pose == RICKS_HIT_FALL { 0.16 * sc }
+        else { 0.62 * sc };
+    let pelvis = base.add(up.scale(pelvis_y));
+    let torso_lean: f64 = if pose == RICKS_HERO_DIVE { 0.85 }
+        else if pose == RICKS_HERO_LAND { 0.38 }
+        else if pose == RICKS_HERO_DODGE { -0.58 }
+        else if pose == RICKS_VILLAIN_KNOCKED { -0.75 }
+        else if pose == RICKS_SPRINT_FLEE { 0.34 }
+        else if pose == RICKS_DUCK_COVER { 0.52 }
+        else if pose == RICKS_HIT_FALL { 1.12 }
+        else { 0.0 };
+    let torso_c = pelvis.add(up.scale(0.32 * sc * torso_lean.cos() + breathe * 0.5)).add(fwd.scale(0.32 * sc * torso_lean.sin()));
+    let head_p = pelvis.add(up.scale(0.86 * sc * torso_lean.cos() + breathe)).add(fwd.scale(0.75 * sc * torso_lean.sin()));
+
+    // 1. SHALLOW 2.5D CARTOON TORSO (Flat-shaded vest/shirt + bold ink outline — ZERO blocky 3D cylinder!)
+    add_round_box(scene, xf_at(torso_c, torso_lean, yaw, 0.0), 0.40 * sc, 0.50 * sc, 0.14 * sc, 0.045 * sc, shirt_m);
+    add_round_box(scene, xf_at(pelvis.add(up.scale(0.05 * sc)), 0.0, yaw, 0.0), 0.41 * sc, 0.12 * sc, 0.15 * sc, 0.03 * sc, belt_m);
+
+    if spec.is_cop_vest {
+        // Signature hi-vis silver reflective stripes + brass belt buckle!
+        add_box(scene, xf_at(torso_c.add(up.scale(0.04 * sc)).add(fwd.scale(0.072 * sc)), 0.0, yaw, 0.0), 0.37 * sc, 0.055 * sc, 0.012 * sc, silver_m);
+        add_box(scene, xf_at(torso_c.add(up.scale(-0.08 * sc)).add(fwd.scale(0.072 * sc)), 0.0, yaw, 0.0), 0.37 * sc, 0.055 * sc, 0.012 * sc, silver_m);
+        add_box(scene, xf_at(torso_c.add(fwd.scale(0.075 * sc)), 0.0, yaw, 0.0), 0.018 * sc, 0.48 * sc, 0.010 * sc, ink_m);
+        add_box(scene, xf_at(pelvis.add(up.scale(0.05 * sc)).add(fwd.scale(0.078 * sc)), 0.0, yaw, 0.0), 0.08 * sc, 0.065 * sc, 0.015 * sc, gold_m);
+    } else if spec.is_superhero {
+        // Rich Superhero Costume: glowing golden emblem, shoulder clasps, utility belt + pouches,
+        // 3-segment billowing pleated crimson cape with golden hem trim!
+        let glow_emblem = PBRMaterial::new(Color::new(1.0, 0.84, 0.18)).with_emissive(Color::new(1.0, 0.80, 0.15), 2.8).with_toon_flat().with_ink_outline(0.32);
+        add_round_box(scene, xf_at(torso_c.add(up.scale(0.08 * sc)).add(fwd.scale(0.076 * sc)), torso_lean, yaw, 0.785), 0.16 * sc, 0.16 * sc, 0.022 * sc, 0.01 * sc, cape_m);
+        add_round_box(scene, xf_at(torso_c.add(up.scale(0.08 * sc)).add(fwd.scale(0.082 * sc)), torso_lean, yaw, 0.785), 0.12 * sc, 0.12 * sc, 0.020 * sc, 0.01 * sc, glow_emblem);
+        // Golden cape collar clasps + utility belt buckle & hip pouches!
+        add_sphere(scene, xf_at(torso_c.add(up.scale(0.21 * sc)).sub(rgt.scale(0.16 * sc)).add(fwd.scale(0.06 * sc)), 0.0, yaw, 0.0), 0.042 * sc, Vec3::new(1.0, 1.0, 0.7), gold_m);
+        add_sphere(scene, xf_at(torso_c.add(up.scale(0.21 * sc)).add(rgt.scale(0.16 * sc)).add(fwd.scale(0.06 * sc)), 0.0, yaw, 0.0), 0.042 * sc, Vec3::new(1.0, 1.0, 0.7), gold_m);
+        add_round_box(scene, xf_at(pelvis.add(up.scale(0.05 * sc)).add(fwd.scale(0.082 * sc)), 0.0, yaw, 0.0), 0.095 * sc, 0.075 * sc, 0.024 * sc, 0.01 * sc, gold_m);
+        add_round_box(scene, xf_at(pelvis.add(up.scale(0.05 * sc)).sub(rgt.scale(0.16 * sc)).add(fwd.scale(0.04 * sc)), 0.0, yaw, 0.0), 0.055 * sc, 0.075 * sc, 0.055 * sc, 0.01 * sc, gold_m);
+        add_round_box(scene, xf_at(pelvis.add(up.scale(0.05 * sc)).add(rgt.scale(0.16 * sc)).add(fwd.scale(0.04 * sc)), 0.0, yaw, 0.0), 0.055 * sc, 0.075 * sc, 0.055 * sc, 0.01 * sc, gold_m);
+        // 3-segment billowing layered crimson cape with golden bottom trim!
+        let mut cs = 0;
+        while cs < 3 {
+            let f = cs as f64;
+            let wave = 0.08 * (t * 7.5 - f * 1.1).sin();
+            let cp = torso_c.sub(fwd.scale((0.12 + f * 0.14) * sc)).add(up.scale((0.12 - f * 0.30) * sc)).add(rgt.scale(wave * (f + 1.0) * 0.5));
+            add_round_box(scene, xf_at(cp, 0.28 + f * 0.10, yaw + wave * 0.9, 0.0), (0.48 + f * 0.10) * sc, 0.34 * sc, 0.025 * sc, 0.01 * sc, cape_m);
+            if cs == 2 {
+                add_box(scene, xf_at(cp.add(up.scale(-0.16 * sc)), 0.48, yaw + wave * 0.9, 0.0), 0.68 * sc, 0.045 * sc, 0.028 * sc, gold_m);
+            }
+            cs += 1;
+        }
+    } else if spec.is_villain {
+        // Detailed Armored Villain: crimson shoulder pads, chest tactical ammo pouches, diagonal bandolier & flowing dark trench coat!
+        let coat_m = PBRMaterial::new(Color::new(0.08, 0.09, 0.12)).with_toon_flat().with_ink_outline(0.36);
+        add_round_box(scene, xf_at(torso_c.add(up.scale(0.18 * sc)).sub(rgt.scale(0.22 * sc)), torso_lean, yaw, 0.0), 0.12 * sc, 0.11 * sc, 0.17 * sc, 0.03 * sc, belt_m);
+        add_round_box(scene, xf_at(torso_c.add(up.scale(0.18 * sc)).add(rgt.scale(0.22 * sc)), torso_lean, yaw, 0.0), 0.12 * sc, 0.11 * sc, 0.17 * sc, 0.03 * sc, belt_m);
+        // Chest ammo pouches + diagonal metallic bandolier
+        add_round_box(scene, xf_at(torso_c.add(fwd.scale(0.080 * sc)).add(up.scale(-0.04 * sc)), torso_lean, yaw, 0.0), 0.34 * sc, 0.11 * sc, 0.04 * sc, 0.01 * sc, silver_m);
+        add_box(scene, xf_at(torso_c.add(fwd.scale(0.078 * sc)), torso_lean, yaw, 0.55), 0.46 * sc, 0.055 * sc, 0.02 * sc, belt_m);
+        // Flowing dark trench coat tail behind legs
+        let cw = 0.06 * (t * 6.0).sin();
+        add_round_box(scene, xf_at(pelvis.sub(fwd.scale(0.11 * sc)).add(up.scale(-0.18 * sc)), 0.16, yaw + cw, 0.0), 0.46 * sc, 0.52 * sc, 0.03 * sc, 0.01 * sc, coat_m);
+    } else {
+        // Civilian street accessories: necktie or backpack!
+        if spec.acc_kind == 1 {
+            add_box(scene, xf_at(torso_c.add(fwd.scale(0.076 * sc)).add(up.scale(0.02 * sc)), torso_lean, yaw, 0.0), 0.065 * sc, 0.32 * sc, 0.014 * sc, belt_m);
+        } else if spec.acc_kind == 3 {
+            let pack_m = PBRMaterial::new(Color::new(0.26, 0.22, 0.18)).with_toon_flat().with_ink_outline(0.32);
+            add_round_box(scene, xf_at(torso_c.sub(fwd.scale(0.11 * sc)), torso_lean, yaw, 0.0), 0.32 * sc, 0.38 * sc, 0.12 * sc, 0.04 * sc, pack_m);
+        }
+    }
+
+    // 2. SIGNATURE @ricksclips3000 2.5D ROUND CARTOON HEAD + LIVE BLINKING/GRINNING/TALKING FACE!
+    let hyaw = yaw + head_turn;
+    let h_fwd = Vec3::new(hyaw.sin(), 0.0, hyaw.cos());
+    let eye_c = if spec.hat_kind == 3 { Color::new(1.0, 0.14, 0.10) } else { Color::new(0.06, 0.06, 0.08) };
+    let eye_glow = if spec.hat_kind == 3 { 3.0 } else { 0.0 };
+    let head_m = PBRMaterial::new(spec.head_col)
+        .with_toon_flat()
+        .with_ink_outline(0.50)
+        .with_live_face(mood, viseme, blink, eye_c, eye_glow);
+    // Shallow 2.5D cartoon head (0.31m radius wide/tall, 0.20m deep -> crisp 2D look from front + solid in 3/4!)
+    add_sphere(scene, xf_at(head_p, 0.0, hyaw, 0.0), 0.30 * sc, Vec3::new(1.04, 1.00, 0.68), head_m);
+
+    // 2.5D Hats & Hair parented directly to the head bone!
+    if spec.hat_kind == 1 {
+        // Signature Police Peaked Cap (white crown + navy band + black visor + gold shield!)
+        let navy_m = PBRMaterial::new(Color::new(0.11, 0.16, 0.28)).with_toon_flat().with_ink_outline(0.32);
+        add_cylinder(scene, xf_at(head_p.add(up.scale(0.24 * sc)), 0.0, hyaw, 0.0), 0.31 * sc, 0.10 * sc, white_m);
+        add_cylinder(scene, xf_at(head_p.add(up.scale(0.17 * sc)), 0.0, hyaw, 0.0), 0.28 * sc, 0.065 * sc, navy_m);
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.135 * sc)).add(h_fwd.scale(0.16 * sc)), 0.12, hyaw, 0.0), 0.36 * sc, 0.032 * sc, 0.16 * sc, 0.01 * sc, ink_m);
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.23 * sc)).add(h_fwd.scale(0.28 * sc)), 0.0, hyaw, 0.785), 0.068 * sc, 0.068 * sc, 0.02 * sc, 0.01 * sc, gold_m);
+    } else if spec.hat_kind == 2 {
+        // Swept dynamic superhero hair volume + signature heroic forelock curl!
+        add_sphere(scene, xf_at(head_p.add(up.scale(0.13 * sc)).sub(h_fwd.scale(0.03 * sc)), 0.0, hyaw, 0.0), 0.305 * sc, Vec3::new(1.08, 0.78, 0.74), ink_m);
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.26 * sc)).add(h_fwd.scale(0.12 * sc)), -0.35, hyaw, 0.25), 0.14 * sc, 0.11 * sc, 0.18 * sc, 0.03 * sc, ink_m);
+    } else if spec.hat_kind == 3 {
+        // Cyber tactical helmet: dual-slit glowing crimson visor + side antenna + steel crest!
+        let visor_m = PBRMaterial::new(Color::new(1.0, 0.12, 0.08)).with_emissive(Color::new(1.0, 0.12, 0.08), 4.2).with_toon_flat();
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.04 * sc)).add(h_fwd.scale(0.19 * sc)), 0.0, hyaw, 0.0), 0.36 * sc, 0.078 * sc, 0.06 * sc, 0.015 * sc, visor_m);
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.28 * sc)), 0.0, hyaw, 0.0), 0.09 * sc, 0.08 * sc, 0.34 * sc, 0.02 * sc, silver_m);
+        add_cylinder(scene, xf_at(head_p.add(up.scale(0.26 * sc)).add(rgt.scale(0.26 * sc)), 0.0, hyaw, 0.0), 0.016 * sc, 0.26 * sc, silver_m);
+    } else if spec.hat_kind == 4 {
+        // Civilian baseball cap!
+        add_sphere(scene, xf_at(head_p.add(up.scale(0.16 * sc)), 0.0, hyaw, 0.0), 0.30 * sc, Vec3::new(1.04, 0.68, 0.72), shirt_m);
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.13 * sc)).add(h_fwd.scale(0.20 * sc)), 0.08, hyaw, 0.0), 0.32 * sc, 0.032 * sc, 0.18 * sc, 0.01 * sc, shirt_m);
+    } else {
+        // Crisp cartoon hair cap + optional cool sunglasses!
+        add_sphere(scene, xf_at(head_p.add(up.scale(0.13 * sc)).sub(h_fwd.scale(0.03 * sc)), 0.0, hyaw, 0.0), 0.29 * sc, Vec3::new(1.05, 0.72, 0.72), ink_m);
+    }
+    if spec.acc_kind == 2 && !spec.is_superhero && !spec.is_villain && !spec.is_cop_vest {
+        // Cool dark cartoon sunglasses!
+        add_round_box(scene, xf_at(head_p.add(up.scale(0.03 * sc)).add(h_fwd.scale(0.19 * sc)), 0.0, hyaw, 0.0), 0.32 * sc, 0.075 * sc, 0.04 * sc, 0.01 * sc, ink_m);
+    }
+
+    // 3. SIGNATURE @ricksclips3000 THIN BLACK INK STICK LEGS (3D IK!) + OVAL CARTOON FEET!
+    let r_stick = 0.026 * sc;
+    let hip_l = pelvis.sub(rgt.scale(0.11 * sc));
+    let hip_r = pelvis.add(rgt.scale(0.11 * sc));
+    let stride = if pose == RICKS_WALK { 0.24 * sc * walk_ph.sin() }
+        else if pose == RICKS_SPRINT_FLEE { 0.40 * sc * walk_ph.sin() }
+        else { 0.0 };
+    let foot_lift_l = if pose == RICKS_SPRINT_FLEE { 0.16 * sc * walk_ph.cos().max(0.0) } else { 0.0 };
+    let foot_lift_r = if pose == RICKS_SPRINT_FLEE { 0.16 * sc * (-walk_ph.cos()).max(0.0) } else { 0.0 };
+    let foot_l = if pose == RICKS_SIT_DRIVE {
+        pelvis.sub(rgt.scale(0.12 * sc)).add(fwd.scale(0.36 * sc)).add(up.scale(-0.34 * sc))
+    } else if pose == RICKS_HIT_FALL {
+        base.sub(rgt.scale(0.16 * sc)).sub(fwd.scale(0.52 * sc)).add(up.scale(0.06 * sc))
+    } else {
+        base.sub(rgt.scale(0.12 * sc)).add(fwd.scale(stride)).add(up.scale(0.035 * sc + foot_lift_l))
+    };
+    let foot_r = if pose == RICKS_SIT_DRIVE {
+        pelvis.add(rgt.scale(0.12 * sc)).add(fwd.scale(0.36 * sc)).add(up.scale(-0.34 * sc))
+    } else if pose == RICKS_HERO_KICK {
+        base.add(rgt.scale(0.18 * sc)).add(fwd.scale(0.55 * sc)).add(up.scale(1.15 * sc))
+    } else if pose == RICKS_HERO_DIVE {
+        pelvis.add(rgt.scale(0.14 * sc)).sub(fwd.scale(0.42 * sc)).add(up.scale(0.35 * sc))
+    } else if pose == RICKS_HIT_FALL {
+        base.add(rgt.scale(0.18 * sc)).sub(fwd.scale(0.36 * sc)).add(up.scale(0.05 * sc))
+    } else {
+        base.add(rgt.scale(0.12 * sc)).sub(fwd.scale(stride)).add(up.scale(0.035 * sc + foot_lift_r))
+    };
+    let knee_l = solve_ik(hip_l, foot_l, 0.31 * sc, 0.31 * sc, fwd);
+    let knee_r = solve_ik(hip_r, foot_r, 0.31 * sc, 0.31 * sc, fwd);
+    add_stick_limb(scene, hip_l, knee_l, foot_l, r_stick, ink_m);
+    add_stick_limb(scene, hip_r, knee_r, foot_r, r_stick, ink_m);
+    if spec.is_superhero {
+        // Iconic gold-cuffed red superhero boots!
+        add_round_box(scene, xf_at(foot_l.add(fwd.scale(0.04 * sc)), 0.0, yaw, 0.0), 0.10 * sc, 0.075 * sc, 0.18 * sc, 0.022 * sc, cape_m);
+        add_round_box(scene, xf_at(foot_r.add(fwd.scale(0.04 * sc)), 0.0, yaw, 0.0), 0.10 * sc, 0.075 * sc, 0.18 * sc, 0.022 * sc, cape_m);
+        add_sphere(scene, xf_at(foot_l.add(up.scale(0.12 * sc)), 0.0, yaw, 0.0), 0.048 * sc, Vec3::new(1.0, 0.45, 1.0), gold_m);
+        add_sphere(scene, xf_at(foot_r.add(up.scale(0.12 * sc)), 0.0, yaw, 0.0), 0.048 * sc, Vec3::new(1.0, 0.45, 1.0), gold_m);
+    } else {
+        add_round_box(scene, xf_at(foot_l.add(fwd.scale(0.035 * sc)), 0.0, yaw, 0.0), 0.085 * sc, 0.048 * sc, 0.145 * sc, 0.02 * sc, ink_m);
+        add_round_box(scene, xf_at(foot_r.add(fwd.scale(0.035 * sc)), 0.0, yaw, 0.0), 0.085 * sc, 0.048 * sc, 0.145 * sc, 0.02 * sc, ink_m);
+    }
+
+    // 4. SIGNATURE @ricksclips3000 THIN BLACK INK STICK ARMS (3D IK!)
+    let sh_l = torso_c.sub(rgt.scale(0.20 * sc)).add(up.scale(0.14 * sc));
+    let sh_r = torso_c.add(rgt.scale(0.20 * sc)).add(up.scale(0.14 * sc));
+    let mut hand_l = pelvis.sub(rgt.scale(0.22 * sc)).add(up.scale(0.08 * sc));
+    let mut hand_r = pelvis.add(rgt.scale(0.22 * sc)).add(up.scale(0.08 * sc));
+
+    if pose == RICKS_LEAN_TALK {
+        // Signature asymmetric @ricksclips3000 talking gesture!
+        let g = 0.07 * (t * 4.5).sin();
+        hand_l = torso_c.sub(rgt.scale(0.36 * sc)).add(fwd.scale(0.14 * sc)).add(up.scale(0.04 * sc + g));
+        hand_r = pelvis.add(rgt.scale(0.22 * sc)).add(up.scale(0.08 * sc));
+    } else if pose == RICKS_WAVE_PANIC || pose == RICKS_CHEER {
+        let w = 0.12 * (t * 9.0 + pos.x).sin();
+        hand_l = sh_l.sub(rgt.scale(0.18 * sc + w * 0.4)).add(up.scale(0.38 * sc + w * 0.3));
+        hand_r = sh_r.add(rgt.scale(0.18 * sc - w * 0.4)).add(up.scale(0.38 * sc - w * 0.3));
+    } else if pose == RICKS_SIT_DRIVE {
+        hand_l = torso_c.sub(rgt.scale(0.14 * sc)).add(fwd.scale(0.36 * sc)).add(up.scale(0.04 * sc));
+        hand_r = torso_c.add(rgt.scale(0.14 * sc)).add(fwd.scale(0.36 * sc)).add(up.scale(0.04 * sc));
+    } else if pose == RICKS_HERO_SHIELD {
+        hand_l = torso_c.sub(rgt.scale(0.06 * sc)).add(fwd.scale(0.38 * sc)).add(up.scale(0.12 * sc));
+        hand_r = torso_c.add(rgt.scale(0.08 * sc)).add(fwd.scale(0.40 * sc)).add(up.scale(0.06 * sc));
+    } else if pose == RICKS_HERO_LAND {
+        hand_r = base.add(rgt.scale(0.18 * sc)).add(fwd.scale(0.35 * sc)).add(up.scale(0.04 * sc));
+        hand_l = torso_c.sub(rgt.scale(0.38 * sc)).sub(fwd.scale(0.15 * sc)).add(up.scale(0.16 * sc));
+    } else if pose == RICKS_HERO_DIVE || pose == RICKS_HERO_WAVE {
+        hand_l = torso_c.sub(rgt.scale(0.14 * sc)).add(fwd.scale(0.46 * sc)).add(up.scale(0.06 * sc));
+        hand_r = torso_c.add(rgt.scale(0.14 * sc)).add(fwd.scale(0.46 * sc)).add(up.scale(0.06 * sc));
+    } else if pose == RICKS_HERO_DODGE || pose == RICKS_HERO_KICK {
+        hand_l = torso_c.sub(rgt.scale(0.44 * sc)).add(up.scale(0.10 * sc));
+        hand_r = torso_c.add(rgt.scale(0.44 * sc)).add(up.scale(0.14 * sc));
+    } else if pose == RICKS_VILLAIN_SHOOT {
+        hand_r = torso_c.add(rgt.scale(0.10 * sc)).add(fwd.scale(0.34 * sc));
+        hand_l = torso_c.add(rgt.scale(0.04 * sc)).add(fwd.scale(0.50 * sc));
+    } else if pose == RICKS_VILLAIN_KNOCKED {
+        hand_l = sh_l.sub(rgt.scale(0.32 * sc)).add(up.scale(0.36 * sc));
+        hand_r = sh_r.add(rgt.scale(0.32 * sc)).add(up.scale(0.36 * sc));
+    } else if pose == RICKS_SPRINT_FLEE {
+        // Frantic sprinting arms pumping & flailing in panic!
+        let pump = 0.26 * sc * walk_ph.sin();
+        hand_l = torso_c.sub(rgt.scale(0.28 * sc)).add(fwd.scale(-pump + 0.08 * sc)).add(up.scale(0.18 * sc + 0.08 * sc * walk_ph.cos().abs()));
+        hand_r = torso_c.add(rgt.scale(0.28 * sc)).add(fwd.scale(pump + 0.08 * sc)).add(up.scale(0.18 * sc + 0.08 * sc * walk_ph.cos().abs()));
+    } else if pose == RICKS_DUCK_COVER {
+        // Crouched low with BOTH hands shielding head!
+        hand_l = head_p.sub(rgt.scale(0.22 * sc)).add(up.scale(0.18 * sc));
+        hand_r = head_p.add(rgt.scale(0.22 * sc)).add(up.scale(0.18 * sc));
+    } else if pose == RICKS_HIT_FALL {
+        // Stumbled/grazed on ground: left hand clutching chest/shoulder, right hand braced on asphalt!
+        hand_l = torso_c.add(rgt.scale(0.04 * sc)).add(fwd.scale(0.12 * sc)).add(up.scale(0.08 * sc));
+        hand_r = base.add(rgt.scale(0.26 * sc)).add(fwd.scale(0.34 * sc)).add(up.scale(0.04 * sc));
+    }
+    let el_l = solve_ik(sh_l, hand_l, 0.26 * sc, 0.26 * sc, rgt.scale(-1.0).sub(fwd.scale(0.3)));
+    let el_r = solve_ik(sh_r, hand_r, 0.26 * sc, 0.26 * sc, rgt.sub(fwd.scale(0.3)));
+    add_stick_limb(scene, sh_l, el_l, hand_l, r_stick, ink_m);
+    add_stick_limb(scene, sh_r, el_r, hand_r, r_stick, ink_m);
+    if spec.is_superhero {
+        // Red heroic gauntlet fists + golden energy aura during shield/wave!
+        add_sphere(scene, xf_at(hand_l, 0.0, 0.0, 0.0), r_stick * 1.85, Vec3::new(1.0, 1.0, 1.0), cape_m);
+        add_sphere(scene, xf_at(hand_r, 0.0, 0.0, 0.0), r_stick * 1.85, Vec3::new(1.0, 1.0, 1.0), cape_m);
+        if pose == RICKS_HERO_SHIELD || pose == RICKS_HERO_WAVE {
+            let aura_m = PBRMaterial::new(Color::new(1.0, 0.86, 0.25)).with_emissive(Color::new(1.0, 0.80, 0.18), 5.0);
+            add_sphere(scene, xf_at(hand_l, 0.0, 0.0, 0.0), 0.085 * sc, Vec3::new(1.0, 1.0, 1.0), aura_m);
+            add_sphere(scene, xf_at(hand_r, 0.0, 0.0, 0.0), 0.085 * sc, Vec3::new(1.0, 1.0, 1.0), aura_m);
+        }
+    } else {
+        add_sphere(scene, xf_at(hand_l, 0.0, 0.0, 0.0), r_stick * 1.45, Vec3::new(1.0, 1.0, 1.0), ink_m);
+        add_sphere(scene, xf_at(hand_r, 0.0, 0.0, 0.0), r_stick * 1.45, Vec3::new(1.0, 1.0, 1.0), ink_m);
+        if spec.acc_kind == 4 && pose == RICKS_CHEER {
+            // Civilian holding up glowing smartphone filming the superhero!
+            let ph_m = PBRMaterial::new(Color::new(0.65, 0.88, 1.0)).with_emissive(Color::new(0.55, 0.82, 1.0), 2.2);
+            add_round_box(scene, xf_at(hand_r.add(up.scale(0.06 * sc)), 0.0, yaw, 0.0), 0.06 * sc, 0.11 * sc, 0.016 * sc, 0.004 * sc, ph_m);
+        }
+    }
+
+    scene.add_ao_blob(Vec3::new(pos.x, pos.y + 0.01, pos.z), 0.36 * sc, 0.24 * sc, 0.65);
+}

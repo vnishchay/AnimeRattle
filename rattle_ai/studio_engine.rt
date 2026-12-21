@@ -298,6 +298,7 @@ pub struct PBRMaterial {
     pub face_blink: f64,
     pub face_eye_col: Color,
     pub face_glow_eyes: f64,
+    pub toon_flat: bool,
 }
 
 pub const TEX_MAP_UV: u32 = 0;
@@ -329,7 +330,13 @@ impl PBRMaterial {
             face_blink: 0.0,
             face_eye_col: Color::new(0.08, 0.06, 0.05),
             face_glow_eyes: 0.0,
+            toon_flat: false,
         }
+    }
+    pub fn with_toon_flat(self) -> PBRMaterial {
+        let mut m = self;
+        m.toon_flat = true;
+        m
     }
     pub fn with_ink_outline(self, width: f64) -> PBRMaterial {
         let mut m = self;
@@ -2122,6 +2129,9 @@ pub struct Scene {
     pub xf_stack: Vec<Xform>,
     pub xf_scale_stack: Vec<f64>,
     pub textures: Vec<Texture2D>,
+    pub tex_paths: Vec<String>,
+    pub obj_proto_paths: Vec<String>,
+    pub obj_proto_ids: Vec<usize>,
     pub sprites: Vec<Sprite2D>,
     pub fluid_blobs: Vec<FluidBlob>,
     pub fluid_mat: PBRMaterial,
@@ -2179,6 +2189,9 @@ impl Scene {
             xf_stack: Vec::new(),
             xf_scale_stack: Vec::new(),
             textures: Vec::new(),
+            tex_paths: Vec::new(),
+            obj_proto_paths: Vec::new(),
+            obj_proto_ids: Vec::new(),
             sprites: Vec::new(),
             fluid_blobs: Vec::new(),
             fluid_mat: PBRMaterial::glass(Color::new(0.22, 0.78, 0.96), 1.333),
@@ -2305,6 +2318,13 @@ impl Scene {
         self.lamp_enabled = true;
     }
     pub fn load_texture(&mut self, path: &str) -> i32 {
+        let mut ti = 0usize;
+        while ti < self.tex_paths.len() {
+            if self.tex_paths[ti].as_str() == path {
+                return ti as i32;
+            }
+            ti += 1;
+        }
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(_) => return -1,
@@ -2319,6 +2339,7 @@ impl Scene {
         }
         let id = self.textures.len() as i32;
         self.textures.push(tex);
+        self.tex_paths.push(String::from(path));
         id
     }
     pub fn add_sprite2d(
@@ -2333,20 +2354,37 @@ impl Scene {
         if tex_id < 0 || (tex_id as usize) >= self.textures.len() {
             return;
         }
+        let mut w_anchor = anchor;
+        let mut w_w = width;
+        let mut w_h = height;
+        if self.xf_stack.len() > 0 {
+            let p = self.current_transform();
+            let s = self.current_scale();
+            w_anchor = p.pos.add(p.rot.mul_vec(anchor.scale(s)));
+            w_w = width * s;
+            w_h = height * s;
+        }
         self.sprites.push(Sprite2D {
-            anchor: anchor,
-            width: width,
-            height: height,
+            anchor: w_anchor,
+            width: w_w,
+            height: w_h,
             tex_id: tex_id as usize,
             yaw: yaw,
             billboard: billboard,
             unlit: false,
         });
     }
-    pub fn load_obj_mtl(&mut self, obj_path: &str, scale: f64, offset: Vec3, yaw: f64) {
+    pub fn register_obj_mtl(&mut self, obj_path: &str) -> i32 {
+        let mut pi = 0usize;
+        while pi < self.obj_proto_paths.len() {
+            if self.obj_proto_paths[pi].as_str() == obj_path {
+                return self.obj_proto_ids[pi] as i32;
+            }
+            pi += 1;
+        }
         let src = match std::fs::read_to_string(obj_path) {
             Ok(s) => s,
-            Err(_) => return,
+            Err(_) => return -1,
         };
         let dir = path_dir_prefix(obj_path);
         let bytes = src.as_bytes();
@@ -2506,7 +2544,7 @@ impl Scene {
             }
         }
         if ri0.len() == 0 {
-            return;
+            return -1;
         }
         let mut smooth: Vec<Vec3> = Vec::with_capacity(positions.len());
         let mut s = 0usize;
@@ -2525,20 +2563,19 @@ impl Scene {
             smooth[ri2[r]] = smooth[ri2[r]].add(fnorm);
             r += 1;
         }
-        let rot = Mat3::rot_y(yaw);
         let default_mat = PBRMaterial::new(Color::new(0.8, 0.8, 0.8));
         let mut tris: Vec<Tri> = Vec::with_capacity(ri0.len());
         r = 0usize;
         while r < ri0.len() {
-            let v0 = rot.mul_vec(positions[ri0[r]].scale(scale)).add(offset);
-            let v1 = rot.mul_vec(positions[ri1[r]].scale(scale)).add(offset);
-            let v2 = rot.mul_vec(positions[ri2[r]].scale(scale)).add(offset);
+            let v0 = positions[ri0[r]];
+            let v1 = positions[ri1[r]];
+            let v2 = positions[ri2[r]];
             let ln0 = if rn0[r] >= 0 { normals[rn0[r] as usize] } else { smooth[ri0[r]] };
             let ln1 = if rn1[r] >= 0 { normals[rn1[r] as usize] } else { smooth[ri1[r]] };
             let ln2 = if rn2[r] >= 0 { normals[rn2[r] as usize] } else { smooth[ri2[r]] };
-            let n0 = rot.mul_vec(ln0).normalize();
-            let n1 = rot.mul_vec(ln1).normalize();
-            let n2 = rot.mul_vec(ln2).normalize();
+            let n0 = ln0.normalize();
+            let n1 = ln1.normalize();
+            let n2 = ln2.normalize();
             let uv0 = if rt0[r] >= 0 { uvs[rt0[r] as usize] } else { (0.0, 0.0) };
             let uv1 = if rt1[r] >= 0 { uvs[rt1[r] as usize] } else { (0.0, 0.0) };
             let uv2 = if rt2[r] >= 0 { uvs[rt2[r] as usize] } else { (0.0, 0.0) };
@@ -2553,7 +2590,20 @@ impl Scene {
             });
             r += 1;
         }
-        self.add_trimesh(TriMesh { tris: tris });
+        let pid = self.register_trimesh(TriMesh { tris: tris });
+        self.obj_proto_paths.push(String::from(obj_path));
+        self.obj_proto_ids.push(pid);
+        pid as i32
+    }
+    pub fn add_obj_instance(&mut self, proto_id: i32, scale: f64, offset: Vec3, yaw: f64) {
+        if proto_id < 0 {
+            return;
+        }
+        self.add_mesh_instance(proto_id as usize, xf_at(offset, 0.0, yaw, 0.0), Vec3::new(scale, scale, scale));
+    }
+    pub fn load_obj_mtl(&mut self, obj_path: &str, scale: f64, offset: Vec3, yaw: f64) {
+        let pid = self.register_obj_mtl(obj_path);
+        self.add_obj_instance(pid, scale, offset, yaw);
     }
     pub fn add_mesh(&mut self, m: Mesh) {
         if self.xf_stack.len() == 0 {
@@ -2799,7 +2849,18 @@ impl Scene {
         });
     }
     pub fn add_ao_blob(&mut self, pos: Vec3, rx: f64, rz: f64, strength: f64) {
-        self.ao_blobs.push(ContactAO { pos: pos, rx: rx, rz: rz, strength: strength });
+        if self.xf_stack.len() == 0 {
+            self.ao_blobs.push(ContactAO { pos: pos, rx: rx, rz: rz, strength: strength });
+            return;
+        }
+        let p = self.current_transform();
+        let s = self.current_scale();
+        self.ao_blobs.push(ContactAO {
+            pos: p.pos.add(p.rot.mul_vec(pos.scale(s))),
+            rx: rx * s,
+            rz: rz * s,
+            strength: strength,
+        });
     }
     pub fn set_fluid_material(&mut self, mat: PBRMaterial, smooth_k: f64) {
         self.fluid_mat = mat;
@@ -6356,7 +6417,20 @@ fn shade_depth(
             0.96 + 0.04 * sun_rgb.g,
             0.96 + 0.04 * sun_rgb.b,
         );
-        return sc.mul(tint).scale(k);
+        let mut out_c = sc.mul(tint).scale(k);
+        // Accumulate scene PointLights (torches, streetlamps, muzzle flashes!)
+        let mut li = 0usize;
+        while li < scene.point_lights.len() {
+            let lp = scene.point_lights[li];
+            let tol = lp.position.sub(p);
+            let d2 = tol.dot(tol);
+            if d2 > 0.0001 {
+                let att = 1.0 / (1.0 + 0.40 * d2);
+                out_c = out_c.add(sc.mul(lp.color).scale(lp.intensity * att * 0.22));
+            }
+            li += 1;
+        }
+        return apply_fog_scene(scene, out_c, ro, rd, hit.t);
     }
     if hit.is_sign {
         let s = scene.signs[hit.sign_index];
@@ -6499,21 +6573,28 @@ fn shade_depth(
             let fy = qn.y;
             let ink_c = Color::new(0.015, 0.015, 0.022);
             let wht_c = Color::new(0.95, 0.96, 0.98);
-            // Eyebrows
+            // Eyebrows (bold @ricksclips3000 stroke weight!)
             let ax = fx.abs();
-            let brow_tilt = if base_mat.face_mood == 1 { -0.22 * (ax - 0.28) }
-                else if base_mat.face_mood == 2 { 0.24 * (ax - 0.28) }
+            let brow_tilt = if base_mat.face_mood == 1 { -0.22 * (ax - 0.30) }
+                else if base_mat.face_mood == 2 { 0.24 * (ax - 0.30) }
                 else if base_mat.face_mood == 4 { 0.08 }
-                else { -0.06 * (ax - 0.28) };
-            let brow_y = 0.29 + brow_tilt;
-            if ax > 0.11 && ax < 0.48 && (fy - brow_y).abs() < 0.042 {
+                else { -0.08 * (ax - 0.30) };
+            let brow_y = 0.32 + brow_tilt;
+            if ax > 0.10 && ax < 0.54 && (fy - brow_y).abs() < 0.056 {
                 mat.albedo = ink_c;
             }
-            // Eyes (symmetric left/right at x = +-0.27, y = 0.11)
-            let ex = ax - 0.27;
+            // Eyes (symmetric left/right at x = +-0.30, y = 0.11)
+            // mood 5 = RicksClips signature squinting laughing (^ ^) + big toothy grin!
+            let ex = ax - 0.30;
             let ey = fy - 0.11;
             if base_mat.face_blink > 0.5 {
-                if ex.abs() < 0.14 && ey.abs() < 0.026 {
+                if ex.abs() < 0.17 && ey.abs() < 0.032 {
+                    mat.albedo = ink_c;
+                }
+            } else if base_mat.face_mood == 5 {
+                // Signature @ricksclips3000 laughing squinting eyes (^ ^)
+                let arc_y = 0.11 + 0.055 - 2.2 * ex * ex;
+                if ex.abs() < 0.18 && (fy - arc_y).abs() < 0.038 {
                     mat.albedo = ink_c;
                 }
             } else {
@@ -6543,29 +6624,46 @@ fn shade_depth(
                     }
                 }
             }
-            // Subtle nose bridge line
-            if fx.abs() < 0.022 && fy > -0.14 && fy < 0.02 {
+            // Subtle nose bridge line (omitted for clean RicksClips grin style)
+            if base_mat.face_mood != 5 && fx.abs() < 0.022 && fy > -0.14 && fy < 0.02 {
                 mat.albedo = mat.albedo.scale(0.45);
             }
-            // Live audio-driven lip-sync mouth (viseme 0.0 = closed/smile -> 1.0 = open speaking!)
+            // Live audio-driven lip-sync mouth (or RicksClips big white toothy grin!)
             let my = fy + 0.28;
-            let open_h = 0.024 + 0.095 * clamp01(base_mat.face_viseme);
-            let smile_k = if base_mat.face_mood == 3 { 0.22 * fx * fx }
-                else if base_mat.face_mood == 2 { -0.24 * fx * fx }
-                else { 0.04 * fx * fx };
-            let mcy = my - smile_k;
-            let mr = (fx * fx) / (0.21 * 0.21) + (mcy * mcy) / (open_h * open_h);
-            if mr < 1.28 && mr >= 0.85 {
-                mat.albedo = ink_c;
-            } else if mr < 0.85 {
-                if base_mat.face_viseme > 0.18 {
-                    if mcy > open_h * 0.15 {
-                        mat.albedo = wht_c; // upper teeth
-                    } else {
-                        mat.albedo = Color::new(0.28, 0.06, 0.08); // mouth interior
-                    }
-                } else {
+            if base_mat.face_mood == 5 {
+                // Big bold D-shaped white toothy grin with vertical tooth dividers!
+                let gx = fx / 0.40;
+                let gy = (fy + 0.16) / 0.24;
+                let in_d = fy <= -0.15 && (gx * gx + gy * gy) <= 1.0;
+                let on_top = (fy + 0.15).abs() < 0.034 && fx.abs() <= 0.40;
+                let on_rim = fy <= -0.15 && (gx * gx + gy * gy) <= 1.28 && (gx * gx + gy * gy) >= 0.80;
+                if on_top || on_rim {
                     mat.albedo = ink_c;
+                } else if in_d {
+                    mat.albedo = wht_c;
+                    if (fx.abs() < 0.018) || ((fx.abs() - 0.18).abs() < 0.018) || ((fy + 0.26).abs() < 0.016) {
+                        mat.albedo = ink_c;
+                    }
+                }
+            } else {
+                let open_h = 0.024 + 0.095 * clamp01(base_mat.face_viseme);
+                let smile_k = if base_mat.face_mood == 3 { 0.22 * fx * fx }
+                    else if base_mat.face_mood == 2 { -0.24 * fx * fx }
+                    else { 0.04 * fx * fx };
+                let mcy = my - smile_k;
+                let mr = (fx * fx) / (0.21 * 0.21) + (mcy * mcy) / (open_h * open_h);
+                if mr < 1.28 && mr >= 0.85 {
+                    mat.albedo = ink_c;
+                } else if mr < 0.85 {
+                    if base_mat.face_viseme > 0.18 {
+                        if mcy > open_h * 0.15 {
+                            mat.albedo = wht_c;
+                        } else {
+                            mat.albedo = Color::new(0.28, 0.06, 0.08);
+                        }
+                    } else {
+                        mat.albedo = ink_c;
+                    }
                 }
             }
         }
@@ -6676,6 +6774,13 @@ fn shade_depth(
     let rim_col = sky_rim.mix(warm_rim, rim_k);
     let rim_strength = (fres6 * 0.14 + fres3 * 0.010) * (0.45 + 0.55 * ao) * surf_k;
     col = col.add(rim_col.scale(rim_strength));
+
+    // Crisp 2-tone flat cel shading for @ricksclips3000 2.5D characters (ZERO plastic 3D glare!)
+    if mat.toon_flat {
+        let ndl = n.dot(sun_dir);
+        let cel = if ndl > 0.10 { 1.02 } else { 0.78 };
+        col = mat.albedo.scale(cel).add(mat.emissive.scale(mat.emissive_strength));
+    }
 
     // Crisp grazing-angle comic ink silhouette outline for 2.5D-in-3D Actor25D!
     if mat.ink_outline > 0.0 && ndv < mat.ink_outline {
@@ -7523,6 +7628,7 @@ pub struct RenderConfig {
     pub threads: usize,
     pub still_frame: i32,
     pub stride: usize,
+    pub gpu_dump: bool,
 }
 
 pub fn runtime_render_config(default_threads: usize) -> RenderConfig {
@@ -7538,6 +7644,7 @@ pub fn runtime_render_config(default_threads: usize) -> RenderConfig {
     let th = env_usize(b"AR_THREADS", default_threads);
     let still = env_i32(b"AR_FRAME", -1);
     let stride = env_usize(b"AR_STRIDE", def_stride);
+    let gpu_dump = env_usize(b"AR_GPU_DUMP", 0) > 0;
     RenderConfig {
         width: if w > 0 { w } else { WIDTH },
         height: if h > 0 { h } else { HEIGHT },
@@ -7546,7 +7653,236 @@ pub fn runtime_render_config(default_threads: usize) -> RenderConfig {
         threads: if th > 0 { th } else { 1 },
         still_frame: still,
         stride: if stride > 0 { stride } else { 1 },
+        gpu_dump: gpu_dump,
     }
+}
+
+fn push_u32(buf: &mut Vec<u8>, v: u32) {
+    let b = v.to_le_bytes();
+    buf.push(b[0]); buf.push(b[1]); buf.push(b[2]); buf.push(b[3]);
+}
+
+fn push_i32(buf: &mut Vec<u8>, v: i32) {
+    let b = v.to_le_bytes();
+    buf.push(b[0]); buf.push(b[1]); buf.push(b[2]); buf.push(b[3]);
+}
+
+fn push_f32(buf: &mut Vec<u8>, v: f64) {
+    let f = v as f32;
+    push_u32(buf, f.to_bits());
+}
+
+fn push_v3(buf: &mut Vec<u8>, v: Vec3) {
+    push_f32(buf, v.x);
+    push_f32(buf, v.y);
+    push_f32(buf, v.z);
+}
+
+fn push_col(buf: &mut Vec<u8>, c: Color) {
+    push_f32(buf, c.r);
+    push_f32(buf, c.g);
+    push_f32(buf, c.b);
+}
+
+fn push_gpu_mat(buf: &mut Vec<u8>, m: &PBRMaterial) {
+    // 112 bytes (7 x float4/int4, 16-byte aligned)
+    push_col(buf, m.albedo); push_f32(buf, m.roughness);
+    push_col(buf, m.emissive); push_f32(buf, m.emissive_strength);
+    push_f32(buf, m.metalness); push_f32(buf, m.transmission); push_f32(buf, m.ior); push_f32(buf, m.opacity);
+    push_f32(buf, m.vol_falloff); push_f32(buf, m.bump_strength); push_f32(buf, m.uv_scale); push_f32(buf, m.ink_outline);
+    push_col(buf, m.face_eye_col); push_f32(buf, m.face_glow_eyes);
+    push_f32(buf, m.face_viseme); push_f32(buf, m.face_blink); push_f32(buf, m.water_wave); push_f32(buf, 0.0);
+    push_i32(buf, m.tex_id);
+    push_i32(buf, m.face_mood);
+    push_u32(buf, m.pattern);
+    let flags: u32 = (m.blend_mode & 0xF)
+        | ((m.tex_mapping & 0xF) << 4)
+        | (if m.toon_flat { 1u32 << 8 } else { 0u32 });
+    push_u32(buf, flags);
+}
+
+fn push_gpu_tri(buf: &mut Vec<u8>, tr: &Tri) {
+    // 208 bytes (6 x float4 + GpuMat 112B)
+    push_v3(buf, tr.v0); push_f32(buf, tr.u0);
+    push_v3(buf, tr.v1); push_f32(buf, tr.v0_uv);
+    push_v3(buf, tr.v2); push_f32(buf, tr.u1);
+    push_v3(buf, tr.n0); push_f32(buf, tr.v1_uv);
+    push_v3(buf, tr.n1); push_f32(buf, tr.u2);
+    push_v3(buf, tr.n2); push_f32(buf, tr.v2_uv);
+    push_gpu_mat(buf, &tr.mat);
+}
+
+fn write_gpu_frame(
+    scene: &Scene,
+    cam: &Camera,
+    w: usize,
+    h: usize,
+    spp: usize,
+    send_static: bool,
+    out: &mut io::Stdout,
+) {
+    let mut buf: Vec<u8> = Vec::with_capacity(65536);
+    let mut n_direct_tris: usize = 0;
+    let mut ti = 0usize;
+    while ti < scene.trimeshes.len() {
+        n_direct_tris += scene.trimeshes[ti].tris.len();
+        ti += 1;
+    }
+
+    // 1. Header (16 x u32 = 64 bytes)
+    push_u32(&mut buf, 0x50475241); // "ARGP"
+    push_u32(&mut buf, 1);          // version 1
+    push_u32(&mut buf, w as u32);
+    push_u32(&mut buf, h as u32);
+    push_u32(&mut buf, spp as u32);
+    push_u32(&mut buf, if send_static { 1 } else { 0 });
+    push_u32(&mut buf, scene.meshes.len() as u32);
+    push_u32(&mut buf, scene.mesh_instances.len() as u32);
+    push_u32(&mut buf, n_direct_tris as u32);
+    push_u32(&mut buf, scene.point_lights.len() as u32);
+    push_u32(&mut buf, scene.ao_blobs.len() as u32);
+    push_u32(&mut buf, scene.textures.len() as u32);
+    push_u32(&mut buf, scene.proto_meshes.len() as u32);
+    push_u32(&mut buf, scene.sky_preset);
+    push_i32(&mut buf, scene.sky_tex);
+    push_u32(&mut buf, if scene.fog_use_custom_color { 1 } else { 0 });
+
+    // 2. Camera (12 x f32 = 48 bytes)
+    push_v3(&mut buf, cam.position);
+    push_v3(&mut buf, cam.target);
+    push_f32(&mut buf, cam.fov);
+    push_f32(&mut buf, cam.aspect);
+    push_f32(&mut buf, cam.roll);
+    push_f32(&mut buf, cam.aperture);
+    push_f32(&mut buf, cam.focus_dist);
+    push_f32(&mut buf, 0.0);
+
+    // 3. Environment (40 x f32 = 160 bytes)
+    push_v3(&mut buf, scene.sun.direction);
+    push_col(&mut buf, scene.sun.color);
+    push_f32(&mut buf, scene.sun.intensity);
+    push_f32(&mut buf, scene.sun_softness);
+    push_v3(&mut buf, scene.rim.direction);
+    push_col(&mut buf, scene.rim.color);
+    push_f32(&mut buf, scene.rim.intensity);
+    push_f32(&mut buf, scene.sky_tex_exposure);
+    push_col(&mut buf, scene.ambient_sky);
+    push_col(&mut buf, scene.ambient_ground);
+    push_col(&mut buf, scene.sky_horizon);
+    push_col(&mut buf, scene.sky_zenith);
+    push_f32(&mut buf, scene.fog_density);
+    push_f32(&mut buf, scene.fog_height_falloff);
+    push_f32(&mut buf, scene.fog_base_height);
+    push_f32(&mut buf, scene.aerial_perspective);
+    push_col(&mut buf, scene.fog_color);
+    push_f32(&mut buf, scene.bloom_strength);
+    push_f32(&mut buf, scene.bloom_threshold);
+    push_f32(&mut buf, scene.vignette);
+    push_f32(&mut buf, scene.time);
+    push_f32(&mut buf, 0.0);
+
+    // 4. Analytic Meshes (192 bytes each)
+    let mut mi = 0usize;
+    while mi < scene.meshes.len() {
+        let m = &scene.meshes[mi];
+        push_v3(&mut buf, m.center); push_u32(&mut buf, m.kind);
+        push_v3(&mut buf, m.rot.ex); push_f32(&mut buf, m.bevel);
+        push_v3(&mut buf, m.rot.ey); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, m.rot.ez); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, m.ext);    push_f32(&mut buf, 0.0);
+        push_gpu_mat(&mut buf, &m.mat);
+        mi += 1;
+    }
+
+    // 5. Static Assets (Textures + Proto Meshes & BVHs — only sent on frame 0!)
+    if send_static {
+        let mut txi = 0usize;
+        while txi < scene.textures.len() {
+            let tx = &scene.textures[txi];
+            push_u32(&mut buf, tx.width as u32);
+            push_u32(&mut buf, tx.height as u32);
+            buf.extend_from_slice(&tx.data);
+            txi += 1;
+        }
+        let mut pi = 0usize;
+        while pi < scene.proto_meshes.len() {
+            let pm = &scene.proto_meshes[pi];
+            let pb = &scene.proto_bvhs[pi];
+            let n_ord = pb.order.len();
+            push_u32(&mut buf, n_ord as u32);
+            push_u32(&mut buf, pb.nodes.len() as u32);
+            push_i32(&mut buf, pb.root);
+            push_u32(&mut buf, 0);
+            // Emit triangles already reordered by pb.order so GPU reads directly!
+            let mut oi = 0usize;
+            while oi < n_ord {
+                let tr = &pm.tris[pb.order[oi]];
+                push_gpu_tri(&mut buf, tr);
+                oi += 1;
+            }
+            let mut ni = 0usize;
+            while ni < pb.nodes.len() {
+                let nd = &pb.nodes[ni];
+                push_v3(&mut buf, nd.mn); push_i32(&mut buf, nd.left);
+                push_v3(&mut buf, nd.mx); push_i32(&mut buf, nd.right);
+                push_u32(&mut buf, nd.start);
+                push_u32(&mut buf, nd.count);
+                push_u32(&mut buf, 0);
+                push_u32(&mut buf, 0);
+                ni += 1;
+            }
+            pi += 1;
+        }
+    }
+
+    // 6. Mesh Instances (128 bytes each)
+    let mut ii = 0usize;
+    while ii < scene.mesh_instances.len() {
+        let inst = &scene.mesh_instances[ii];
+        push_v3(&mut buf, inst.xf.pos); push_u32(&mut buf, inst.proto_id as u32);
+        push_v3(&mut buf, inst.xf.rot.ex); push_u32(&mut buf, if inst.has_mat_override { 1 } else { 0 });
+        push_v3(&mut buf, inst.xf.rot.ey); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, inst.xf.rot.ez); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, inst.scale); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, inst.inv_scale); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, inst.aabb_mn); push_f32(&mut buf, 0.0);
+        push_v3(&mut buf, inst.aabb_mx); push_f32(&mut buf, 0.0);
+        ii += 1;
+    }
+
+    // 7. Direct Dynamic TriMeshes (208 bytes per tri)
+    let mut dmi = 0usize;
+    while dmi < scene.trimeshes.len() {
+        let tm = &scene.trimeshes[dmi];
+        let mut dti = 0usize;
+        while dti < tm.tris.len() {
+            push_gpu_tri(&mut buf, &tm.tris[dti]);
+            dti += 1;
+        }
+        dmi += 1;
+    }
+
+    // 8. Point Lights (32 bytes each)
+    let mut li = 0usize;
+    while li < scene.point_lights.len() {
+        let pl = &scene.point_lights[li];
+        push_v3(&mut buf, pl.position); push_f32(&mut buf, pl.intensity);
+        push_col(&mut buf, pl.color); push_f32(&mut buf, 0.0);
+        li += 1;
+    }
+
+    // 9. Contact AO Blobs (32 bytes each)
+    let mut ai = 0usize;
+    while ai < scene.ao_blobs.len() {
+        let ao = &scene.ao_blobs[ai];
+        push_v3(&mut buf, ao.pos); push_f32(&mut buf, ao.rx);
+        push_f32(&mut buf, ao.rz); push_f32(&mut buf, ao.strength);
+        push_f32(&mut buf, 0.0); push_f32(&mut buf, 0.0);
+        ai += 1;
+    }
+
+    out.write_all(&buf).unwrap();
+    out.flush().unwrap();
 }
 
 fn render_batch_range(
@@ -7590,6 +7926,34 @@ fn render_batch_range(
 pub fn render_movie(frames: usize, threads: usize, build_frame: fn(f64) -> (Scene, Camera)) {
     let cfg = runtime_render_config(threads);
     let mut out = io::stdout();
+    if cfg.gpu_dump {
+        if cfg.still_frame >= 0 {
+            let f = cfg.still_frame as usize;
+            let t = (f as f64) / cfg.fps;
+            let (scene, mut camera) = build_frame(t);
+            camera.aspect = (cfg.width as f64) / (cfg.height as f64);
+            write_gpu_frame(&scene, &camera, cfg.width, cfg.height, cfg.spp, true, &mut out);
+            return;
+        }
+        let total_steps = (frames + cfg.stride - 1) / cfg.stride;
+        let mut idx = 0usize;
+        let mut prev_ntex: usize = 9999999;
+        let mut prev_nproto: usize = 9999999;
+        while idx < total_steps {
+            let f = idx * cfg.stride;
+            let t = (f as f64) / cfg.fps;
+            let (scene, mut camera) = build_frame(t);
+            camera.aspect = (cfg.width as f64) / (cfg.height as f64);
+            let send_static = idx == 0
+                || scene.textures.len() != prev_ntex
+                || scene.proto_meshes.len() != prev_nproto;
+            prev_ntex = scene.textures.len();
+            prev_nproto = scene.proto_meshes.len();
+            write_gpu_frame(&scene, &camera, cfg.width, cfg.height, cfg.spp, send_static, &mut out);
+            idx += 1;
+        }
+        return;
+    }
     if cfg.still_frame >= 0 {
         let f = cfg.still_frame as usize;
         let t = (f as f64) / cfg.fps;

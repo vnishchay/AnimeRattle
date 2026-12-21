@@ -1,9 +1,9 @@
 {
   "overall_status": "PASS",
-  "updated_at": "2026-12-21 11:02:26 UTC",
+  "updated_at": "2026-12-21 11:47:02 UTC",
   "summary": {
     "rattle_files": 16,
-    "native_files": 10,
+    "native_files": 12,
     "tests_passed": 231,
     "tests_total": 231,
     "renders_count": 75
@@ -107,7 +107,7 @@
       "status": "pass",
       "passed": 33,
       "total": 33,
-      "duration": "0.07s",
+      "duration": "0.08s",
       "notes": "C11 Cycles-grade PBR path tracer"
     },
     {
@@ -116,7 +116,7 @@
       "status": "pass",
       "passed": 58,
       "total": 58,
-      "duration": "0.33s",
+      "duration": "0.34s",
       "notes": "Three.js Python SDK & CLI unittest suite"
     },
     {
@@ -134,7 +134,7 @@
       "status": "pass",
       "passed": 33,
       "total": 33,
-      "duration": "7.02s",
+      "duration": "8.12s",
       "notes": "Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer"
     }
   ],
@@ -711,6 +711,7 @@
     "[test-runner 2026-12-21 09:02:51 UTC] PASS: 205/205 checks across 6 suites in 11.15s; 73 renders indexed.",
     "[test-runner 2026-12-21 09:22:41 UTC] PASS: 205/205 checks across 6 suites in 4.70s; 75 renders indexed.",
     "[test-runner 2026-12-21 09:40:48 UTC] PASS: 205/205 checks across 6 suites in 3.65s; 75 renders indexed.",
-    "[test-runner 2026-12-21 11:02:26 UTC] PASS: 231/231 checks across 6 suites in 7.63s; 75 renders indexed."
+    "[test-runner 2026-12-21 11:02:26 UTC] PASS: 231/231 checks across 6 suites in 7.63s; 75 renders indexed.",
+    "[test-runner 2026-12-21 11:47:02 UTC] PASS: 231/231 checks across 6 suites in 8.75s; 75 renders indexed."
   ]
 }

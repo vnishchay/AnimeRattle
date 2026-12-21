@@ -1,0 +1,44 @@
+#![dialect(Rust)]
+// Reusable look from monsoon/first_light.rt. Call before shot-specific overrides.
+use studio_engine::{Scene, Vec3, Color};
+
+pub fn first_light(s: &mut Scene) {
+    s.denoise_passes = 0;
+    s.bloom_strength = 0.24;
+    s.vignette = 0.31;
+    s.sun.direction = Vec3::new(0.68, 0.69, 0.75).normalize();
+    s.sun.color = Color::new(1.0, 0.842, 0.59);
+    s.sun.intensity = 3.18;
+    s.rim.direction = Vec3::new(-0.73, 0.48, -0.57).normalize();
+    s.rim.color = Color::new(1.0, 0.71, 0.37);
+    s.rim.intensity = 6.8;
+    s.ambient_sky = Color::new(0.34, 0.51, 0.67);
+    s.ambient_ground = Color::new(0.31, 0.241, 0.16);
+    s.set_fog(0.043, 0.137, Color::new(0.127, 0.217, 0.309), 0.51);
+}
+
+// Apply bump to textured faces only. Preserve each face's MTL and reuse its BVH.
+pub fn place_detailed_obj(s: &mut Scene, path: &str, scale: f64, pos: Vec3, yaw: f64, bump: f64) {
+    let mesh_count = s.trimeshes.len();
+    let instances = s.mesh_instances.len();
+    s.load_obj_mtl(path, scale, pos, yaw);
+    // Support the original eager loader as well as the instancing loader.
+    if s.mesh_instances.len() > instances {
+        let idx = s.mesh_instances[instances].proto_id;
+        let mut i = 0usize;
+        while i < s.proto_meshes[idx].tris.len() {
+            if s.proto_meshes[idx].tris[i].mat.tex_id >= 0 {
+                s.proto_meshes[idx].tris[i].mat.bump_strength = bump;
+            }
+            i += 1;
+        }
+    } else if s.trimeshes.len() > mesh_count {
+        let mut i = 0usize;
+        while i < s.trimeshes[mesh_count].tris.len() {
+            if s.trimeshes[mesh_count].tris[i].mat.tex_id >= 0 {
+                s.trimeshes[mesh_count].tris[i].mat.bump_strength = bump;
+            }
+            i += 1;
+        }
+    }
+}

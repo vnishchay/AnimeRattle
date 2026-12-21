@@ -1,0 +1,103 @@
+#![dialect(Rust)]
+// ============================================================================
+// Pure-Rattle @ricksclips3000 2.5D Character Proof (ZERO PNG Stickers!)
+// Replaces the static cop_hero.arx cutout in our sunlit RoadFrame + MeshForge
+// city intersection with our 100% pure-Rattle live 24-fps RicksChar25D actor!
+// ============================================================================
+
+use studio_engine::{
+    Camera, Color, PBRMaterial, Scene, Vec3,
+    HEIGHT, SKY_ALPINE_NOON, WIDTH,
+    add_box, add_cone, add_cylinder, add_round_box, pbr, render_movie, xf_at,
+};
+use world_layout::RoadFrame;
+use ricks_char25d::{
+    RICKS_LEAN_TALK, RICKS_MOOD_GRIN, RicksSpec, add_ricks_char25d,
+};
+
+const MOVIE_FRAMES: usize = 1;
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    scene.sun.direction = Vec3::new(0.62, 0.66, 0.42).normalize();
+    scene.sun.color = Color::new(1.0, 0.96, 0.89);
+    scene.sun.intensity = 4.5;
+    scene.ambient_sky = Color::new(0.50, 0.68, 0.96);
+    scene.ambient_ground = Color::new(0.44, 0.42, 0.40);
+    scene.fog_density = 0.0065;
+    scene.bloom_strength = 0.14;
+    scene.denoise_passes = 0;
+
+    let t_stop = scene.load_texture("assets/tex/sign_stop.arx");
+    let t_allway = scene.load_texture("assets/tex/sign_allway.arx");
+    let t_please = scene.load_texture("assets/tex/sign_please.arx");
+    let t_tan_brick = scene.load_texture("assets/tex/tex_tan_brick.arx");
+    let t_sky_win = scene.load_texture("assets/tex/tex_skyscraper_win.arx");
+    let t_sidewalk = scene.load_texture("assets/tex/tex_sidewalk.arx");
+    let t_asphalt = scene.load_texture("assets/tex/tex_asphalt.arx");
+
+    let asphalt_mat = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_roughness(0.52).with_texture(t_asphalt).with_uv_scale(0.32);
+    let sidewalk_mat = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_roughness(0.65).with_texture(t_sidewalk).with_uv_scale(0.52);
+    let tan_brick = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_roughness(0.64).with_texture(t_tan_brick).with_uv_scale(0.85);
+    let sky_glass = PBRMaterial::new(Color::new(1.0, 1.0, 1.0)).with_roughness(0.28).with_metalness(0.30).with_texture(t_sky_win).with_uv_scale(1.5);
+    let white_trim = pbr(Color::new(0.96, 0.97, 0.98), 0.34, 0.02, 0);
+    let steel = pbr(Color::new(0.80, 0.82, 0.86), 0.20, 0.88, 0);
+    let dark_iron = pbr(Color::new(0.15, 0.17, 0.21), 0.35, 0.78, 0);
+    let curb_mat = pbr(Color::new(0.86, 0.85, 0.82), 0.64, 0.0, 4);
+    let stripe_w = pbr(Color::new(0.96, 0.97, 0.98), 0.50, 0.0, 0);
+
+    // 1. MASTER 3D STREET FRAME
+    let road = RoadFrame::new(Vec3::new(0.0, 0.0, 0.0), -0.36, -0.93, 9.2, 5.4, 0.14);
+    road.add_street_deck(&mut scene, -8.0, 48.0, asphalt_mat, sidewalk_mat, curb_mat);
+    add_box(&mut scene, xf_at(road.at(21.0, 4.0, -0.105), 0.0, road.yaw, 0.0), 48.0, 0.20, 14.0, asphalt_mat);
+    road.add_crosswalk(&mut scene, 15.2, 2.2, stripe_w);
+    road.add_traffic_gantry(&mut scene, 17.8);
+    road.add_streetlamp(&mut scene, 20.5, 1.0);
+    scene.load_obj_mtl("assets/obj/street_tree_forge.obj", 0.95, road.at(20.0, -4.4, 0.14), 0.3);
+
+    // 2. HERO SUBSURF CRIMSON MUSCLE CAR & 2ND DARK SEDAN
+    let car1_p = road.on_lane(6.2, 1.38);
+    scene.load_obj_mtl("assets/obj/muscle_car_forge.obj", 1.06, car1_p, road.yaw_forward());
+    scene.add_ao_blob(Vec3::new(car1_p.x, 0.02, car1_p.z), 1.45, 2.45, 0.78);
+    let car2_p = road.on_lane(12.2, 1.38);
+    scene.load_obj_mtl("assets/obj/sedan_forge.obj", 0.98, car2_p, road.yaw_forward());
+    scene.add_ao_blob(Vec3::new(car2_p.x, 0.02, car2_p.z), 1.35, 2.25, 0.70);
+
+    // 3. DOUBLE OCTAGONAL STOP + ALL-WAY + PLEASE POLE & FALLEN CONE
+    let pole_p = road.on_left_sidewalk(5.2, 1.96);
+    let sign_yaw = road.yaw_reverse() + 0.18;
+    add_cylinder(&mut scene, xf_at(Vec3::new(pole_p.x, pole_p.y + 1.85, pole_p.z), 0.0, 0.0, 0.0), 0.036, 3.70, steel);
+    let s_fwd = Vec3::new(-road.fwd.x * 0.055, 0.0, -road.fwd.z * 0.055);
+    scene.add_sprite2d(Vec3::new(pole_p.x + s_fwd.x, pole_p.y + 3.05, pole_p.z + s_fwd.z), 0.56, 0.56, t_stop, sign_yaw, false);
+    scene.add_sprite2d(Vec3::new(pole_p.x + s_fwd.x, pole_p.y + 2.24, pole_p.z + s_fwd.z), 0.54, 0.54, t_stop, sign_yaw, false);
+    scene.add_sprite2d(Vec3::new(pole_p.x + s_fwd.x, pole_p.y + 1.76, pole_p.z + s_fwd.z), 0.38, 0.15, t_allway, sign_yaw, false);
+    scene.add_sprite2d(Vec3::new(pole_p.x + s_fwd.x, pole_p.y + 1.44, pole_p.z + s_fwd.z), 0.48, 0.24, t_please, sign_yaw, false);
+    road.add_fallen_cone(&mut scene, 7.6, 0.55, 0.40);
+
+    // 4. 100% PURE-RATTLE LIVE 2.5D @ricksclips3000 TRAFFIC COP (ZERO PNG STICKER!)
+    let cop_p = road.on_lane(6.35, 0.30);
+    let cop_yaw = road.yaw_reverse() - 0.12;
+    add_ricks_char25d(&mut scene, RicksSpec::cop(), cop_p, cop_yaw, RICKS_LEAN_TALK, t + 0.3, RICKS_MOOD_GRIN, 0.0, 0.15);
+
+    // 5. 3D CORNER EMERALD STOREFRONT + TAN BRICK BLOCK + SKYSCRAPERS
+    scene.load_obj_mtl("assets/obj/storefront_corner_forge.obj", 1.0, road.at(26.5, 1.6, 0.0), road.yaw_reverse() + 0.68);
+    let tb_p = road.at(32.0, road.road_width + 3.2, 5.4);
+    add_box(&mut scene, xf_at(tb_p, 0.0, road.yaw_reverse() + 0.48, 0.0), 12.0, 10.8, 8.6, tan_brick);
+    add_round_box(&mut scene, xf_at(Vec3::new(tb_p.x, 10.95, tb_p.z), 0.0, road.yaw_reverse() + 0.48, 0.0), 12.4, 0.38, 9.0, 0.04, white_trim);
+    let sk1 = road.at(44.0, -5.8, 8.2);
+    add_box(&mut scene, xf_at(sk1, 0.0, road.yaw + 0.25, 0.0), 4.6, 16.4, 4.6, sky_glass);
+    add_cone(&mut scene, xf_at(Vec3::new(sk1.x, 17.8, sk1.z), 0.0, road.yaw + 0.25, 0.0), 3.25, 2.9, dark_iron);
+    let sk2 = road.at(50.0, -0.2, 10.2);
+    add_box(&mut scene, xf_at(sk2, 0.0, road.yaw - 0.15, 0.0), 4.6, 20.4, 4.6, sky_glass);
+
+    let cam_base = road.on_left_sidewalk(-0.9, 1.55);
+    let cam = Camera::perspective(56.0, (WIDTH as f64) / (HEIGHT as f64))
+        .with_position(Vec3::new(cam_base.x, 1.28, cam_base.z))
+        .with_target(road.at(12.5, 0.85, 2.55));
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}
