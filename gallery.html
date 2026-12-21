@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AnimeRattle v4.4 — Master Visual Outputs Gallery</title>
+<style>
+  :root { --bg:#0a0e16; --card:#121926; --border:#233048; --text:#eef2f7; --muted:#94a3b8; --accent:#38bdf8; --gold:#fbbf24; --ok:#4ade80; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:26px; }
+  .wrap { max-width:1600px; margin:0 auto; }
+  header { border-bottom:1px solid var(--border); padding-bottom:18px; margin-bottom:26px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:28px; }
+  .sub { color:var(--muted); font-size:14px; margin-top:4px; }
+  .pill { background:rgba(74,222,128,0.14); border:1px solid var(--ok); color:#86efac; padding:8px 16px; border-radius:999px; font-weight:700; font-size:14px; }
+  section { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:26px; }
+  section h2 { margin:0 0 14px; font-size:20px; color:var(--gold); }
+  .vid-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+  @media (max-width:1100px) { .vid-grid { grid-template-columns:1fr; } }
+  .vid-card { background:#0c121d; border:1px solid var(--border); border-radius:12px; padding:12px; }
+  .vid-card h3 { margin:0 0 8px; font-size:15px; color:var(--accent); }
+  video { width:100%; border-radius:10px; background:#000; max-height:520px; }
+  .cols-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media (max-width:1100px) { .cols-3 { grid-template-columns:1fr; } }
+  .col img { width:100%; border-radius:8px; border:1px solid var(--border); display:block; }
+  .lbl { font-size:12px; font-weight:700; margin-bottom:8px; padding:4px 10px; border-radius:6px; display:inline-block; }
+  .lbl.ref { background:rgba(56,189,248,0.16); color:#7dd3fc; }
+  .lbl.v41 { background:rgba(248,113,113,0.16); color:#fca5a5; }
+  .lbl.v44 { background:rgba(34,197,94,0.18); color:#86efac; }
+  .full-img { width:100%; border-radius:10px; border:1px solid var(--border); margin-top:12px; display:block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AnimeRattle v4.4 — All Visual Outputs Gallery</h1>
+      <div class="sub">Pure-Rattle CPU Ray-Tracer · 3D Fluid Physics (SPH + Wave PDE) · 39 Crates / 310 Builders / 3,000+ Presets · Sculpted .OBJ Hero Meshes · 720p Crisp Renders</div>
+    </div>
+    <div class="pill">v4.4 Live Gallery</div>
+  </header>
+
+  <section>
+    <h2>1. Playable MP4 Showcase Videos (Click Unmute on 1904 Marathon for VO + Ragtime BGM + 5 SFX + 0.6s Silence Drop)</h2>
+    <div class="vid-grid">
+      <div class="vid-card">
+        <h3>1904 Olympic Marathon Benchmark v2 (32.8s · 1080×1920 @ 30fps)</h3>
+        <video controls muted loop playsinline src="/renders/bench_1904/bench_1904_final.mp4"></video>
+      </div>
+      <div class="vid-card">
+        <h3>3D Fluid Physics: SPH Metaball Pour + 2D Wave Pool (6.0s · 1080×1920)</h3>
+        <video controls muted loop playsinline src="/renders/v41_fluid_physics_demo.mp4"></video>
+      </div>
+      <div class="vid-card">
+        <h3>Multi-World Reusable Entities: Palace, Cars, Fort, Moon &amp; Pond (8.0s)</h3>
+        <video controls muted loop playsinline src="/renders/v41_world_entities_showcase.mp4"></video>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Short #01 — "The Spike Effect" (Real @ricksclips3000 vs v4.1 vs v4.4 720p Sculpted OBJ + Cel Characters)</h2>
+    <div class="cols-3">
+      <div class="col"><div class="lbl ref">REAL @ricksclips3000</div><img src="/benchmarks/ricksclips10/short_01_fRiuArwaa5E/ref_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v41">AnimeRattle v4.1 (Before)</div><img src="/benchmarks/ricksclips10/short_01_fRiuArwaa5E/rec_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v44">AnimeRattle v4.4 (720p + Sculpted OBJ + 3D Signs + Cel Rigs)</div><img src="/benchmarks/ricksclips10/short_01_fRiuArwaa5E/rec_v42_sheet.jpg" /></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Short #03 — "Why Astronauts Can't Flush in Space" (Real vs v4.1 vs v4.4 720p + Zero-G FluidSPH)</h2>
+    <div class="cols-3">
+      <div class="col"><div class="lbl ref">REAL @ricksclips3000</div><img src="/benchmarks/ricksclips10/short_03_NpRAk-5VKlo/ref_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v41">AnimeRattle v4.1 (Before)</div><img src="/benchmarks/ricksclips10/short_03_NpRAk-5VKlo/rec_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v44">AnimeRattle v4.4 (720p + Sculpted Ship + 3D Signs + Cel Rigs)</div><img src="/benchmarks/ricksclips10/short_03_NpRAk-5VKlo/rec_v42_sheet.jpg" /></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Short #04 — "The Prisoner Who Tunneled Into a Bank" (Real vs v4.1 vs v4.4 720p + 1,576-Tri Vault OBJ)</h2>
+    <div class="cols-3">
+      <div class="col"><div class="lbl ref">REAL @ricksclips3000</div><img src="/benchmarks/ricksclips10/short_04_7dGWuCeZ8Ic/ref_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v41">AnimeRattle v4.1 (Before)</div><img src="/benchmarks/ricksclips10/short_04_7dGWuCeZ8Ic/rec_sheet.jpg" /></div>
+      <div class="col"><div class="lbl v44">AnimeRattle v4.4 (720p + Geared Vault OBJ + Crawling Pose)</div><img src="/benchmarks/ricksclips10/short_04_7dGWuCeZ8Ic/rec_v42_sheet.jpg" /></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 1904 Olympic Marathon Benchmark v2 — Full 10-Shot Storyboard</h2>
+    <img class="full-img" src="/renders/bench_1904/storyboard_10shots.jpg" />
+  </section>
+
+  <section>
+    <h2>6. Fluid Physics &amp; Reusable World Entities Contact Sheets</h2>
+    <img class="full-img" src="/renders/v41_fluid_physics_sheet.jpg" />
+    <img class="full-img" src="/renders/v41_world_entities_sheet.jpg" />
+  </section>
+</div>
+</body>
+</html>

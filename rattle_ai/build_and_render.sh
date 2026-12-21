@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# AnimeRattle v3.0 One-Command Build + Render Pipeline
+# AnimeRattle v4.1 One-Command Build + Render Pipeline
 # Features:
 #   - Content-hashed binary cache (.rattle_cache/) -> instant re-renders on config/preview/still changes
 #   - Zero sed-patching: passes AR_WIDTH, AR_HEIGHT, AR_FPS, AR_SPP, AR_THREADS, AR_FRAME, AR_STRIDE at runtime
 #   - --preview (fast 180x320 1-SPP stride-2 draft)
 #   - --still <frame> (single PNG still frame in <1s)
-#   - --spp <N>, --threads <N>, --audio <file>, --no-scale
-#   - Aspect-aware Lanczos scaling (9:16 -> 1080x1920, 16:9 -> 1920x1080, 1:1 -> 1080x1080)
-#   - Auto-links all v2.1 + v3.0 crates (mograph2d, mograph_v3, sdf2d_clean, math_clean,
-#     assets_clean, vfx_clean, vfx_v3, biomes_clean, geo_kitbash3d, director_v3)
+#   - --storyboard <N> (render N evenly-spaced keyframe stills & stitch labeled contact sheet)
+#   - --spp <N>, --threads <N>, --audio <file>, --overlay-spec <cues.json>, --no-scale
+#   - --autofix (auto-rewrite Rust-isms: for..in -> while, missing imports, int->f64)
+#   - --lint (run tools/lint_rattle_module.py before compiling)
+#   - --qa (run automated tools/frame_qa.py check on output)
+#   - Dynamic auto-discovery of all crates in rattle_ai/lib/*.rt
 #
 # Usage:
-#   ./rattle_ai/build_and_render.sh <example.rt> <out.mp4|out.png> [width] [height] [fps] [--preview] [--still N] [--spp N] [--threads N] [--audio path] [--no-scale]
+#   ./rattle_ai/build_and_render.sh <example.rt> <out.mp4|out.png|out.jpg> [width] [height] [fps] [flags...]
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <example.rt> <out.mp4|out.png> [width=360] [height=640] [fps=24] [--preview] [--still N] [--spp N] [--threads N] [--audio path] [--no-scale]" >&2
+    echo "Usage: $0 <example.rt> <out.mp4|out.png|out.jpg> [width=360] [height=640] [fps=24] [--preview] [--still N] [--storyboard N] [--spp N] [--threads N] [--audio path] [--overlay-spec cues.json] [--autofix] [--lint] [--qa] [--no-scale]" >&2
     exit 2
 }
 
@@ -44,6 +46,10 @@ STRIDE=1
 AUDIO_FILE=""
 OVERLAY_SPEC=""
 NO_SCALE=0
+AUTOFIX=0
+RUN_LINT=0
+STORYBOARD_N=0
+RUN_QA=0
 
 # Parse optional positional [width] [height] [fps] followed by flags
 POS_IDX=0
@@ -59,6 +65,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --still)
             STILL_FRAME="${2:-0}"
+            shift 2
+            ;;
+        --storyboard)
+            STORYBOARD_N="${2:-4}"
             shift 2
             ;;
         --spp)
@@ -85,6 +95,18 @@ while [[ $# -gt 0 ]]; do
             NO_SCALE=1
             shift
             ;;
+        --autofix)
+            AUTOFIX=1
+            shift
+            ;;
+        --lint)
+            RUN_LINT=1
+            shift
+            ;;
+        --qa)
+            RUN_QA=1
+            shift
+            ;;
         -h|--help)
             usage
             ;;
@@ -108,6 +130,17 @@ command -v ffmpeg >/dev/null 2>&1 || { echo "error: ffmpeg not found" >&2; exit 
 EXAMPLE_ABS="$(cd "$(dirname "$EXAMPLE")" && pwd)/$(basename "$EXAMPLE")"
 OUTPUT_ABS="$(mkdir -p "$(dirname "$OUTPUT")" && cd "$(dirname "$OUTPUT")" && pwd)/$(basename "$OUTPUT")"
 
+if [[ "$AUTOFIX" -eq 1 && -f "$REPO_ROOT/tools/rattle_autofix.py" ]]; then
+    SRC_HASH="$(sha256sum "$EXAMPLE_ABS" | awk '{print substr($1,1,12)}')"
+    FIXED_RT="$CACHE_DIR/$(basename "$EXAMPLE_ABS" .rt)_autofix_${SRC_HASH}.rt"
+    python3 "$REPO_ROOT/tools/rattle_autofix.py" "$EXAMPLE_ABS" --output "$FIXED_RT"
+    EXAMPLE_ABS="$FIXED_RT"
+fi
+
+if [[ "$RUN_LINT" -eq 1 && -f "$REPO_ROOT/tools/lint_rattle_module.py" ]]; then
+    python3 "$REPO_ROOT/tools/lint_rattle_module.py" "$EXAMPLE_ABS" >&2
+fi
+
 EXTRA_CRATES=()
 EXTRA_DEPS="studio_engine"
 HASH_INPUTS=("$ENGINE" "$EXAMPLE_ABS")
@@ -117,111 +150,19 @@ uses_crate() {
     grep -Eq "use[[:space:]]+${name}([^A-Za-z0-9_]|$)|${name}::" "$EXAMPLE_ABS"
 }
 
-USE_MOGRAPH=0
-USE_MOGRAPH_V3=0
-USE_SDF2D=0
-USE_MATH=0
-USE_ASSETS=0
-USE_VFX=0
-USE_VFX_V3=0
-USE_BIOMES=0
-USE_BIOMES_V3=0
-USE_GEO=0
-USE_DIRECTOR=0
-USE_FLUID_V4=0
-USE_LEGO_RAIL=0
-USE_LEGO_INT=0
-USE_LEGO_NAT=0
-USE_LEGO_PROPS=0
-USE_LEGO_CITY=0
-USE_LEGO_SCIFI=0
-USE_LEGO_FANTASY=0
-USE_LEGO_FOOD=0
-USE_LEGO_VEH=0
-USE_LEGO_STAGE=0
-USE_LEGO_ANC=0
-USE_LEGO_OCN=0
-USE_LEGO_SPC=0
-USE_LEGO_WW=0
-USE_LEGO_FXC=0
-USE_LEGO_MED=0
-USE_LEGO_SPT=0
-USE_LEGO_MUS=0
-USE_LEGO_TCH=0
-USE_LEGO_BIOX=0
-USE_LEGO_CARS=0
-USE_LEGO_HOUSES=0
-USE_LEGO_FORTS=0
-USE_LEGO_SKY=0
-USE_LEGO_FLUID=0
-USE_LEGO_MONU=0
-USE_LEGO_MKTS=0
-USE_LEGO_ROADS=0
-USE_LEGO_FLORA=0
-USE_LEGO_LIVING=0
-USE_LEGO_AIR=0
-USE_LEGO_WILD=0
-USE_LEGO_CIVIC=0
-USE_LEGO_ASIAN=0
-USE_LEGO_FARM=0
-USE_LEGO_DESARC=0
-USE_LEGO_MEDPROP=0
-USE_LEGO_CYBER=0
+# Dynamically discover & auto-link any library crate in rattle_ai/lib/*.rt
+declare -A LIB_USED=()
+for lib_path in "$SCRIPT_DIR"/lib/*.rt; do
+    [[ -f "$lib_path" ]] || continue
+    lib_name="$(basename "$lib_path" .rt)"
+    if uses_crate "$lib_name"; then
+        LIB_USED["$lib_name"]=1
+    fi
+done
 
-if uses_crate "mograph2d"; then USE_MOGRAPH=1; fi
-if uses_crate "mograph_v3"; then USE_MOGRAPH_V3=1; fi
-if uses_crate "sdf2d_clean"; then USE_SDF2D=1; fi
-if uses_crate "math_clean"; then USE_MATH=1; fi
-if uses_crate "assets_clean"; then USE_ASSETS=1; fi
-if uses_crate "vfx_clean"; then USE_VFX=1; fi
-if uses_crate "vfx_v3"; then USE_VFX_V3=1; fi
-if uses_crate "biomes_clean"; then USE_BIOMES=1; fi
-if uses_crate "biomes_v3"; then USE_BIOMES_V3=1; fi
-if uses_crate "geo_kitbash3d"; then USE_GEO=1; fi
-if uses_crate "director_v3"; then USE_DIRECTOR=1; fi
-if uses_crate "fluid_v4"; then USE_FLUID_V4=1; fi
-if uses_crate "lego_railroad"; then USE_LEGO_RAIL=1; fi
-if uses_crate "lego_interiors"; then USE_LEGO_INT=1; fi
-if uses_crate "lego_nature"; then USE_LEGO_NAT=1; fi
-if uses_crate "lego_props"; then USE_LEGO_PROPS=1; fi
-if uses_crate "lego_city"; then USE_LEGO_CITY=1; fi
-if uses_crate "lego_scifi"; then USE_LEGO_SCIFI=1; fi
-if uses_crate "lego_fantasy"; then USE_LEGO_FANTASY=1; fi
-if uses_crate "lego_foodtech"; then USE_LEGO_FOOD=1; fi
-if uses_crate "lego_vehicles"; then USE_LEGO_VEH=1; fi
-if uses_crate "lego_stage_props"; then USE_LEGO_STAGE=1; fi
-if uses_crate "lego_ancient"; then USE_LEGO_ANC=1; fi
-if uses_crate "lego_ocean"; then USE_LEGO_OCN=1; fi
-if uses_crate "lego_space"; then USE_LEGO_SPC=1; fi
-if uses_crate "lego_wildwest"; then USE_LEGO_WW=1; fi
-if uses_crate "lego_fx_comic"; then USE_LEGO_FXC=1; fi
-if uses_crate "lego_medical"; then USE_LEGO_MED=1; fi
-if uses_crate "lego_sports"; then USE_LEGO_SPT=1; fi
-if uses_crate "lego_music"; then USE_LEGO_MUS=1; fi
-if uses_crate "lego_tech"; then USE_LEGO_TCH=1; fi
-if uses_crate "lego_biomes_extra"; then USE_LEGO_BIOX=1; fi
-if uses_crate "lego_cars_bikes"; then USE_LEGO_CARS=1; fi
-if uses_crate "lego_houses"; then USE_LEGO_HOUSES=1; fi
-if uses_crate "lego_forts_palaces"; then USE_LEGO_FORTS=1; fi
-if uses_crate "lego_sky_celestial"; then USE_LEGO_SKY=1; fi
-if uses_crate "lego_fluid_worlds"; then USE_LEGO_FLUID=1; fi
-if uses_crate "lego_monuments"; then USE_LEGO_MONU=1; fi
-if uses_crate "lego_markets"; then USE_LEGO_MKTS=1; fi
-if uses_crate "lego_roads_bridges"; then USE_LEGO_ROADS=1; fi
-if uses_crate "lego_flora_world"; then USE_LEGO_FLORA=1; fi
-if uses_crate "lego_living_world"; then USE_LEGO_LIVING=1; fi
-if uses_crate "lego_aircraft_ships"; then USE_LEGO_AIR=1; fi
-if uses_crate "lego_wildlife_pets"; then USE_LEGO_WILD=1; fi
-if uses_crate "lego_civic_fun"; then USE_LEGO_CIVIC=1; fi
-if uses_crate "lego_asian_world"; then USE_LEGO_ASIAN=1; fi
-if uses_crate "lego_farm_industrial"; then USE_LEGO_FARM=1; fi
-if uses_crate "lego_desert_arctic"; then USE_LEGO_DESARC=1; fi
-if uses_crate "lego_medieval_props"; then USE_LEGO_MEDPROP=1; fi
-if uses_crate "lego_cyber_city"; then USE_LEGO_CYBER=1; fi
-
-if [[ "$USE_LEGO_FLUID" -eq 1 ]]; then USE_FLUID_V4=1; fi
-
-if [[ "$USE_MOGRAPH" -eq 1 ]]; then USE_SDF2D=1; fi
+# Known transitive crate dependencies
+[[ -n "${LIB_USED[lego_fluid_worlds]:-}" ]] && LIB_USED["fluid_v4"]=1
+[[ -n "${LIB_USED[mograph2d]:-}" ]] && LIB_USED["sdf2d_clean"]=1
 
 add_lib() {
     local name="$1"
@@ -232,56 +173,24 @@ add_lib() {
     HASH_INPUTS+=("$file")
 }
 
-[[ "$USE_SDF2D" -eq 1 ]]      && add_lib "sdf2d_clean"   "studio_engine,core,std"
-[[ "$USE_MATH" -eq 1 ]]       && add_lib "math_clean"    "studio_engine,core,std"
-[[ "$USE_ASSETS" -eq 1 ]]     && add_lib "assets_clean"  "studio_engine,core,std"
-[[ "$USE_BIOMES" -eq 1 ]]     && add_lib "biomes_clean"  "studio_engine,core,std"
-[[ "$USE_BIOMES_V3" -eq 1 ]]  && add_lib "biomes_v3"     "studio_engine,core,std"
-[[ "$USE_VFX" -eq 1 ]]        && add_lib "vfx_clean"     "studio_engine,core,std"
-[[ "$USE_VFX_V3" -eq 1 ]]     && add_lib "vfx_v3"        "studio_engine,core,std"
-[[ "$USE_GEO" -eq 1 ]]        && add_lib "geo_kitbash3d" "studio_engine,core,std"
-[[ "$USE_DIRECTOR" -eq 1 ]]   && add_lib "director_v3"   "studio_engine,core,std"
-[[ "$USE_FLUID_V4" -eq 1 ]]   && add_lib "fluid_v4"      "studio_engine,core,std"
-[[ "$USE_LEGO_RAIL" -eq 1 ]]  && add_lib "lego_railroad" "studio_engine,core,std"
-[[ "$USE_LEGO_INT" -eq 1 ]]   && add_lib "lego_interiors" "studio_engine,core,std"
-[[ "$USE_LEGO_NAT" -eq 1 ]]   && add_lib "lego_nature"   "studio_engine,core,std"
-[[ "$USE_LEGO_PROPS" -eq 1 ]] && add_lib "lego_props"    "studio_engine,core,std"
-[[ "$USE_LEGO_CITY" -eq 1 ]]    && add_lib "lego_city"        "studio_engine,core,std"
-[[ "$USE_LEGO_SCIFI" -eq 1 ]]   && add_lib "lego_scifi"       "studio_engine,core,std"
-[[ "$USE_LEGO_FANTASY" -eq 1 ]] && add_lib "lego_fantasy"     "studio_engine,core,std"
-[[ "$USE_LEGO_FOOD" -eq 1 ]]    && add_lib "lego_foodtech"    "studio_engine,core,std"
-[[ "$USE_LEGO_VEH" -eq 1 ]]     && add_lib "lego_vehicles"    "studio_engine,core,std"
-[[ "$USE_LEGO_STAGE" -eq 1 ]]   && add_lib "lego_stage_props" "studio_engine,core,std"
-[[ "$USE_LEGO_ANC" -eq 1 ]]     && add_lib "lego_ancient"     "studio_engine,core,std"
-[[ "$USE_LEGO_OCN" -eq 1 ]]     && add_lib "lego_ocean"       "studio_engine,core,std"
-[[ "$USE_LEGO_SPC" -eq 1 ]]     && add_lib "lego_space"       "studio_engine,core,std"
-[[ "$USE_LEGO_WW" -eq 1 ]]      && add_lib "lego_wildwest"     "studio_engine,core,std"
-[[ "$USE_LEGO_FXC" -eq 1 ]]     && add_lib "lego_fx_comic"     "studio_engine,core,std"
-[[ "$USE_LEGO_MED" -eq 1 ]]     && add_lib "lego_medical"      "studio_engine,core,std"
-[[ "$USE_LEGO_SPT" -eq 1 ]]     && add_lib "lego_sports"       "studio_engine,core,std"
-[[ "$USE_LEGO_MUS" -eq 1 ]]     && add_lib "lego_music"        "studio_engine,core,std"
-[[ "$USE_LEGO_TCH" -eq 1 ]]     && add_lib "lego_tech"         "studio_engine,core,std"
-[[ "$USE_LEGO_BIOX" -eq 1 ]]    && add_lib "lego_biomes_extra" "studio_engine,core,std"
-[[ "$USE_LEGO_CARS" -eq 1 ]]    && add_lib "lego_cars_bikes"   "studio_engine,core,std"
-[[ "$USE_LEGO_HOUSES" -eq 1 ]]  && add_lib "lego_houses"       "studio_engine,core,std"
-[[ "$USE_LEGO_FORTS" -eq 1 ]]   && add_lib "lego_forts_palaces" "studio_engine,core,std"
-[[ "$USE_LEGO_SKY" -eq 1 ]]     && add_lib "lego_sky_celestial" "studio_engine,core,std"
-[[ "$USE_LEGO_FLUID" -eq 1 ]]   && add_lib "lego_fluid_worlds" "studio_engine,fluid_v4,core,std"
-[[ "$USE_LEGO_MONU" -eq 1 ]]    && add_lib "lego_monuments"    "studio_engine,core,std"
-[[ "$USE_LEGO_MKTS" -eq 1 ]]    && add_lib "lego_markets"      "studio_engine,core,std"
-[[ "$USE_LEGO_ROADS" -eq 1 ]]   && add_lib "lego_roads_bridges" "studio_engine,core,std"
-[[ "$USE_LEGO_FLORA" -eq 1 ]]   && add_lib "lego_flora_world"  "studio_engine,core,std"
-[[ "$USE_LEGO_LIVING" -eq 1 ]]  && add_lib "lego_living_world" "studio_engine,core,std"
-[[ "$USE_LEGO_AIR" -eq 1 ]]     && add_lib "lego_aircraft_ships" "studio_engine,core,std"
-[[ "$USE_LEGO_WILD" -eq 1 ]]    && add_lib "lego_wildlife_pets"  "studio_engine,core,std"
-[[ "$USE_LEGO_CIVIC" -eq 1 ]]   && add_lib "lego_civic_fun"      "studio_engine,core,std"
-[[ "$USE_LEGO_ASIAN" -eq 1 ]]   && add_lib "lego_asian_world"    "studio_engine,core,std"
-[[ "$USE_LEGO_FARM" -eq 1 ]]    && add_lib "lego_farm_industrial" "studio_engine,core,std"
-[[ "$USE_LEGO_DESARC" -eq 1 ]]  && add_lib "lego_desert_arctic"  "studio_engine,core,std"
-[[ "$USE_LEGO_MEDPROP" -eq 1 ]] && add_lib "lego_medieval_props" "studio_engine,core,std"
-[[ "$USE_LEGO_CYBER" -eq 1 ]]   && add_lib "lego_cyber_city"     "studio_engine,core,std"
-[[ "$USE_MOGRAPH" -eq 1 ]]    && add_lib "mograph2d"     "studio_engine,sdf2d_clean,core,std"
-[[ "$USE_MOGRAPH_V3" -eq 1 ]] && add_lib "mograph_v3"    "studio_engine,core,std"
+# Link base dependency crates first if needed
+[[ -n "${LIB_USED[sdf2d_clean]:-}" ]] && add_lib "sdf2d_clean" "studio_engine,core,std"
+[[ -n "${LIB_USED[fluid_v4]:-}" ]]    && add_lib "fluid_v4"    "studio_engine,core,std"
+
+# Link all remaining discovered crates in deterministic sorted order
+for lib_path in "$SCRIPT_DIR"/lib/*.rt; do
+    [[ -f "$lib_path" ]] || continue
+    lib_name="$(basename "$lib_path" .rt)"
+    [[ -n "${LIB_USED[$lib_name]:-}" ]] || continue
+    [[ "$lib_name" == "sdf2d_clean" || "$lib_name" == "fluid_v4" ]] && continue
+    if [[ "$lib_name" == "lego_fluid_worlds" ]]; then
+        add_lib "$lib_name" "studio_engine,fluid_v4,core,std"
+    elif [[ "$lib_name" == "mograph2d" ]]; then
+        add_lib "$lib_name" "studio_engine,sdf2d_clean,core,std"
+    else
+        add_lib "$lib_name" "studio_engine,core,std"
+    fi
+done
 
 BUILD_HASH="$(sha256sum "${HASH_INPUTS[@]}" | sha256sum | awk '{print substr($1,1,16)}')"
 BASE_NAME="$(basename "$EXAMPLE_ABS" .rt)"
@@ -289,7 +198,8 @@ BIN="$CACHE_DIR/${BASE_NAME}_${BUILD_HASH}"
 
 if [[ ! -x "$BIN" ]]; then
     echo "[build] compiling $BASE_NAME -> cache ($BUILD_HASH)" >&2
-    "$RATTLE_BIN" build --unproved -O3 \
+    BUILD_LOG="$(mktemp)"
+    if ! "$RATTLE_BIN" build --unproved -O3 \
         --crate-name film \
         --output "$BIN" \
         --library-crates core,os,access,heap,global,alloc,std \
@@ -302,7 +212,30 @@ if [[ ! -x "$BIN" ]]; then
         "std=$STDLIB/std/src/lib.rt,core,os,access,heap,global,alloc" \
         "studio_engine=$ENGINE,core,std" \
         "${EXTRA_CRATES[@]}" \
-        "film=$EXAMPLE_ABS,$EXTRA_DEPS,core,std" >&2
+        "film=$EXAMPLE_ABS,$EXTRA_DEPS,core,std" >"$BUILD_LOG" 2>&1; then
+        cat "$BUILD_LOG" >&2
+        echo "" >&2
+        echo "[rattle-hints] Actionable fix suggestions:" >&2
+        if grep -qiE "expected.*f64|type mismatch.*int|cannot.*f64" "$BUILD_LOG"; then
+            echo "  - Float literal mismatch: write 0.0 / 1.0 (not 0 / 1) for f64 args, or re-run with --autofix." >&2
+        fi
+        if grep -qiE "unexpected token.*\.\.|for.*in" "$BUILD_LOG"; then
+            echo "  - Range loop error: Rattle requires while loops instead of for i in 0..n, or re-run with --autofix." >&2
+        fi
+        if grep -qiE "nothing named|undefined|unresolved|not found|unknown.*ident|cannot find" "$BUILD_LOG"; then
+            echo "  - Missing import: re-run with --autofix to auto-inject use studio_engine::... and use lego_*::...." >&2
+        fi
+        if grep -qiE "moved value|use of moved|Camera" "$BUILD_LOG"; then
+            echo "  - Camera is not Copy: chain Camera::perspective(...).with_position(...).with_target(...) in one expression." >&2
+        fi
+        if [[ "$AUTOFIX" -eq 0 ]]; then
+            echo "  - Tip: try re-running with --autofix or authoring via tools/scene_compiler.py (JSON -> .rt)." >&2
+        fi
+        rm -f "$BUILD_LOG"
+        exit 1
+    fi
+    cat "$BUILD_LOG" >&2
+    rm -f "$BUILD_LOG"
 else
     echo "[build] cache hit: $BIN" >&2
 fi
@@ -328,7 +261,30 @@ export AR_PREVIEW="$PREVIEW"
 export AR_FRAME="$STILL_FRAME"
 export AR_STRIDE="$STRIDE"
 
-if [[ "$STILL_FRAME" -ge 0 || "$OUTPUT_ABS" == *.png ]]; then
+if [[ "$STORYBOARD_N" -gt 0 ]]; then
+    TOTAL_F="$(grep -Eo 'MOVIE_FRAMES[^=]*=\s*[0-9]+' "$EXAMPLE_ABS" | grep -Eo '[0-9]+' | head -n1 || true)"
+    [[ -n "$TOTAL_F" && "$TOTAL_F" -gt 0 ]] || TOTAL_F=96
+    SB_TMP="$(mktemp -d)"
+    SB_FRAMES=()
+    SB_LABELS=()
+    echo "[storyboard] rendering $STORYBOARD_N keyframes out of $TOTAL_F (${WIDTH}x${HEIGHT} @ ${SPP}spp)" >&2
+    for (( idx=0; idx<STORYBOARD_N; idx++ )); do
+        if [[ "$STORYBOARD_N" -eq 1 ]]; then
+            FNUM=0
+        else
+            FNUM=$(( idx * (TOTAL_F - 1) / (STORYBOARD_N - 1) ))
+        fi
+        TSEC="$(python3 -c "print(f'{$FNUM / $FPS:.2f}s')")"
+        FPNG="$SB_TMP/sb_${idx}.png"
+        AR_FRAME="$FNUM" "$BIN" | ffmpeg -v error -y -nostdin \
+            -f rawvideo -pix_fmt rgb24 -s "${WIDTH}x${HEIGHT}" -r "$FPS" -i - \
+            -frames:v 1 "$FPNG"
+        SB_FRAMES+=("$FPNG")
+        SB_LABELS+=("f${FNUM} (${TSEC})")
+    done
+    python3 "$REPO_ROOT/tools/frame_qa.py" --contact-sheet "$OUTPUT_ABS" --frames "${SB_FRAMES[@]}" --labels "${SB_LABELS[@]}"
+    rm -rf "$SB_TMP"
+elif [[ "$STILL_FRAME" -ge 0 || "$OUTPUT_ABS" == *.png ]]; then
     [[ "$STILL_FRAME" -ge 0 ]] || export AR_FRAME=0
     echo "[render-still] frame=$AR_FRAME (${WIDTH}x${HEIGHT} @ ${SPP}spp) -> $OUTPUT_ABS" >&2
     "$BIN" | ffmpeg -v error -y -nostdin \
@@ -360,7 +316,7 @@ else
     fi
 fi
 
-[[ -s "$OUTPUT_ABS" ]] || { echo "error: ffmpeg produced no output" >&2; exit 1; }
+[[ -s "$OUTPUT_ABS" ]] || { echo "error: render produced no output" >&2; exit 1; }
 
 if [[ -n "$OVERLAY_SPEC" && -f "$OVERLAY_SPEC" && -f "$REPO_ROOT/tools/native_1080p_overlay.py" ]]; then
     RAW_TMP="${OUTPUT_ABS}.raw_pre_overlay.${OUTPUT_ABS##*.}"
@@ -374,6 +330,10 @@ if [[ -n "$OVERLAY_SPEC" && -f "$OVERLAY_SPEC" && -f "$REPO_ROOT/tools/native_10
         python3 "$REPO_ROOT/tools/native_1080p_overlay.py" --in-mp4 "$RAW_TMP" --out "$OUTPUT_ABS" --cues "$OVERLAY_SPEC"
     fi
     rm -f "$RAW_TMP"
+fi
+
+if [[ "$RUN_QA" -eq 1 && -f "$REPO_ROOT/tools/frame_qa.py" ]]; then
+    python3 "$REPO_ROOT/tools/frame_qa.py" --check "$OUTPUT_ABS"
 fi
 
 echo "[done] $OUTPUT_ABS" >&2

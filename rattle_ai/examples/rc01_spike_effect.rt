@@ -1,0 +1,854 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle Recreation Benchmark #01 — @ricksclips3000 "The Spike Effect"
+// 20.0s (480 frames @ 24fps, 8 shots x 2.5s)
+// ============================================================================
+// Shot 0 (0.0-2.5s):   High-angle curved highway overpass, car lot, crashed cars
+// Shot 1 (2.5-5.0s):   Sunny intersection, STOP signs, green brick, red coupe, cop
+// Shot 2 (5.0-7.5s):   Moody blue night street, lamp, dark sedan, sneaky cop
+// Shot 3 (7.5-10.0s):  Green police office, blinds, red swivel chair, spike box
+// Shot 4 (10.0-12.5s): Green storefront, giant "0" marquee board, cop on catwalk
+// Shot 5 (12.5-15.0s): Car cabin interior, sweating driver, skyscraper windshield
+// Shot 6 (15.0-17.5s): Yellow taxi speeding past "0" sign, smug driver in cabin
+// Shot 7 (17.5-20.0s): Close-up cabin, glowing phone mount, startled driver
+// ============================================================================
+
+use studio_engine::{
+    Camera, Char2D, Color, PBRMaterial, PointLight, Scene, Vec3,
+    HEIGHT, MOOD_CALM, MOOD_HAPPY, MOOD_SMUG, MOOD_SURPRISED,
+    POSE_GRIP_WHEEL, POSE_HANDS_ON_HIPS, POSE_IDLE, POSE_LEAN_INSPECT, POSE_SHOCKED_JUMP, POSE_SIT, POSE_WAVE,
+    SKY_ALPINE_NOON, SKY_NIGHT_AURORA, VISEME_CLOSED, VISEME_OH, WIDTH,
+    add_box, add_cylinder, add_sphere, pbr, render_movie, xf_at,
+};
+use lego_cars_bikes::lego_car_hero;
+use lego_hero_meshes::{lego_obj_curved_highway, lego_obj_office_chair, lego_obj_sedan, lego_obj_taxi};
+use lego_roads_bridges::lego_boulevard_lamp;
+use lego_houses::lego_apartment_block;
+use lego_interiors::{lego_brick_storefront, lego_office_desk, lego_street_lamp};
+use lego_sky_celestial::lego_cloud_hero;
+use director_v3::{cam_push_in, cam_with_handheld};
+
+const MOVIE_FRAMES: usize = 480; // 20.0s @ 24fps
+
+// Helper: Neon-yellow cop safety vest color
+fn vest_yellow() -> Color {
+    Color::new(0.84, 0.98, 0.12)
+}
+
+// Helper: Draw a 3D steering wheel ring in the XY plane facing +Z
+fn add_steering_wheel(scene: &mut Scene, center: Vec3, radius: f64, yaw: f64, pitch: f64) {
+    let rim_mat = pbr(Color::new(0.11, 0.12, 0.14), 0.36, 0.18, 0);
+    let hub_mat = pbr(Color::new(0.16, 0.17, 0.20), 0.42, 0.25, 0);
+    let accent_mat = pbr(Color::new(0.68, 0.72, 0.76), 0.22, 0.85, 0);
+
+    let segs: i32 = 16;
+    let mut i: i32 = 0;
+    while i < segs {
+        let a = (i as f64) * 6.2831853 / (segs as f64);
+        let lx = a.cos() * radius;
+        let ly = a.sin() * radius;
+        let px = center.x + lx * yaw.cos();
+        let pz = center.z - lx * yaw.sin();
+        let py = center.y + ly * pitch.cos();
+        add_box(
+            scene,
+            xf_at(Vec3::new(px, py, pz), pitch, yaw, a),
+            0.055,
+            (6.2831853 * radius / (segs as f64)) * 1.15,
+            0.055,
+            rim_mat,
+        );
+        i = i + 1;
+    }
+    // Center hub + spokes
+    add_cylinder(scene, xf_at(center, 1.5708 + pitch, yaw, 0.0), radius * 0.28, 0.08, hub_mat);
+    add_box(scene, xf_at(center, pitch, yaw, 0.0), radius * 1.85, 0.045, 0.045, accent_mat);
+    add_box(
+        scene,
+        xf_at(center.add(Vec3::new(0.0, -radius * 0.45, 0.0)), pitch, yaw, 0.0),
+        0.06,
+        radius * 0.90,
+        0.045,
+        hub_mat,
+    );
+}
+
+// Helper: Tall red octagonal STOP sign on metal pole
+fn add_stop_sign(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, double_stack: bool) {
+    let pole_mat = pbr(Color::new(0.55, 0.58, 0.62), 0.35, 0.78, 0);
+    let red_mat = pbr(Color::new(0.86, 0.11, 0.10), 0.32, 0.05, 0);
+    let white_mat = pbr(Color::new(0.96, 0.96, 0.96), 0.35, 0.0, 0);
+    let yellow_mat = pbr(Color::new(0.96, 0.80, 0.18), 0.40, 0.0, 0);
+
+    add_cylinder(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, 2.0 * scale, 0.0)), 0.0, yaw, 0.0),
+        0.055 * scale,
+        4.0 * scale,
+        pole_mat,
+    );
+
+    // Top octagon (approximated by rotated cylinder plate + white border rim)
+    let top_y = 3.55 * scale;
+    add_cylinder(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, top_y, 0.04 * scale)), 1.5708, yaw, 0.0),
+        0.48 * scale,
+        0.05 * scale,
+        white_mat,
+    );
+    add_cylinder(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, top_y, 0.065 * scale)), 1.5708, yaw, 0.0),
+        0.43 * scale,
+        0.04 * scale,
+        red_mat,
+    );
+    // White bar suggesting "STOP" lettering
+    add_box(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, top_y, 0.095 * scale)), 0.0, yaw, 0.0),
+        0.58 * scale,
+        0.16 * scale,
+        0.02 * scale,
+        white_mat,
+    );
+
+    if double_stack {
+        let mid_y = 2.45 * scale;
+        add_cylinder(
+            scene,
+            xf_at(pos.add(Vec3::new(0.0, mid_y, 0.04 * scale)), 1.5708, yaw, 0.0),
+            0.44 * scale,
+            0.05 * scale,
+            white_mat,
+        );
+        add_cylinder(
+            scene,
+            xf_at(pos.add(Vec3::new(0.0, mid_y, 0.065 * scale)), 1.5708, yaw, 0.0),
+            0.39 * scale,
+            0.04 * scale,
+            red_mat,
+        );
+        add_box(
+            scene,
+            xf_at(pos.add(Vec3::new(0.0, mid_y, 0.095 * scale)), 0.0, yaw, 0.0),
+            0.52 * scale,
+            0.14 * scale,
+            0.02 * scale,
+            white_mat,
+        );
+        // Yellow "PLEASE" plaque
+        add_box(
+            scene,
+            xf_at(pos.add(Vec3::new(0.0, 1.78 * scale, 0.06 * scale)), 0.0, yaw, 0.0),
+            0.78 * scale,
+            0.32 * scale,
+            0.04 * scale,
+            yellow_mat,
+        );
+        add_box(
+            scene,
+            xf_at(pos.add(Vec3::new(0.0, 1.78 * scale, 0.088 * scale)), 0.0, yaw, 0.0),
+            0.54 * scale,
+            0.10 * scale,
+            0.02 * scale,
+            red_mat,
+        );
+    }
+}
+
+// Helper: Illuminated giant "0" crash-counter marquee board
+fn add_zero_marquee(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64) {
+    let green_sign = pbr(Color::new(0.08, 0.62, 0.32), 0.35, 0.05, 0);
+    let dark_panel = pbr(Color::new(0.10, 0.11, 0.13), 0.55, 0.20, 0);
+    let frame_white = pbr(Color::new(0.94, 0.96, 0.94), 0.28, 0.10, 0);
+    let digit_glow = PBRMaterial::new(Color::new(0.98, 0.99, 0.96))
+        .with_emissive(Color::new(1.0, 0.98, 0.90), 2.4);
+    let bulb_warm = PBRMaterial::new(Color::new(1.0, 0.92, 0.55))
+        .with_emissive(Color::new(1.0, 0.85, 0.35), 2.8);
+    let bulb_teal = PBRMaterial::new(Color::new(0.35, 0.95, 0.72))
+        .with_emissive(Color::new(0.25, 0.90, 0.65), 2.0);
+    let bulb_red = PBRMaterial::new(Color::new(1.0, 0.35, 0.25))
+        .with_emissive(Color::new(1.0, 0.28, 0.18), 2.2);
+
+    // Backing board
+    add_box(scene, xf_at(pos, 0.0, yaw, 0.0), 4.6 * scale, 2.8 * scale, 0.22 * scale, dark_panel);
+    // Green header banner ("DAYS SINCE LAST CRASH")
+    add_box(
+        scene,
+        xf_at(pos.add(Vec3::new(0.0, 0.82 * scale, 0.10 * scale)), 0.0, yaw, 0.0),
+        4.2 * scale,
+        0.78 * scale,
+        0.10 * scale,
+        green_sign,
+    );
+    // Simulated white header lettering blocks
+    let mut hx: i32 = 0;
+    while hx < 7 {
+        let bx = (-1.5 + (hx as f64) * 0.50) * scale;
+        add_box(
+            scene,
+            xf_at(pos.add(Vec3::new(bx, 0.82 * scale, 0.17 * scale)), 0.0, yaw, 0.0),
+            0.34 * scale,
+            0.34 * scale,
+            0.03 * scale,
+            frame_white,
+        );
+        hx = hx + 1;
+    }
+
+    // Left blank flip-flap digit panel & right active "0" panel
+    add_box(
+        scene,
+        xf_at(pos.add(Vec3::new(-0.92 * scale, -0.35 * scale, 0.11 * scale)), 0.0, yaw, 0.0),
+        1.45 * scale,
+        1.55 * scale,
+        0.08 * scale,
+        pbr(Color::new(0.18, 0.20, 0.22), 0.45, 0.25, 0),
+    );
+    add_box(
+        scene,
+        xf_at(pos.add(Vec3::new(0.88 * scale, -0.35 * scale, 0.11 * scale)), 0.0, yaw, 0.0),
+        1.45 * scale,
+        1.55 * scale,
+        0.08 * scale,
+        frame_white,
+    );
+    add_box(
+        scene,
+        xf_at(pos.add(Vec3::new(0.88 * scale, -0.35 * scale, 0.14 * scale)), 0.0, yaw, 0.0),
+        1.25 * scale,
+        1.35 * scale,
+        0.06 * scale,
+        dark_panel,
+    );
+
+    // Crisp glowing "0" numeral bars
+    let z0 = 0.20 * scale;
+    let cx = 0.88 * scale;
+    let cy = -0.35 * scale;
+    add_box(scene, xf_at(pos.add(Vec3::new(cx, cy + 0.46 * scale, z0)), 0.0, yaw, 0.0), 0.72 * scale, 0.18 * scale, 0.05 * scale, digit_glow);
+    add_box(scene, xf_at(pos.add(Vec3::new(cx, cy - 0.46 * scale, z0)), 0.0, yaw, 0.0), 0.72 * scale, 0.18 * scale, 0.05 * scale, digit_glow);
+    add_box(scene, xf_at(pos.add(Vec3::new(cx - 0.28 * scale, cy, z0)), 0.0, yaw, 0.0), 0.18 * scale, 1.05 * scale, 0.05 * scale, digit_glow);
+    add_box(scene, xf_at(pos.add(Vec3::new(cx + 0.28 * scale, cy, z0)), 0.0, yaw, 0.0), 0.18 * scale, 1.05 * scale, 0.05 * scale, digit_glow);
+
+    // Marquee perimeter bulbs (gentle chase twinkle)
+    let pulse = (time * 5.0).sin();
+    let mut b: i32 = 0;
+    while b < 11 {
+        let bx = (-2.15 + (b as f64) * 0.43) * scale;
+        let mat_top = if (b % 3) == 0 { bulb_red } else if (b % 3) == 1 { bulb_teal } else { bulb_warm };
+        let r = if ((b as f64) * 0.7 + pulse) > 0.0 { 0.095 * scale } else { 0.075 * scale };
+        add_sphere(scene, xf_at(pos.add(Vec3::new(bx, 1.38 * scale, 0.18 * scale)), 0.0, yaw, 0.0), r, Vec3::new(1.0, 1.0, 1.0), mat_top);
+        add_sphere(scene, xf_at(pos.add(Vec3::new(bx, -1.32 * scale, 0.18 * scale)), 0.0, yaw, 0.0), r, Vec3::new(1.0, 1.0, 1.0), bulb_warm);
+        b = b + 1;
+    }
+}
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+
+    if t < 2.5 {
+        // ====================================================================
+        // SHOT 0 (0.0-2.5s): High-angle curved highway overpass, car lot, crash
+        // ====================================================================
+        let u = t / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(0.45, 0.68, -0.56).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.88);
+        scene.sun.intensity = 3.2;
+
+        let asphalt = pbr(Color::new(0.32, 0.33, 0.36), 0.72, 0.0, 1);
+        let lot_ground = pbr(Color::new(0.68, 0.66, 0.64), 0.78, 0.0, 1);
+        let rail_mat = pbr(Color::new(0.80, 0.80, 0.78), 0.55, 0.0, 1);
+        let yellow_line = pbr(Color::new(0.95, 0.78, 0.16), 0.45, 0.0, 0);
+        let white_line = pbr(Color::new(0.95, 0.95, 0.95), 0.45, 0.0, 0);
+
+        // Ground base & parking lot inside the curve
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.3, -12.0), 0.0, 0.0, 0.0), 90.0, 0.5, 90.0, lot_ground);
+
+        // Curved highway overpass built from sculpted OBJ mesh
+        lego_obj_curved_highway(&mut scene, Vec3::new(0.0, 0.0, -8.0), 0.35, 0.72);
+        // Curved highway overpass built from smooth overlapping segments
+        let mut s: i32 = 0;
+        while s < 14 {
+            let frac = (s as f64) / 13.0;
+            let ang = -0.55 + frac * 1.65;
+            let rad = 18.0;
+            let rx = -14.0 + ang.cos() * rad;
+            let rz = -12.0 + ang.sin() * rad;
+            let ry = 0.08 + frac * 0.25;
+            let seg_yaw = -ang + 1.5708;
+            add_box(&mut scene, xf_at(Vec3::new(rx, ry, rz), 0.0, seg_yaw, 0.0), 4.2, 0.32, 7.6, asphalt);
+            // Guardrails
+            add_box(&mut scene, xf_at(Vec3::new(rx, ry + 0.38, rz), 0.0, seg_yaw, 0.0), 0.24, 0.46, 7.6, rail_mat);
+            // Yellow shoulder & white dashed lane stripes
+            let ox = ang.cos() * 3.1;
+            let oz = ang.sin() * 3.1;
+            add_box(&mut scene, xf_at(Vec3::new(rx + ox, ry + 0.18, rz + oz), 0.0, seg_yaw, 0.0), 0.18, 0.04, 3.8, yellow_line);
+            add_box(&mut scene, xf_at(Vec3::new(rx - ox * 0.35, ry + 0.18, rz - oz * 0.35), 0.0, seg_yaw, 0.0), 0.16, 0.04, 2.2, white_line);
+            s = s + 1;
+        }
+
+        // Colorful car lot inside the highway bend (neat grid of colorful cars)
+        let mut r: i32 = 0;
+        while r < 3 {
+            let mut c: i32 = 0;
+            while c < 5 {
+                let cx = -11.5 + (c as f64) * 2.6;
+                let cz = -16.5 + (r as f64) * 3.4;
+                let col_idx = (r * 5 + c) % 6;
+                let paint = if col_idx == 0 {
+                    Color::new(0.88, 0.18, 0.16)
+                } else if col_idx == 1 {
+                    Color::new(0.18, 0.44, 0.88)
+                } else if col_idx == 2 {
+                    Color::new(0.95, 0.78, 0.16)
+                } else if col_idx == 3 {
+                    Color::new(0.14, 0.68, 0.42)
+                } else if col_idx == 4 {
+                    Color::new(0.92, 0.42, 0.12)
+                } else {
+                    Color::new(0.90, 0.91, 0.93)
+                };
+                lego_car_hero(&mut scene, Vec3::new(cx, 0.0, cz), 0.45, 0.68, (c + r) % 3, paint);
+                c = c + 1;
+            }
+            r = r + 1;
+        }
+
+        // Red brick apartment blocks across the back edge
+        lego_apartment_block(&mut scene, Vec3::new(-16.0, 0.0, -28.0), 0.1, 1.4, 3, Color::new(0.72, 0.28, 0.22));
+        lego_apartment_block(&mut scene, Vec3::new(-5.0, 0.0, -30.0), -0.05, 1.5, 4, Color::new(0.68, 0.25, 0.20));
+        lego_apartment_block(&mut scene, Vec3::new(7.0, 0.0, -28.0), -0.15, 1.35, 3, Color::new(0.74, 0.34, 0.26));
+
+        // Highway billboard ("See you soon!")
+        let bill_red = pbr(Color::new(0.86, 0.18, 0.16), 0.42, 0.0, 0);
+        let bill_white = pbr(Color::new(0.96, 0.95, 0.92), 0.45, 0.0, 0);
+        add_cylinder(&mut scene, xf_at(Vec3::new(-9.0, 2.2, -21.5), 0.0, 0.0, 0.0), 0.22, 4.4, rail_mat);
+        add_box(&mut scene, xf_at(Vec3::new(-9.0, 4.6, -21.5), 0.0, 0.32, 0.0), 4.6, 1.8, 0.25, bill_red);
+        add_box(&mut scene, xf_at(Vec3::new(-7.9, 4.6, -21.0), 0.0, 0.32, 0.0), 2.1, 1.35, 0.18, bill_white);
+
+        // Crashed cars on the curved highway road!
+        let crash_pos = Vec3::new(1.2, 0.22, -6.8);
+        lego_car_hero(&mut scene, crash_pos, 0.95, 0.92, 0, Color::new(0.08, 0.56, 0.52)); // Teal sedan
+        lego_car_hero(&mut scene, crash_pos.add(Vec3::new(-1.35, 0.12, 0.45)), -1.15, 0.88, 1, Color::new(0.98, 0.82, 0.14)); // Smashed yellow car
+        // Incoming light-blue sedan braking slightly
+        lego_car_hero(&mut scene, Vec3::new(-3.2 + u * 0.9, 0.22, -9.2 + u * 0.5), 0.72, 0.90, 6, Color::new(0.42, 0.76, 0.96));
+
+        // Yellow debris shards & tiny impact puffs
+        let debris_mat = pbr(Color::new(0.98, 0.80, 0.12), 0.35, 0.15, 0);
+        let smoke_mat = pbr(Color::new(0.92, 0.92, 0.90), 0.92, 0.0, 0);
+        add_box(&mut scene, xf_at(crash_pos.add(Vec3::new(-0.6, 0.32, 0.9)), 0.4, 0.8, 0.3), 0.45, 0.12, 0.35, debris_mat);
+        add_box(&mut scene, xf_at(crash_pos.add(Vec3::new(-1.8, 0.26, -0.2)), 0.2, 1.4, -0.4), 0.38, 0.10, 0.28, debris_mat);
+        add_sphere(&mut scene, xf_at(crash_pos.add(Vec3::new(-0.8, 0.65 + u * 0.35, 0.2)), 0.0, 0.0, 0.0), 0.42, Vec3::new(1.2, 0.8, 1.0), smoke_mat);
+
+        lego_cloud_hero(&mut scene, Vec3::new(-12.0, 18.0, -34.0), 2.4, 0, t);
+        let cam = cam_push_in(
+            Vec3::new(4.2, 11.8, 8.8),
+            Vec3::new(2.8, 9.2, 5.2),
+            Vec3::new(-2.2, 0.5, -10.5),
+            48.0,
+            44.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.02))
+
+    } else if t < 5.0 {
+        // ====================================================================
+        // SHOT 1 (2.5-5.0s): Sunny city intersection, STOP signs, green brick,
+        // gleaming red sports car & grinning cop in neon-yellow vest
+        // ====================================================================
+        let u = (t - 2.5) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(-0.45, 0.65, -0.60).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.88);
+        scene.sun.intensity = 3.3;
+
+        let asphalt = pbr(Color::new(0.24, 0.25, 0.28), 0.72, 0.0, 1);
+        let sidewalk = pbr(Color::new(0.78, 0.79, 0.77), 0.65, 0.0, 1);
+        let green_brick = pbr(Color::new(0.10, 0.60, 0.44), 0.58, 0.0, 4);
+        let skyscraper_mat = pbr(Color::new(0.62, 0.66, 0.72), 0.45, 0.25, 4);
+
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -8.0), 0.0, 0.0, 0.0), 40.0, 0.4, 40.0, asphalt);
+        // Sidewalk corner in foreground
+        add_box(&mut scene, xf_at(Vec3::new(-3.2, 0.02, -3.5), 0.0, 0.0, 0.0), 5.2, 0.16, 14.0, sidewalk);
+
+        // Tall double STOP sign pole on left foreground
+        add_stop_sign(&mut scene, Vec3::new(-1.85, 0.08, -2.6), 0.28, 1.05, true);
+        scene.add_sign3d(
+            Vec3::new(-1.81, 3.81, -2.47),
+            0.28,
+            0.78,
+            0.34,
+            Color::new(0.86, 0.11, 0.10),
+            Color::new(0.98, 0.98, 0.98),
+            0.0,
+            b"STOP",
+        );
+
+        // Green brick city building across the intersection
+        lego_brick_storefront(&mut scene, Vec3::new(0.8, 0.0, -11.5), -0.22, 1.35);
+        add_box(&mut scene, xf_at(Vec3::new(0.8, 5.2, -12.6), 0.0, -0.22, 0.0), 7.8, 3.6, 3.8, green_brick);
+
+        // Distant city skyscrapers
+        add_box(&mut scene, xf_at(Vec3::new(-6.8, 8.5, -24.0), 0.0, 0.0, 0.0), 3.6, 17.0, 3.6, skyscraper_mat);
+        add_box(&mut scene, xf_at(Vec3::new(-3.0, 10.5, -26.5), 0.0, 0.1, 0.0), 3.2, 21.0, 3.2, skyscraper_mat);
+        lego_cloud_hero(&mut scene, Vec3::new(5.5, 13.0, -24.0), 2.1, 0, t);
+
+        // Cars: parked silver/dark sedan behind, gleaming red sports car in front
+        lego_car_hero(&mut scene, Vec3::new(-0.3, 0.0, -5.8), 0.12, 0.95, 0, Color::new(0.32, 0.42, 0.48));
+        lego_obj_sedan(&mut scene, Vec3::new(0.35, 0.0, -2.0), -0.35, 0.92, Color::new(0.86, 0.10, 0.14));
+
+        // Grinning cop in peaked police cap + hi-vis lime vest beside the red sports car (zero hood clipping)
+        let cop = Char2D::civilian(Vec3::new(-0.92, 0.0, -0.75), 0.0, MOOD_HAPPY, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.76, 0.94, 0.14))
+            .with_pants(Color::new(0.10, 0.14, 0.24))
+            .with_height(1.72)
+            .with_pose(POSE_HANDS_ON_HIPS)
+            .with_viseme(VISEME_CLOSED)
+            .with_facing(1.0);
+        scene.add_char(cop);
+
+        let cam = cam_push_in(
+            Vec3::new(-0.45, 1.85, 4.65),
+            Vec3::new(-0.25, 1.72, 3.85),
+            Vec3::new(-0.18, 1.65, -2.5),
+            50.0,
+            47.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.025))
+
+    } else if t < 7.5 {
+        // ====================================================================
+        // SHOT 2 (5.0-7.5s): Moody blue night street, glowing streetlamp,
+        // dark sedan parked by storefront, sneaky cop beside wheel
+        // ====================================================================
+        let u = (t - 5.0) / 2.5;
+        scene.set_sky_preset(SKY_NIGHT_AURORA);
+        scene.sun.direction = Vec3::new(0.25, 0.52, -0.82).normalize();
+        scene.sun.color = Color::new(0.30, 0.44, 0.85);
+        scene.sun.intensity = 1.05;
+
+        let asphalt = pbr(Color::new(0.12, 0.14, 0.20), 0.55, 0.08, 1);
+        let pawn_wall = pbr(Color::new(0.16, 0.18, 0.28), 0.65, 0.0, 4);
+        let win_warm = PBRMaterial::new(Color::new(1.0, 0.88, 0.58))
+            .with_emissive(Color::new(1.0, 0.82, 0.42), 1.8);
+        let curb_mat = pbr(Color::new(0.32, 0.34, 0.40), 0.68, 0.0, 1);
+        let stripe_mat = pbr(Color::new(0.86, 0.86, 0.88), 0.50, 0.0, 0);
+
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -5.0), 0.0, 0.0, 0.0), 28.0, 0.4, 24.0, asphalt);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.04, -3.5), 0.0, 0.0, 0.0), 24.0, 0.16, 3.0, curb_mat);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.02, 0.55), 0.0, 0.0, 0.0), 16.0, 0.04, 0.12, stripe_mat);
+
+        // Dark storefront facade ("PAWN") behind with glowing upper window
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 3.8, -5.8), 0.0, 0.0, 0.0), 14.0, 7.6, 2.2, pawn_wall);
+        add_box(&mut scene, xf_at(Vec3::new(-0.9, 4.9, -4.65), 0.0, 0.0, 0.0), 1.15, 1.55, 0.12, win_warm);
+        add_box(&mut scene, xf_at(Vec3::new(1.4, 4.9, -4.65), 0.0, 0.0, 0.0), 1.15, 1.55, 0.12, pbr(Color::new(0.08, 0.10, 0.16), 0.25, 0.2, 0));
+
+        // Glowing streetlamp casting warm pool onto the cop & sedan
+        lego_street_lamp(&mut scene, Vec3::new(-0.65, 0.08, -3.2), 0.0, 1.05);
+        scene.add_point_light(PointLight {
+            position: Vec3::new(-0.65, 3.7, -2.2),
+            color: Color::new(1.0, 0.86, 0.55),
+            intensity: 24.0,
+        });
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.4, 1.4, -0.3),
+            color: Color::new(0.42, 0.58, 0.95),
+            intensity: 5.5,
+        });
+
+        // Parked dark blue sedan
+        lego_obj_sedan(&mut scene, Vec3::new(-0.45, 0.0, -2.2), 0.15, 0.92, Color::new(0.08, 0.16, 0.30));
+
+        // Small red rolling spike-tool cart behind the car
+        let cart_red = pbr(Color::new(0.76, 0.14, 0.14), 0.35, 0.25, 0);
+        add_box(&mut scene, xf_at(Vec3::new(1.72, 0.42, -1.6), 0.0, -0.15, 0.0), 0.46, 0.42, 0.42, cart_red);
+
+        // Sneaky cop standing right beside the rear wheel under the lamp
+        let cop = Char2D::civilian(Vec3::new(0.28, 0.0, -1.10), 0.02, MOOD_SMUG, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.76, 0.94, 0.14))
+            .with_pants(Color::new(0.10, 0.14, 0.24))
+            .with_height(1.70)
+            .with_pose(POSE_LEAN_INSPECT)
+            .with_gaze(-0.35, -0.15)
+            .with_facing(-1.0);
+        scene.add_char(cop);
+
+        let cam = cam_push_in(
+            Vec3::new(0.15, 1.52, 3.05),
+            Vec3::new(0.05, 1.48, 2.55),
+            Vec3::new(0.0, 1.38, -1.8),
+            44.0,
+            42.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.02))
+
+    } else if t < 10.0 {
+        // ====================================================================
+        // SHOT 3 (7.5-10.0s): Warm green-walled police office interior,
+        // window blinds, red swivel chair, desk with mug, spike box
+        // ====================================================================
+        let u = (t - 7.5) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(-0.35, 0.55, -0.75).normalize();
+        scene.sun.color = Color::new(1.0, 0.92, 0.78);
+        scene.sun.intensity = 1.6;
+
+        let wall_green = pbr(Color::new(0.32, 0.48, 0.28), 0.72, 0.0, 1);
+        let floor_carpet = pbr(Color::new(0.46, 0.30, 0.36), 0.88, 0.0, 1);
+        let ceiling_mat = pbr(Color::new(0.76, 0.74, 0.68), 0.80, 0.0, 1);
+        let blind_glow = PBRMaterial::new(Color::new(0.96, 0.98, 0.92))
+            .with_emissive(Color::new(0.98, 0.96, 0.86), 1.9);
+        let chair_red = pbr(Color::new(0.74, 0.16, 0.14), 0.52, 0.08, 0);
+        let chrome_mat = pbr(Color::new(0.78, 0.80, 0.84), 0.22, 0.92, 0);
+        let box_card = pbr(Color::new(0.76, 0.60, 0.40), 0.78, 0.0, 2);
+        let box_label = pbr(Color::new(0.84, 0.18, 0.14), 0.55, 0.0, 0);
+
+        // Room shell
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.1, -1.5), 0.0, 0.0, 0.0), 10.0, 0.2, 10.0, floor_carpet);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 2.2, -3.6), 0.0, 0.0, 0.0), 10.0, 4.6, 0.3, wall_green);
+        add_box(&mut scene, xf_at(Vec3::new(-3.2, 2.2, -0.8), 0.0, 0.0, 0.0), 0.3, 4.6, 8.0, wall_green);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 4.3, -1.5), 0.0, 0.0, 0.0), 10.0, 0.2, 10.0, ceiling_mat);
+
+        // Tall backlit office window with horizontal blinds
+        add_box(&mut scene, xf_at(Vec3::new(-0.35, 2.45, -3.42), 0.0, 0.0, 0.0), 2.15, 2.25, 0.08, blind_glow);
+        let mut bl: i32 = 0;
+        while bl < 9 {
+            let by = 1.48 + (bl as f64) * 0.24;
+            add_box(&mut scene, xf_at(Vec3::new(-0.35, by, -3.35), 0.0, 0.0, 0.0), 2.12, 0.04, 0.05, pbr(Color::new(0.84, 0.86, 0.82), 0.5, 0.0, 0));
+            bl = bl + 1;
+        }
+
+        scene.add_point_light(PointLight {
+            position: Vec3::new(-0.2, 2.8, -1.6),
+            color: Color::new(1.0, 0.94, 0.82),
+            intensity: 14.0,
+        });
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.6, 2.2, 1.2),
+            color: Color::new(0.95, 0.88, 0.78),
+            intensity: 9.0,
+        });
+
+        // Red swivel chair (sculpted OBJ mesh)
+        lego_obj_office_chair(&mut scene, Vec3::new(-0.35, 0.0, -1.45), 0.45, 1.05, Color::new(0.82, 0.14, 0.14));
+
+        // Office desk + coffee mug on right
+        lego_office_desk(&mut scene, Vec3::new(1.55, 0.0, -1.55), 0.0, 0.92);
+        add_cylinder(&mut scene, xf_at(Vec3::new(1.12, 0.88, -1.40), 0.0, 0.0, 0.0), 0.07, 0.15, pbr(Color::new(0.95, 0.95, 0.96), 0.25, 0.0, 0));
+
+        // Cardboard "STEEL SPIKES" box on lower left
+        let bx_pos = Vec3::new(-1.12, 0.34, -0.92);
+        add_box(&mut scene, xf_at(bx_pos, 0.0, 0.22, 0.0), 0.68, 0.66, 0.56, box_card);
+        add_box(&mut scene, xf_at(bx_pos.add(Vec3::new(0.02, 0.10, 0.28)), 0.0, 0.22, 0.0), 0.52, 0.22, 0.03, box_label);
+        scene.add_sign3d(
+            bx_pos.add(Vec3::new(0.04, 0.10, 0.32)),
+            0.22,
+            0.60,
+            0.22,
+            Color::new(0.78, 0.62, 0.42),
+            Color::new(0.14, 0.10, 0.06),
+            0.0,
+            b"STEEL SPIKES",
+        );
+
+        // Smug cop seated cleanly on red swivel chair
+        let cop = Char2D::civilian(Vec3::new(-0.35, 0.58, -1.35), 0.0, MOOD_SMUG, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.76, 0.94, 0.14))
+            .with_pants(Color::new(0.10, 0.14, 0.24))
+            .with_height(1.52)
+            .with_torso_tilt(-0.18)
+            .with_pose(POSE_SIT)
+            .with_facing(1.0);
+        scene.add_char(cop);
+
+        let cam = cam_push_in(
+            Vec3::new(0.10, 1.48, 2.35),
+            Vec3::new(-0.02, 1.42, 1.85),
+            Vec3::new(-0.05, 1.18, -1.45),
+            44.0,
+            42.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.018))
+
+    } else if t < 12.5 {
+        // ====================================================================
+        // SHOT 4 (10.0-12.5s): Bright green storefront with giant illuminated
+        // "0" crash-counter marquee board & railing, cop on catwalk
+        // ====================================================================
+        let u = (t - 10.0) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(0.55, 0.62, -0.56).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.88);
+        scene.sun.intensity = 3.2;
+
+        let green_brick = pbr(Color::new(0.08, 0.66, 0.46), 0.55, 0.0, 4);
+        let dark_metal = pbr(Color::new(0.12, 0.14, 0.16), 0.40, 0.78, 0);
+        let sidewalk = pbr(Color::new(0.76, 0.78, 0.80), 0.65, 0.0, 1);
+
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.1, -6.0), 0.0, 0.0, 0.0), 30.0, 0.2, 22.0, sidewalk);
+        // Green brick building wall right behind marquee
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 4.2, -5.2), 0.0, 0.0, 0.0), 12.0, 8.6, 2.2, green_brick);
+
+        // Giant illuminated "0" crash-counter marquee board
+        add_zero_marquee(&mut scene, Vec3::new(0.0, 3.05, -3.9), 0.0, 1.05, t);
+        scene.add_sign3d(
+            Vec3::new(0.0, 3.91, -3.69),
+            0.0,
+            4.2,
+            0.78,
+            Color::new(0.08, 0.62, 0.32),
+            Color::new(0.98, 0.99, 0.98),
+            1.2,
+            b"LAST CRASH: 0",
+        );
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.9, 2.9, -2.5),
+            color: Color::new(1.0, 0.96, 0.82),
+            intensity: 16.0,
+        });
+
+        // Catwalk balcony & railing
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 1.25, -3.05), 0.0, 0.0, 0.0), 5.4, 0.18, 1.25, dark_metal);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 2.38, -2.48), 0.0, 0.0, 0.0), 5.4, 0.07, 0.07, dark_metal);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 1.84, -2.48), 0.0, 0.0, 0.0), 5.4, 0.05, 0.05, dark_metal);
+        let mut p: i32 = 0;
+        while p < 5 {
+            let px = -2.5 + (p as f64) * 1.25;
+            add_box(&mut scene, xf_at(Vec3::new(px, 1.82, -2.48), 0.0, 0.0, 0.0), 0.07, 1.15, 0.07, dark_metal);
+            p = p + 1;
+        }
+
+        // Cop standing proudly on catwalk next to the "0"
+        let cop = Char2D::civilian(Vec3::new(0.55, 1.34, -3.05), 0.0, MOOD_CALM, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.76, 0.94, 0.14))
+            .with_pants(Color::new(0.10, 0.14, 0.24))
+            .with_height(1.56)
+            .with_view(-0.42)
+            .with_pose(POSE_IDLE)
+            .with_facing(-1.0);
+        scene.add_char(cop);
+
+        let cam = cam_push_in(
+            Vec3::new(-1.85, 2.15, 1.45),
+            Vec3::new(-1.35, 2.30, 0.85),
+            Vec3::new(0.35, 2.55, -3.8),
+            48.0,
+            45.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.02))
+
+    } else if t < 15.0 {
+        // ====================================================================
+        // SHOT 5 (12.5-15.0s): Inside car cabin looking at sweating shocked
+        // driver behind dark steering wheel with city skyscraper through windshield
+        // ====================================================================
+        let u = (t - 12.5) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(0.25, 0.65, -0.72).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.90);
+        scene.sun.intensity = 2.8;
+
+        let cabin_gray = pbr(Color::new(0.34, 0.36, 0.40), 0.68, 0.05, 0);
+        let roof_red = pbr(Color::new(0.84, 0.14, 0.14), 0.25, 0.30, 0);
+        let seat_blue = pbr(Color::new(0.36, 0.42, 0.54), 0.78, 0.0, 1);
+        let sky_tower = pbr(Color::new(0.62, 0.64, 0.68), 0.42, 0.22, 4);
+
+        // City skyscraper looming through windshield behind driver
+        add_box(&mut scene, xf_at(Vec3::new(-1.8, 8.5, -18.0), 0.0, 0.1, 0.0), 4.4, 19.0, 4.4, sky_tower);
+        add_box(&mut scene, xf_at(Vec3::new(3.6, 5.5, -16.0), 0.0, -0.15, 0.0), 3.6, 13.0, 3.6, pbr(Color::new(0.76, 0.62, 0.52), 0.52, 0.05, 4));
+        lego_cloud_hero(&mut scene, Vec3::new(0.5, 11.5, -24.0), 1.9, 0, t);
+
+        // Car cabin roof, pillars, back seat & dashboard
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 2.38, -0.6), 0.0, 0.0, 0.0), 2.8, 0.14, 3.4, cabin_gray);
+        add_box(&mut scene, xf_at(Vec3::new(-1.25, 2.35, -0.6), 0.0, 0.0, 0.18), 0.22, 0.16, 3.4, roof_red);
+        add_box(&mut scene, xf_at(Vec3::new(1.22, 1.55, -0.8), 0.0, 0.0, -0.18), 0.16, 1.8, 0.22, cabin_gray);
+        // Back seat behind driver
+        add_box(&mut scene, xf_at(Vec3::new(-0.58, 0.92, -1.65), 0.0, 0.0, 0.0), 0.95, 0.92, 0.35, seat_blue);
+        add_box(&mut scene, xf_at(Vec3::new(-0.58, 1.52, -1.65), 0.0, 0.0, 0.0), 0.42, 0.28, 0.22, seat_blue);
+        // Dashboard shelf
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.38, 0.72), 0.0, 0.0, 0.0), 2.6, 0.38, 0.62, cabin_gray);
+
+        // Dark steering wheel right in foreground
+        add_steering_wheel(&mut scene, Vec3::new(0.0, 0.78, 0.42), 0.42, 0.0, 0.36);
+
+        // Sweating shocked driver behind the wheel!
+        let driver = Char2D::civilian(Vec3::new(0.0, 0.22, -0.45), 0.0, MOOD_SURPRISED, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.55, 0.68, 0.84))
+            .with_height(1.58)
+            .with_sweat(true)
+            .with_viseme(VISEME_OH)
+            .with_pose(POSE_GRIP_WHEEL);
+        scene.add_char(driver);
+
+        scene.add_point_light(PointLight {
+            position: Vec3::new(0.0, 1.8, 0.9),
+            color: Color::new(0.95, 0.96, 1.0),
+            intensity: 8.5,
+        });
+
+        let cam = cam_push_in(
+            Vec3::new(0.02, 1.18, 1.62),
+            Vec3::new(0.0, 1.22, 1.38),
+            Vec3::new(0.0, 1.18, -0.55),
+            56.0,
+            52.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.032))
+
+    } else if t < 17.5 {
+        // ====================================================================
+        // SHOT 6 (15.0-17.5s): Bright yellow taxi speeding through city
+        // intersection with smug driver visible inside cabin!
+        // ====================================================================
+        let u = (t - 15.0) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(0.42, 0.62, -0.66).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.88);
+        scene.sun.intensity = 3.3;
+
+        let asphalt = pbr(Color::new(0.24, 0.25, 0.28), 0.72, 0.0, 1);
+        let green_brick = pbr(Color::new(0.08, 0.64, 0.48), 0.55, 0.0, 4);
+
+        add_box(&mut scene, xf_at(Vec3::new(0.0, -0.2, -6.0), 0.0, 0.0, 0.0), 34.0, 0.4, 30.0, asphalt);
+        // Green storefront building + "0" crash-counter marquee behind taxi!
+        add_box(&mut scene, xf_at(Vec3::new(0.6, 4.4, -7.8), 0.0, -0.18, 0.0), 11.0, 8.8, 2.2, green_brick);
+        add_zero_marquee(&mut scene, Vec3::new(-0.9, 4.2, -6.4), -0.18, 0.72, t);
+        lego_boulevard_lamp(&mut scene, Vec3::new(3.2, 0.0, -5.2), 0.0, 1.0);
+
+        // Bright yellow taxi (sculpted OBJ mesh)
+        let tx = 0.0;
+        let tz = -2.6;
+        lego_obj_taxi(&mut scene, Vec3::new(0.0, 0.0, -2.6), -0.45, 0.95);
+
+        // Checkerboard stripe accent along side of taxi
+        let black_sq = pbr(Color::new(0.10, 0.10, 0.12), 0.35, 0.05, 0);
+        let mut sq: i32 = 0;
+        while sq < 6 {
+            let sx = tx - 0.85 + (sq as f64) * 0.28;
+            add_box(&mut scene, xf_at(Vec3::new(sx, 0.78, tz + 1.06), 0.0, -0.58, 0.0), 0.15, 0.14, 0.04, black_sq);
+            sq = sq + 1;
+        }
+        scene.add_sign3d(
+            Vec3::new(tx, 1.05, tz + 1.18),
+            -0.58,
+            1.15,
+            0.30,
+            Color::new(0.98, 0.82, 0.12),
+            Color::new(0.08, 0.08, 0.10),
+            0.0,
+            b"TAXI 2217",
+        );
+
+        // Smug driver visible inside cabin window!
+        let driver = Char2D::civilian(Vec3::new(tx + 0.05, 0.36, tz + 0.05), 0.0, MOOD_SMUG, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.55, 0.68, 0.84))
+            .with_height(1.48)
+            .with_pose(POSE_GRIP_WHEEL)
+            .with_facing(1.0);
+        scene.add_char(driver);
+
+        let cam = cam_push_in(
+            Vec3::new(0.0, 1.85, 4.6),
+            Vec3::new(0.0, 1.85, 4.6),
+            Vec3::new(0.0, 0.95, -2.6),
+            44.0,
+            42.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.028))
+
+    } else {
+        // ====================================================================
+        // SHOT 7 (17.5-20.0s): Close-up inside car cabin, dashboard, glowing
+        // phone mount, steering wheel, and startled sweating driver
+        // ====================================================================
+        let u = (t - 17.5) / 2.5;
+        scene.set_sky_preset(SKY_ALPINE_NOON);
+        scene.sun.direction = Vec3::new(-0.35, 0.65, -0.68).normalize();
+        scene.sun.color = Color::new(1.0, 0.96, 0.90);
+        scene.sun.intensity = 2.6;
+
+        let dash_dark = pbr(Color::new(0.12, 0.13, 0.16), 0.55, 0.10, 0);
+        let roof_dark = pbr(Color::new(0.18, 0.19, 0.22), 0.72, 0.0, 0);
+        let phone_glow = PBRMaterial::new(Color::new(0.66, 0.76, 1.0))
+            .with_emissive(Color::new(0.45, 0.62, 1.0), 3.0);
+        let gauge_glow = PBRMaterial::new(Color::new(0.32, 0.85, 0.98))
+            .with_emissive(Color::new(0.22, 0.72, 0.95), 2.2);
+        let yellow_stitch = pbr(Color::new(0.95, 0.85, 0.22), 0.50, 0.0, 0);
+
+        // Soft sunlit city backdrop outside windshield
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 2.2, -10.0), 0.0, 0.0, 0.0), 16.0, 9.0, 0.5, pbr(Color::new(0.76, 0.82, 0.84), 0.70, 0.0, 4));
+        add_box(&mut scene, xf_at(Vec3::new(-2.4, 2.0, -7.5), 0.0, 0.0, 0.0), 2.8, 4.2, 0.5, pbr(Color::new(0.48, 0.68, 0.58), 0.65, 0.0, 4));
+
+        // Dark cabin interior wrap + yellow-stitched foreground sill
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 2.32, -0.4), 0.0, 0.0, 0.0), 3.2, 0.18, 2.6, roof_dark);
+        add_box(&mut scene, xf_at(Vec3::new(-1.18, 1.35, -0.5), 0.0, 0.0, 0.22), 0.22, 2.1, 0.28, dash_dark);
+        add_box(&mut scene, xf_at(Vec3::new(-0.35, 0.68, 0.15), 0.0, 0.25, 0.0), 2.4, 0.42, 0.65, dash_dark);
+        add_box(&mut scene, xf_at(Vec3::new(0.0, 0.34, 0.92), 0.0, 0.0, 0.0), 2.2, 0.06, 0.08, yellow_stitch);
+
+        // Digital dashboard gauge strip
+        add_box(&mut scene, xf_at(Vec3::new(-0.48, 0.94, 0.25), 0.0, 0.32, 0.0), 0.48, 0.16, 0.04, gauge_glow);
+
+        // Glowing smartphone on dashboard mount!
+        add_box(&mut scene, xf_at(Vec3::new(-0.82, 1.24, 0.18), -0.15, 0.38, 0.0), 0.18, 0.30, 0.03, phone_glow);
+        add_cylinder(&mut scene, xf_at(Vec3::new(-0.82, 1.02, 0.18), 0.0, 0.0, 0.0), 0.025, 0.22, dash_dark);
+        scene.add_point_light(PointLight {
+            position: Vec3::new(-0.72, 1.24, 0.38),
+            color: Color::new(0.52, 0.68, 1.0),
+            intensity: 9.0,
+        });
+
+        // Steering wheel on left
+        add_steering_wheel(&mut scene, Vec3::new(-0.38, 0.88, 0.28), 0.34, 0.58, 0.22);
+
+        // Startled, sweating driver close-up!
+        let driver = Char2D::civilian(Vec3::new(0.32, 0.28, -0.35), 0.0, MOOD_SURPRISED, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.55, 0.68, 0.84))
+            .with_height(1.62)
+            .with_sweat(true)
+            .with_viseme(VISEME_OH)
+            .with_pose(POSE_GRIP_WHEEL)
+            .with_facing(-1.0);
+        scene.add_char(driver);
+
+        let cam = cam_push_in(
+            Vec3::new(0.18, 1.26, 1.62),
+            Vec3::new(0.12, 1.28, 1.36),
+            Vec3::new(0.06, 1.22, -0.30),
+            48.0,
+            44.0,
+            aspect,
+            u,
+        );
+        (scene, cam_with_handheld(cam, t, 0.03))
+    }
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

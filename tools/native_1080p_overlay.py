@@ -279,9 +279,13 @@ def render_overlay_layer(w: int, h: int, cues: dict, t: float) -> Image.Image:
                 text = str(ov.get("text", ""))
             if not text:
                 continue
-            f_rc = get_font(int(72 * sx))
+            f_rc = get_font(int(56 * sx))
             tb = draw.textbbox((0, 0), text, font=f_rc)
             tw, th = tb[2] - tb[0], tb[3] - tb[1]
+            if tw > int(w * 0.88):
+                f_rc = get_font(int(44 * sx))
+                tb = draw.textbbox((0, 0), text, font=f_rc)
+                tw, th = tb[2] - tb[0], tb[3] - tb[1]
             cy = int(float(ov.get("y", 1180)) * sy)
             draw_text_shadow(
                 draw, ((w - tw) // 2, cy - th // 2), text, f_rc,

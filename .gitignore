@@ -5,6 +5,10 @@ bin/rattle
 # Scratch, worker logs & temporary reference media
 work/
 factory/
+benchmarks/ricksclips10/*/*.mp4
+benchmarks/ricksclips10/*/*.png
+benchmarks/ricksclips10/*/*.webm
+benchmarks/ricksclips10/raw_list.jsonl
 *.log
 /tmp/
 

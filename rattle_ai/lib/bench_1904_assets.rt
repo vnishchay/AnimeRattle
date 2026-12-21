@@ -1,0 +1,716 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle Benchmark — 1904 Olympic Marathon Disaster 3D Assets
+// ============================================================================
+// Pure-Rattle builders for:
+//   1. env_stadium(scene, with_podium, with_tape, tape_broken)
+//   2. env_dirt_road(scene, scroll_z, time)
+//   3. prop_water_bucket(scene, pos, scale)
+//   4. prop_1904_car(scene, pos, yaw, scale, with_steam, time)
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    add_box, add_cone, add_cylinder, add_round_box, add_sphere, pbr, xf_at,
+};
+
+fn b1904_rot(p: Vec3, yaw: f64) -> Vec3 {
+    let c = yaw.cos();
+    let s = yaw.sin();
+    Vec3::new(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
+}
+
+fn b1904_pos(origin: Vec3, yaw: f64, scale: f64, local: Vec3) -> Vec3 {
+    origin.add(b1904_rot(local.scale(scale), yaw))
+}
+
+fn b1904_hash(n: f64) -> f64 {
+    let s = (n * 127.1 + 311.7).sin() * 43758.5453;
+    s - s.floor()
+}
+
+fn b1904_wrap(v: f64, span: f64) -> f64 {
+    let half = span * 0.5;
+    let shifted = v + half;
+    let wrapped = shifted - (shifted / span).floor() * span;
+    wrapped - half
+}
+
+fn b1904_spectator_color(idx: f64) -> Color {
+    let h = b1904_hash(idx);
+    if h < 0.14 {
+        Color::new(0.84, 0.78, 0.66) // cream linen
+    } else if h < 0.28 {
+        Color::new(0.18, 0.24, 0.36) // navy wool
+    } else if h < 0.42 {
+        Color::new(0.46, 0.18, 0.18) // burgundy
+    } else if h < 0.56 {
+        Color::new(0.32, 0.36, 0.22) // olive tweed
+    } else if h < 0.70 {
+        Color::new(0.56, 0.34, 0.20) // rust / ochre
+    } else if h < 0.84 {
+        Color::new(0.36, 0.33, 0.30) // charcoal sepia
+    } else {
+        Color::new(0.72, 0.58, 0.34) // straw / mustard
+    }
+}
+
+fn b1904_spoked_wheel(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    scale: f64,
+    local: Vec3,
+    r: f64,
+    w: f64,
+) {
+    let tire_mat = pbr(Color::new(0.08, 0.08, 0.09), 0.78, 0.04, 0);
+    let wood_mat = pbr(Color::new(0.46, 0.25, 0.11), 0.48, 0.08, 0);
+    let brass_mat = pbr(Color::new(0.86, 0.68, 0.24), 0.20, 0.90, 0);
+    let rim_dark = pbr(Color::new(0.18, 0.14, 0.11), 0.52, 0.25, 0);
+
+    let center = b1904_pos(origin, yaw, scale, local);
+    // Outer rubber tire
+    add_cylinder(scene, xf_at(center, 0.0, yaw, 1.5708), r * scale, w * scale, tire_mat);
+    // Recessed wheel face (dark brake/inner ring)
+    add_cylinder(scene, xf_at(center, 0.0, yaw, 1.5708), r * 0.84 * scale, (w * 0.68) * scale, rim_dark);
+    // Wooden felloe ring band
+    add_cylinder(scene, xf_at(center, 0.0, yaw, 1.5708), r * 0.80 * scale, (w * 0.80) * scale, wood_mat);
+    // Central recess behind spokes
+    add_cylinder(scene, xf_at(center, 0.0, yaw, 1.5708), r * 0.70 * scale, (w * 0.84) * scale, pbr(Color::new(0.12, 0.10, 0.09), 0.65, 0.10, 0));
+
+    // Radial wooden spokes (10 spokes)
+    let mut i = 0;
+    while i < 10 {
+        let ang = (i as f64) * 0.6283185;
+        let spoke_r = r * 0.42;
+        let sl = Vec3::new(local.x, local.y + ang.sin() * spoke_r, local.z + ang.cos() * spoke_r);
+        let sp = b1904_pos(origin, yaw, scale, sl);
+        add_box(
+            scene,
+            xf_at(sp, ang + 1.5708, yaw, 0.0),
+            w * 0.52 * scale,
+            r * 0.66 * scale,
+            0.036 * scale,
+            wood_mat,
+        );
+        i = i + 1;
+    }
+
+    // Polished brass center hub & axle cap
+    add_cylinder(scene, xf_at(center, 0.0, yaw, 1.5708), r * 0.21 * scale, (w + 0.06) * scale, brass_mat);
+    add_sphere(scene, xf_at(b1904_pos(origin, yaw, scale, Vec3::new(local.x + if local.x >= 0.0 { w * 0.60 } else { -w * 0.60 }, local.y, local.z)), 0.0, yaw, 0.0), r * 0.11 * scale, Vec3::new(1.0, 1.0, 1.0), brass_mat);
+}
+
+// ============================================================================
+// 1. 1904 Olympic Stadium Environment
+// ============================================================================
+pub fn env_stadium(scene: &mut Scene, with_podium: bool, with_tape: bool, tape_broken: bool) {
+    let clay_mat = pbr(Color::new(0.58, 0.28, 0.17), 0.88, 0.02, 0);
+    let clay_alt = pbr(Color::new(0.53, 0.25, 0.15), 0.90, 0.02, 0);
+    let grass_mat = pbr(Color::new(0.30, 0.41, 0.20), 0.92, 0.0, 0);
+    let chalk_mat = pbr(Color::new(0.94, 0.92, 0.86), 0.92, 0.0, 0);
+
+    let wood_plank = pbr(Color::new(0.42, 0.28, 0.17), 0.78, 0.04, 0);
+    let wood_dark = pbr(Color::new(0.24, 0.16, 0.10), 0.82, 0.04, 0);
+    let roof_mat = pbr(Color::new(0.28, 0.24, 0.21), 0.76, 0.10, 0);
+    let cream_mat = pbr(Color::new(0.92, 0.88, 0.78), 0.46, 0.05, 0);
+    let ivory_mat = pbr(Color::new(0.96, 0.94, 0.88), 0.38, 0.06, 0);
+    let gold_mat = pbr(Color::new(0.90, 0.72, 0.22), 0.20, 0.92, 0);
+    let banner_red = pbr(Color::new(0.68, 0.12, 0.12), 0.65, 0.05, 0);
+    let banner_blue = pbr(Color::new(0.14, 0.24, 0.48), 0.65, 0.05, 0);
+    let skin_mat = pbr(Color::new(0.84, 0.68, 0.54), 0.70, 0.0, 0);
+    let hat_mat = pbr(Color::new(0.82, 0.74, 0.52), 0.76, 0.0, 0);
+
+    // Wide grass outfield base
+    add_box(scene, xf_at(Vec3::new(0.0, -0.06, -4.0), 0.0, 0.0, 0.0), 56.0, 0.08, 60.0, grass_mat);
+
+    // Main straightaway reddish-brown clay stadium track
+    add_box(scene, xf_at(Vec3::new(0.0, -0.012, -2.0), 0.0, 0.0, 0.0), 10.6, 0.024, 34.0, clay_mat);
+    // Slightly textured oval apron shoulders
+    add_box(scene, xf_at(Vec3::new(-5.7, -0.018, -2.0), 0.0, 0.0, 0.0), 1.4, 0.020, 34.0, clay_alt);
+    add_box(scene, xf_at(Vec3::new(5.7, -0.018, -2.0), 0.0, 0.0, 0.0), 1.4, 0.020, 34.0, clay_alt);
+
+    // Curved oval end caps at back & front of track
+    let mut c_i = 0;
+    while c_i < 10 {
+        let ang = (c_i as f64) * 0.314159 - 1.5708;
+        let rx = ang.sin() * 8.2;
+        let rz = -18.0 - ang.cos() * 4.5;
+        add_box(scene, xf_at(Vec3::new(rx, -0.016, rz), 0.0, -ang * 0.65, 0.0), 3.6, 0.022, 4.8, clay_alt);
+        c_i = c_i + 1;
+    }
+
+    // White chalk lane lines along the straightaway
+    let mut l_i = 0;
+    while l_i < 7 {
+        let lx = -4.2 + (l_i as f64) * 1.4;
+        add_box(scene, xf_at(Vec3::new(lx, 0.004, -2.0), 0.0, 0.0, 0.0), 0.065, 0.008, 28.0, chalk_mat);
+        l_i = l_i + 1;
+    }
+
+    // Crisp finish line chalk bar at z = -1.2
+    add_box(scene, xf_at(Vec3::new(0.0, 0.006, -1.2), 0.0, 0.0, 0.0), 9.6, 0.010, 0.16, chalk_mat);
+
+    // Left and Right tiered wooden grandstands with spectator dots
+    let mut side = -1.0;
+    while side <= 1.0 {
+        let mut tier = 0;
+        while tier < 5 {
+            let tf = tier as f64;
+            let gx = side * (8.6 + tf * 1.12);
+            let gy = 0.42 + tf * 0.72;
+            // Wooden tier deck & riser
+            add_box(scene, xf_at(Vec3::new(gx, gy, -5.0), 0.0, 0.0, 0.0), 1.15, 0.12, 24.0, wood_plank);
+            add_box(scene, xf_at(Vec3::new(gx - side * 0.52, gy - 0.36, -5.0), 0.0, 0.0, 0.0), 0.12, 0.72, 24.0, wood_dark);
+
+            // Stylized spectator dots seated along each tier
+            let mut sp = 0;
+            while sp < 14 {
+                let sf = sp as f64;
+                let seed = side * 31.0 + tf * 17.0 + sf * 5.3;
+                let h_gap = b1904_hash(seed + 9.0);
+                if h_gap > 0.14 {
+                    let sz = -15.4 + sf * 1.62 + (b1904_hash(seed) - 0.5) * 0.38;
+                    let sx = gx + (b1904_hash(seed + 2.0) - 0.5) * 0.28;
+                    let col = b1904_spectator_color(seed + 4.0);
+                    let body_m = pbr(col, 0.78, 0.02, 0);
+                    // Torso
+                    add_round_box(scene, xf_at(Vec3::new(sx, gy + 0.34, sz), 0.0, 0.0, 0.0), 0.34, 0.50, 0.36, 0.08, body_m);
+                    // Head
+                    add_sphere(scene, xf_at(Vec3::new(sx, gy + 0.72, sz), 0.0, 0.0, 0.0), 0.145, Vec3::new(1.0, 1.0, 1.0), skin_mat);
+                    // Occasional vintage straw boater hat
+                    if b1904_hash(seed + 13.0) > 0.58 {
+                        add_cylinder(scene, xf_at(Vec3::new(sx, gy + 0.84, sz), 0.0, 0.0, 0.0), 0.17, 0.06, hat_mat);
+                    }
+                }
+                sp = sp + 1;
+            }
+            tier = tier + 1;
+        }
+
+        // Timber grandstand support pillars & pitched roof canopy
+        let mut p_i = 0;
+        while p_i < 5 {
+            let pz = -15.5 + (p_i as f64) * 5.2;
+            add_box(scene, xf_at(Vec3::new(side * 14.0, 3.2, pz), 0.0, 0.0, 0.0), 0.24, 6.4, 0.24, wood_dark);
+            add_box(scene, xf_at(Vec3::new(side * 8.4, 2.8, pz), 0.0, 0.0, 0.0), 0.18, 5.6, 0.18, wood_dark);
+            p_i = p_i + 1;
+        }
+        // Grandstand overhang roof
+        add_box(scene, xf_at(Vec3::new(side * 11.4, 5.85, -5.0), 0.0, 0.0, side * -0.18), 7.0, 0.18, 25.0, roof_mat);
+        // Back retaining wall
+        add_box(scene, xf_at(Vec3::new(side * 14.2, 2.8, -5.0), 0.0, 0.0, 0.0), 0.18, 5.6, 25.0, wood_dark);
+        side = side + 2.0;
+    }
+
+    // Back grandstand tier wall closing the horizon behind the finish arch
+    let mut b_tier = 0;
+    while b_tier < 4 {
+        let bf = b_tier as f64;
+        let bz = -10.8 - bf * 1.18;
+        let by = 0.42 + bf * 0.72;
+        add_box(scene, xf_at(Vec3::new(0.0, by, bz), 0.0, 0.0, 0.0), 22.0, 0.12, 1.18, wood_plank);
+        add_box(scene, xf_at(Vec3::new(0.0, by - 0.36, bz + 0.54), 0.0, 0.0, 0.0), 22.0, 0.72, 0.12, wood_dark);
+
+        let mut b_sp = 0;
+        while b_sp < 15 {
+            let sf = b_sp as f64;
+            let seed = 91.0 + bf * 19.0 + sf * 6.7;
+            if b1904_hash(seed + 1.0) > 0.12 {
+                let sx = -9.6 + sf * 1.38 + (b1904_hash(seed) - 0.5) * 0.30;
+                let col = b1904_spectator_color(seed + 3.0);
+                let body_m = pbr(col, 0.78, 0.02, 0);
+                add_round_box(scene, xf_at(Vec3::new(sx, by + 0.34, bz), 0.0, 0.0, 0.0), 0.36, 0.50, 0.34, 0.08, body_m);
+                add_sphere(scene, xf_at(Vec3::new(sx, by + 0.72, bz), 0.0, 0.0, 0.0), 0.145, Vec3::new(1.0, 1.0, 1.0), skin_mat);
+                if b1904_hash(seed + 7.0) > 0.55 {
+                    add_cylinder(scene, xf_at(Vec3::new(sx, by + 0.84, bz), 0.0, 0.0, 0.0), 0.17, 0.06, hat_mat);
+                }
+            }
+            b_sp = b_sp + 1;
+        }
+        b_tier = b_tier + 1;
+    }
+    add_box(scene, xf_at(Vec3::new(0.0, 2.2, -15.6), 0.0, 0.0, 0.0), 24.0, 4.4, 0.24, wood_dark);
+    add_box(scene, xf_at(Vec3::new(0.0, 4.8, -13.2), 0.0, 0.0, 0.0), 25.0, 0.20, 6.4, roof_mat);
+
+    // Classical white/cream 1904 Olympic finish archway at (0.0, 0.0, -3.2)
+    let arch_z = -3.2;
+    let mut a_side = -1.0;
+    while a_side <= 1.0 {
+        let ax = a_side * 3.15;
+        // Stepped marble plinth base
+        add_box(scene, xf_at(Vec3::new(ax, 0.28, arch_z), 0.0, 0.0, 0.0), 1.06, 0.56, 1.06, ivory_mat);
+        add_box(scene, xf_at(Vec3::new(ax, 0.62, arch_z), 0.0, 0.0, 0.0), 0.90, 0.14, 0.90, gold_mat);
+        // Main fluted classical column shaft
+        add_cylinder(scene, xf_at(Vec3::new(ax, 2.45, arch_z), 0.0, 0.0, 0.0), 0.34, 3.60, cream_mat);
+        // Column capital molding
+        add_box(scene, xf_at(Vec3::new(ax, 4.28, arch_z), 0.0, 0.0, 0.0), 0.94, 0.20, 0.94, ivory_mat);
+        add_box(scene, xf_at(Vec3::new(ax, 4.44, arch_z), 0.0, 0.0, 0.0), 1.04, 0.12, 1.04, gold_mat);
+        // Pier finial flagpole + pennant
+        add_cylinder(scene, xf_at(Vec3::new(ax, 5.85, arch_z), 0.0, 0.0, 0.0), 0.032, 1.80, gold_mat);
+        add_sphere(scene, xf_at(Vec3::new(ax, 6.78, arch_z), 0.0, 0.0, 0.0), 0.09, Vec3::new(1.0, 1.0, 1.0), gold_mat);
+        add_box(scene, xf_at(Vec3::new(ax + a_side * 0.36, 6.38, arch_z), 0.0, 0.0, a_side * -0.06), 0.68, 0.30, 0.03, if a_side < 0.0 { banner_blue } else { banner_red });
+        a_side = a_side + 2.0;
+    }
+
+    // Archway entablature beam & cornice
+    add_box(scene, xf_at(Vec3::new(0.0, 4.78, arch_z), 0.0, 0.0, 0.0), 7.60, 0.56, 0.98, cream_mat);
+    add_box(scene, xf_at(Vec3::new(0.0, 5.12, arch_z), 0.0, 0.0, 0.0), 7.95, 0.18, 1.16, ivory_mat);
+    add_box(scene, xf_at(Vec3::new(0.0, 4.50, arch_z + 0.50), 0.0, 0.0, 0.0), 7.30, 0.08, 0.06, gold_mat);
+
+    // Olympic-style banner & gold crest on the lintel
+    add_box(scene, xf_at(Vec3::new(0.0, 4.78, arch_z + 0.52), 0.0, 0.0, 0.0), 5.60, 0.44, 0.05, banner_red);
+    add_box(scene, xf_at(Vec3::new(0.0, 4.78, arch_z + 0.55), 0.0, 0.0, 0.0), 5.20, 0.28, 0.04, ivory_mat);
+    // Triangular classical pediment crown
+    add_box(scene, xf_at(Vec3::new(-1.35, 5.48, arch_z), 0.0, 0.0, 0.28), 3.10, 0.20, 0.86, ivory_mat);
+    add_box(scene, xf_at(Vec3::new(1.35, 5.48, arch_z), 0.0, 0.0, -0.28), 3.10, 0.20, 0.86, ivory_mat);
+    add_box(scene, xf_at(Vec3::new(0.0, 5.36, arch_z), 0.0, 0.0, 0.0), 3.60, 0.36, 0.68, cream_mat);
+    // Central gold crest medallion
+    add_cylinder(scene, xf_at(Vec3::new(0.0, 5.56, arch_z + 0.40), 1.5708, 0.0, 0.0), 0.42, 0.12, gold_mat);
+    add_cylinder(scene, xf_at(Vec3::new(0.0, 5.56, arch_z + 0.44), 1.5708, 0.0, 0.0), 0.30, 0.10, banner_blue);
+    add_sphere(scene, xf_at(Vec3::new(0.0, 5.56, arch_z + 0.48), 0.0, 0.0, 0.0), 0.16, Vec3::new(1.0, 1.0, 1.0), gold_mat);
+
+    // Optional #1 white/gold tiered Olympic podium at (0.0, 0.0, -1.6) (top at y = 0.65)
+    if with_podium {
+        let px = 0.0;
+        let pz = -1.6;
+        // #2 left step (top y = 0.42)
+        add_box(scene, xf_at(Vec3::new(px - 1.02, 0.21, pz), 0.0, 0.0, 0.0), 0.96, 0.42, 0.96, ivory_mat);
+        add_box(scene, xf_at(Vec3::new(px - 1.02, 0.41, pz), 0.0, 0.0, 0.0), 1.00, 0.05, 1.00, gold_mat);
+        // #3 right step (top y = 0.28)
+        add_box(scene, xf_at(Vec3::new(px + 1.02, 0.14, pz), 0.0, 0.0, 0.0), 0.96, 0.28, 0.96, ivory_mat);
+        add_box(scene, xf_at(Vec3::new(px + 1.02, 0.27, pz), 0.0, 0.0, 0.0), 1.00, 0.05, 1.00, gold_mat);
+        // #1 center block (top strictly at y = 0.65)
+        add_box(scene, xf_at(Vec3::new(px, 0.305, pz), 0.0, 0.0, 0.0), 1.12, 0.61, 1.04, ivory_mat);
+        add_box(scene, xf_at(Vec3::new(px, 0.630, pz), 0.0, 0.0, 0.0), 1.18, 0.04, 1.10, gold_mat);
+        // Base molding skirt
+        add_box(scene, xf_at(Vec3::new(px, 0.04, pz), 0.0, 0.0, 0.0), 3.16, 0.08, 1.16, cream_mat);
+        // Embossed gold "1" emblem bar on front of #1 podium
+        add_box(scene, xf_at(Vec3::new(px, 0.35, pz + 0.535), 0.0, 0.0, 0.0), 0.09, 0.30, 0.03, gold_mat);
+        add_box(scene, xf_at(Vec3::new(px, 0.21, pz + 0.535), 0.0, 0.0, 0.0), 0.22, 0.05, 0.03, gold_mat);
+        add_box(scene, xf_at(Vec3::new(px - 0.05, 0.46, pz + 0.535), 0.0, 0.0, 0.55), 0.11, 0.04, 0.03, gold_mat);
+
+        // Golden trophy cup on the podium edge (resting on y = 0.65)
+        let tx = 0.44;
+        let ty = 0.65;
+        let tz = pz + 0.30;
+        add_box(scene, xf_at(Vec3::new(tx, ty + 0.04, tz), 0.0, 0.0, 0.0), 0.16, 0.08, 0.16, wood_dark);
+        add_cylinder(scene, xf_at(Vec3::new(tx, ty + 0.11, tz), 0.0, 0.0, 0.0), 0.07, 0.06, gold_mat);
+        add_cylinder(scene, xf_at(Vec3::new(tx, ty + 0.20, tz), 0.0, 0.0, 0.0), 0.026, 0.14, gold_mat);
+        add_cone(scene, xf_at(Vec3::new(tx, ty + 0.32, tz), 3.14159, 0.0, 0.0), 0.11, 0.18, gold_mat);
+        add_cylinder(scene, xf_at(Vec3::new(tx, ty + 0.38, tz), 0.0, 0.0, 0.0), 0.115, 0.028, gold_mat);
+        // Twin trophy handles
+        add_box(scene, xf_at(Vec3::new(tx - 0.125, ty + 0.33, tz), 0.0, 0.0, 0.22), 0.025, 0.11, 0.022, gold_mat);
+        add_box(scene, xf_at(Vec3::new(tx + 0.125, ty + 0.33, tz), 0.0, 0.0, -0.22), 0.025, 0.11, 0.022, gold_mat);
+    }
+
+    // Optional finish tape ribbon across x in [-2.4, 2.4] at y = 1.18, z = -1.2
+    if with_tape {
+        let tape_z = -1.2;
+        let tape_y = 1.18;
+        let tape_red = pbr(Color::new(0.86, 0.11, 0.11), 0.48, 0.04, 0);
+        let tape_white = pbr(Color::new(0.97, 0.96, 0.93), 0.50, 0.02, 0);
+
+        // Two white finish posts at x = -2.4 and x = +2.4
+        let mut fp = -1.0;
+        while fp <= 1.0 {
+            let fx = fp * 2.4;
+            add_box(scene, xf_at(Vec3::new(fx, 0.05, tape_z), 0.0, 0.0, 0.0), 0.22, 0.10, 0.22, ivory_mat);
+            add_cylinder(scene, xf_at(Vec3::new(fx, 0.68, tape_z), 0.0, 0.0, 0.0), 0.052, 1.24, ivory_mat);
+            add_sphere(scene, xf_at(Vec3::new(fx, 1.34, tape_z), 0.0, 0.0, 0.0), 0.072, Vec3::new(1.0, 1.0, 1.0), gold_mat);
+            fp = fp + 2.0;
+        }
+
+        if !tape_broken {
+            // Crisp taut red/white finish tape stretched across x in [-2.4, 2.4]
+            add_box(scene, xf_at(Vec3::new(0.0, tape_y, tape_z), 0.0, 0.0, 0.0), 4.80, 0.11, 0.022, tape_red);
+            add_box(scene, xf_at(Vec3::new(0.0, tape_y + 0.036, tape_z + 0.004), 0.0, 0.0, 0.0), 4.80, 0.022, 0.024, tape_white);
+            add_box(scene, xf_at(Vec3::new(0.0, tape_y - 0.036, tape_z + 0.004), 0.0, 0.0, 0.0), 4.80, 0.022, 0.024, tape_white);
+        } else {
+            // Two fluttering broken ribbons sweeping backward past x = -1.4 and x = +1.4
+            let mut s_side = -1.0;
+            while s_side <= 1.0 {
+                let mut seg = 0;
+                while seg < 7 {
+                    let t = (seg as f64) / 6.0;
+                    // Starts anchored at post (x = +/-2.4, z = -1.2), sweeps inward past +/-1.4 and backward (-z)
+                    let sx = s_side * (2.36 - t * 1.18);
+                    let sy = tape_y - t * 0.16 + (t * 5.2).sin() * 0.055;
+                    let sz = tape_z - t * 0.92 + (t * 3.8).sin() * 0.06;
+                    let yaw_seg = s_side * (0.48 + t * 0.42);
+                    let roll_seg = s_side * ((t * 4.5).cos() * 0.18);
+                    let seg_mat = if seg % 2 == 0 { tape_red } else { tape_white };
+                    add_box(scene, xf_at(Vec3::new(sx, sy, sz), roll_seg, yaw_seg, 0.0), 0.24, 0.105, 0.020, seg_mat);
+                    seg = seg + 1;
+                }
+                s_side = s_side + 2.0;
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 2. Dusty Country Dirt Road Environment (with scroll_z modulo wrapping)
+// ============================================================================
+pub fn env_dirt_road(scene: &mut Scene, scroll_z: f64, time: f64) {
+    let road_mat = pbr(Color::new(0.76, 0.58, 0.36), 0.90, 0.01, 11).with_bump(0.06);
+    let rut_mat = pbr(Color::new(0.56, 0.40, 0.23), 0.92, 0.0, 6).with_bump(0.05);
+    let embankment_mat = pbr(Color::new(0.56, 0.46, 0.24), 0.92, 0.0, 6);
+    let grass_dry = pbr(Color::new(0.46, 0.44, 0.19), 0.90, 0.0, 14);
+    let hill_mat = pbr(Color::new(0.48, 0.42, 0.26), 0.94, 0.0, 12);
+    let hill_far = pbr(Color::new(0.40, 0.42, 0.36), 0.94, 0.0, 12);
+    let fence_wood = pbr(Color::new(0.38, 0.25, 0.14), 0.82, 0.02, 2);
+    let trunk_mat = pbr(Color::new(0.30, 0.20, 0.12), 0.88, 0.0, 2);
+    let leaf_a = pbr(Color::new(0.28, 0.44, 0.16), 0.78, 0.0, 14);
+    let leaf_b = pbr(Color::new(0.42, 0.48, 0.18), 0.80, 0.0, 14);
+    let scrub_mat = pbr(Color::new(0.36, 0.40, 0.16), 0.86, 0.0, 14);
+    let rock_mat = pbr(Color::new(0.52, 0.46, 0.38), 0.88, 0.0, 12);
+
+    // Wide dry countryside base plane
+    add_box(scene, xf_at(Vec3::new(0.0, -0.10, -10.0), 0.0, 0.0, 0.0), 110.0, 0.16, 110.0, grass_dry);
+
+    // Sun-baked textured gravel country road (width = 5.6, clear of all fences/poles!)
+    add_box(scene, xf_at(Vec3::new(0.0, -0.02, -10.0), 0.0, 0.0, 0.0), 5.6, 0.04, 88.0, road_mat);
+    // Crisp wagon/car wheel ruts
+    add_box(scene, xf_at(Vec3::new(-0.98, 0.004, -10.0), 0.0, 0.0, 0.0), 0.52, 0.010, 88.0, rut_mat);
+    add_box(scene, xf_at(Vec3::new(0.98, 0.004, -10.0), 0.0, 0.0, 0.0), 0.52, 0.010, 88.0, rut_mat);
+
+    // Dry grass flanking embankments (pushed outside x = +-3.6 so road is 100% clear)
+    add_box(scene, xf_at(Vec3::new(-6.0, 0.18, -10.0), 0.0, 0.0, -0.12), 5.6, 0.44, 88.0, embankment_mat);
+    add_box(scene, xf_at(Vec3::new(6.0, 0.18, -10.0), 0.0, 0.0, 0.12), 5.6, 0.44, 88.0, embankment_mat);
+
+    // Low, wide layered distant horizon hills (keep 80% of the sky open & bright!)
+    add_sphere(scene, xf_at(Vec3::new(-24.0, -1.6, -48.0), 0.0, 0.0, 0.0), 10.0, Vec3::new(2.2, 0.42, 1.0), hill_mat);
+    add_sphere(scene, xf_at(Vec3::new(22.0, -1.8, -52.0), 0.0, 0.0, 0.0), 11.0, Vec3::new(2.4, 0.40, 1.0), hill_mat);
+    add_sphere(scene, xf_at(Vec3::new(0.0, -2.0, -64.0), 0.0, 0.0, 0.0), 14.0, Vec3::new(2.8, 0.36, 1.0), hill_far);
+
+    // Volumetric sunlit clouds floating high across the open sky
+    let cloud_m = PBRMaterial::volumetric(Color::new(1.0, 0.94, 0.84), 0.65, 1.4);
+    add_sphere(scene, xf_at(Vec3::new(-10.0, 13.5, -38.0), 0.0, 0.0, 0.0), 3.2, Vec3::new(1.8, 0.65, 1.0), cloud_m);
+    add_sphere(scene, xf_at(Vec3::new(9.5, 14.8, -42.0), 0.0, 0.0, 0.0), 3.6, Vec3::new(2.0, 0.60, 1.0), cloud_m);
+    add_sphere(scene, xf_at(Vec3::new(-1.5, 16.0, -48.0), 0.0, 0.0, 0.0), 2.8, Vec3::new(1.7, 0.58, 1.0), cloud_m);
+
+    // Wooden split-rail fence posts & rails pushed safely to x = +-4.1 (zero car collisions!)
+    let fence_span = 48.0;
+    let mut f_i = 0;
+    while f_i < 12 {
+        let base_z = -24.0 + (f_i as f64) * 4.0 + scroll_z;
+        let fz = b1904_wrap(base_z, fence_span);
+        let mut side = -1.0;
+        while side <= 1.0 {
+            let fx = side * 4.15;
+            add_box(scene, xf_at(Vec3::new(fx, 0.56, fz), 0.0, 0.0, 0.0), 0.14, 1.08, 0.14, fence_wood);
+            add_box(scene, xf_at(Vec3::new(fx, 0.44, fz + 2.0), 0.0, 0.0, 0.0), 0.07, 0.09, 4.02, fence_wood);
+            add_box(scene, xf_at(Vec3::new(fx, 0.84, fz + 2.0), 0.0, 0.0, 0.0), 0.07, 0.09, 4.02, fence_wood);
+            // Small roadside rock clusters for foreground/midground depth
+            if f_i % 3 == 0 {
+                add_sphere(scene, xf_at(Vec3::new(side * 3.35, 0.14, fz + 1.1), 0.0, 0.0, 0.0), 0.24, Vec3::new(1.3, 0.7, 1.1), rock_mat);
+            }
+            side = side + 2.0;
+        }
+        f_i = f_i + 1;
+    }
+
+    // Rustic trees & dry scrub bushes wrapped smoothly by scroll_z
+    let tree_span = 52.0;
+    let mut t_i = 0;
+    while t_i < 10 {
+        let tf = t_i as f64;
+        let seed = tf * 13.7 + 5.1;
+        let side = if t_i % 2 == 0 { -1.0 } else { 1.0 };
+        let tx = side * (5.6 + b1904_hash(seed) * 4.8);
+        let tz = b1904_wrap(-26.0 + tf * 5.2 + scroll_z, tree_span);
+        let h = 2.6 + b1904_hash(seed + 1.0) * 1.4;
+        let crown_r = 1.25 + b1904_hash(seed + 2.0) * 0.55;
+        let crown_m = if t_i % 3 == 0 { leaf_b } else { leaf_a };
+
+        // Tapered trunk + layered dusty olive foliage spheres
+        add_cylinder(scene, xf_at(Vec3::new(tx, h * 0.5, tz), 0.0, 0.0, (b1904_hash(seed + 3.0) - 0.5) * 0.12), 0.22, h, trunk_mat);
+        add_sphere(scene, xf_at(Vec3::new(tx, h + crown_r * 0.58, tz), 0.0, 0.0, 0.0), crown_r, Vec3::new(1.0, 1.0, 1.0), crown_m);
+        add_sphere(scene, xf_at(Vec3::new(tx + side * 0.55, h + crown_r * 0.30, tz + 0.35), 0.0, 0.0, 0.0), crown_r * 0.72, Vec3::new(1.0, 1.0, 1.0), leaf_b);
+        add_sphere(scene, xf_at(Vec3::new(tx - side * 0.42, h + crown_r * 0.35, tz - 0.32), 0.0, 0.0, 0.0), crown_r * 0.68, Vec3::new(1.0, 1.0, 1.0), crown_m);
+
+        // Low scrub bush along the road shoulder
+        let bx = side * (3.1 + b1904_hash(seed + 4.0) * 1.2);
+        let bz = b1904_wrap(tz + 2.4, tree_span);
+        add_sphere(scene, xf_at(Vec3::new(bx, 0.26, bz), 0.0, 0.0, 0.0), 0.44, Vec3::new(1.0, 1.0, 1.0), scrub_mat);
+        add_sphere(scene, xf_at(Vec3::new(bx + 0.28, 0.20, bz + 0.18), 0.0, 0.0, 0.0), 0.30, Vec3::new(1.0, 1.0, 1.0), leaf_b);
+        t_i = t_i + 1;
+    }
+
+    // Harsh midday golden-orange sun orb high in the sky
+    let sun_pos = Vec3::new(-9.5, 16.5, -34.0);
+    let sun_core = PBRMaterial::new(Color::new(1.0, 0.88, 0.45))
+        .with_emissive(Color::new(1.0, 0.76, 0.28), 6.0);
+    let sun_halo = PBRMaterial::volumetric(Color::new(1.0, 0.78, 0.38), 0.18, 1.8);
+    add_sphere(scene, xf_at(sun_pos, 0.0, 0.0, 0.0), 2.4, Vec3::new(1.0, 1.0, 1.0), sun_core);
+    add_sphere(scene, xf_at(sun_pos, 0.0, 0.0, 0.0), 5.2, Vec3::new(1.0, 1.0, 1.0), sun_halo);
+
+    // Subtle warm dust / heat-haze volumetric puffs drifting along the road
+    let mut d_i = 0;
+    while d_i < 6 {
+        let df = d_i as f64;
+        let phase = (time * 0.45 + df * 0.19).sin();
+        let dx = (df - 2.5) * 1.35 + phase * 0.55;
+        let dz = b1904_wrap(-12.0 + df * 4.2 + scroll_z * 0.65, 26.0);
+        let dy = 0.42 + (d_i % 3) as f64 * 0.26 + phase * 0.12;
+        let dust_m = PBRMaterial::volumetric(Color::new(0.88, 0.72, 0.48), 0.16, 2.2);
+        add_sphere(scene, xf_at(Vec3::new(dx, dy, dz), 0.0, 0.0, 0.0), 1.35 + (d_i % 2) as f64 * 0.45, Vec3::new(1.0, 1.0, 1.0), dust_m);
+        d_i = d_i + 1;
+    }
+}
+
+// ============================================================================
+// 3. Roadside Wooden Table + Stave Water Bucket + Rusty Tin Cup
+// ============================================================================
+pub fn prop_water_bucket(scene: &mut Scene, pos: Vec3, scale: f64) {
+    let wood_top = pbr(Color::new(0.50, 0.33, 0.17), 0.74, 0.02, 2);
+    let wood_leg = pbr(Color::new(0.34, 0.21, 0.11), 0.80, 0.02, 2);
+    let stave_mat = pbr(Color::new(0.54, 0.36, 0.19), 0.72, 0.04, 2);
+    let stave_alt = pbr(Color::new(0.44, 0.28, 0.15), 0.76, 0.04, 2);
+    let iron_mat = pbr(Color::new(0.18, 0.19, 0.22), 0.38, 0.86, 0);
+    let water_mat = PBRMaterial::water(Color::new(0.12, 0.58, 0.84)).with_roughness(0.02);
+    let rust_mat = pbr(Color::new(0.62, 0.34, 0.20), 0.52, 0.65, 5);
+    let cup_dark = pbr(Color::new(0.16, 0.11, 0.09), 0.80, 0.30, 0);
+    let sign_bg = pbr(Color::new(0.94, 0.90, 0.80), 0.62, 0.0, 2);
+    // Wooden roadside signpost behind table so the "only one water stop" reads instantly!
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(-0.78, 0.72, -0.28)), 0.0, 0.0, 0.0), 0.045 * scale, 1.44 * scale, wood_leg);
+    add_round_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(-0.78, 1.32, -0.26)), 0.0, 0.0, 0.04), 0.64 * scale, 0.28 * scale, 0.05 * scale, 0.015 * scale, sign_bg);
+
+    let y_top = 0.82;
+    let top_thick = 0.055;
+
+    // Rustic planked tabletop (top surface exactly at y = 0.82 * scale)
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, y_top - top_thick * 0.5, 0.0)), 0.0, 0.0, 0.0), 1.04 * scale, top_thick * scale, 0.66 * scale, wood_top);
+    // Plank seam strips
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, y_top - 0.002, -0.11)), 0.0, 0.0, 0.0), 1.04 * scale, 0.01 * scale, 0.014 * scale, wood_leg);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, y_top - 0.002, 0.11)), 0.0, 0.0, 0.0), 1.04 * scale, 0.01 * scale, 0.014 * scale, wood_leg);
+
+    // Table apron frame
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, y_top - 0.10, 0.24)), 0.0, 0.0, 0.0), 0.88 * scale, 0.09 * scale, 0.04 * scale, wood_leg);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, y_top - 0.10, -0.24)), 0.0, 0.0, 0.0), 0.88 * scale, 0.09 * scale, 0.04 * scale, wood_leg);
+
+    // Four sturdy square wooden legs
+    let mut lx = -1.0;
+    while lx <= 1.0 {
+        let mut lz = -1.0;
+        while lz <= 1.0 {
+            add_box(
+                scene,
+                xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(lx * 0.43, (y_top - top_thick) * 0.5, lz * 0.24)), 0.0, 0.0, 0.0),
+                0.075 * scale,
+                (y_top - top_thick) * scale,
+                0.075 * scale,
+                wood_leg,
+            );
+            lz = lz + 2.0;
+        }
+        lx = lx + 2.0;
+    }
+    // Lower stretcher cross-brace
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(0.0, 0.24, 0.0)), 0.0, 0.0, 0.0), 0.86 * scale, 0.05 * scale, 0.06 * scale, wood_leg);
+
+    // Single wooden stave bucket seated on the tabletop
+    let bx = -0.14;
+    let bz = 0.0;
+    let bucket_h = 0.36;
+    let bucket_r = 0.175;
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + bucket_h * 0.5, bz)), 0.0, 0.0, 0.0), bucket_r * scale, bucket_h * scale, stave_mat);
+
+    // Individual raised wooden staves around perimeter for crisp silhouette
+    let mut s_i = 0;
+    while s_i < 12 {
+        let ang = (s_i as f64) * 0.523598;
+        let sx = bx + ang.cos() * (bucket_r + 0.004);
+        let sz = bz + ang.sin() * (bucket_r + 0.004);
+        let sm = if s_i % 2 == 0 { stave_mat } else { stave_alt };
+        add_box(
+            scene,
+            xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(sx, y_top + bucket_h * 0.5, sz)), 0.0, -ang, 0.0),
+            0.022 * scale,
+            bucket_h * scale,
+            0.088 * scale,
+            sm,
+        );
+        s_i = s_i + 1;
+    }
+
+    // Two dark iron hoops
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + 0.085, bz)), 0.0, 0.0, 0.0), (bucket_r + 0.018) * scale, 0.028 * scale, iron_mat);
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + 0.275, bz)), 0.0, 0.0, 0.0), (bucket_r + 0.018) * scale, 0.028 * scale, iron_mat);
+
+    // Shimmering water surface inside top of bucket
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + bucket_h - 0.02, bz)), 0.0, 0.0, 0.0), (bucket_r - 0.016) * scale, 0.024 * scale, water_mat);
+    // Bucket rim lip
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + bucket_h + 0.006, bz)), 0.0, 0.0, 0.0), (bucket_r + 0.014) * scale, 0.020 * scale, iron_mat);
+
+    // Arched iron bail handle resting at a slight angle
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx - bucket_r - 0.01, y_top + bucket_h + 0.11, bz)), 0.0, 0.0, 0.14), 0.014 * scale, 0.22 * scale, 0.014 * scale, iron_mat);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx + bucket_r + 0.01, y_top + bucket_h + 0.11, bz)), 0.0, 0.0, -0.14), 0.014 * scale, 0.22 * scale, 0.014 * scale, iron_mat);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(bx, y_top + bucket_h + 0.215, bz)), 0.0, 0.0, 0.0), (bucket_r * 2.02) * scale, 0.016 * scale, 0.016 * scale, iron_mat);
+
+    // Rusty tin cup sitting beside the bucket on the table
+    let cx = 0.28;
+    let cz = 0.08;
+    let cup_h = 0.125;
+    let cup_r = 0.056;
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx, y_top + cup_h * 0.5, cz)), 0.0, 0.0, 0.0), cup_r * scale, cup_h * scale, rust_mat);
+    // Dark cup interior top recess
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx, y_top + cup_h - 0.004, cz)), 0.0, 0.0, 0.0), (cup_r - 0.008) * scale, 0.012 * scale, cup_dark);
+    // Tin rim lip
+    add_cylinder(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx, y_top + cup_h + 0.002, cz)), 0.0, 0.0, 0.0), (cup_r + 0.005) * scale, 0.012 * scale, iron_mat);
+    // Cup C-handle
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx + cup_r + 0.022, y_top + cup_h * 0.52, cz)), 0.0, 0.0, 0.0), 0.014 * scale, 0.072 * scale, 0.016 * scale, rust_mat);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx + cup_r + 0.008, y_top + cup_h * 0.80, cz)), 0.0, 0.0, 0.0), 0.032 * scale, 0.014 * scale, 0.016 * scale, rust_mat);
+    add_box(scene, xf_at(b1904_pos(pos, 0.0, scale, Vec3::new(cx + cup_r + 0.008, y_top + cup_h * 0.24, cz)), 0.0, 0.0, 0.0), 0.032 * scale, 0.014 * scale, 0.016 * scale, rust_mat);
+}
+
+// ============================================================================
+// 4. 1904 Brass-Era Open-Top Touring Automobile (HOLLOW Cabin Tub!)
+// ============================================================================
+pub fn prop_1904_car(
+    scene: &mut Scene,
+    pos: Vec3,
+    yaw: f64,
+    scale: f64,
+    with_steam: bool,
+    time: f64,
+) {
+    let body_mat = pbr(Color::new(0.42, 0.08, 0.11), 0.24, 0.28, 0);     // deep burgundy
+    let chassis_mat = pbr(Color::new(0.10, 0.22, 0.14), 0.34, 0.22, 0);  // dark forest green
+    let brass_mat = pbr(Color::new(0.88, 0.69, 0.22), 0.18, 0.92, 0);    // polished brass
+    let leather_mat = pbr(Color::new(0.30, 0.14, 0.09), 0.56, 0.04, 0);  // dark brown leather
+    let dark_trim = pbr(Color::new(0.12, 0.11, 0.10), 0.58, 0.20, 0);
+    let lamp_glow = PBRMaterial::new(Color::new(1.0, 0.94, 0.72))
+        .with_emissive(Color::new(1.0, 0.88, 0.48), 4.2);
+
+    // Lower chassis frame rails (forest green)
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.36, 0.12)), 0.0, yaw, 0.0), 1.66 * scale, 0.16 * scale, 3.24 * scale, chassis_mat);
+
+    // Running boards along left & right sides
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.98, 0.30, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, 0.05 * scale, 1.85 * scale, dark_trim);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.98, 0.30, 0.0)), 0.0, yaw, 0.0), 0.28 * scale, 0.05 * scale, 1.85 * scale, dark_trim);
+
+    // Curved brass-era fenders over all 4 wheels
+    let mut fx_s = -1.0;
+    while fx_s <= 1.0 {
+        let fx = fx_s * 0.95;
+        // Front fender
+        add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(fx, 0.98, 1.22)), 0.0, yaw, 0.0), 0.34 * scale, 0.05 * scale, 0.82 * scale, chassis_mat);
+        add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(fx, 0.76, 1.62)), 0.55, yaw, 0.0), 0.34 * scale, 0.05 * scale, 0.46 * scale, chassis_mat);
+        // Rear fender
+        add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(fx, 0.98, -1.16)), 0.0, yaw, 0.0), 0.34 * scale, 0.05 * scale, 0.82 * scale, chassis_mat);
+        add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(fx, 0.72, -1.58)), -0.62, yaw, 0.0), 0.34 * scale, 0.05 * scale, 0.50 * scale, chassis_mat);
+        fx_s = fx_s + 2.0;
+    }
+
+    // Long front engine hood (burgundy boxy brass-era bonnet)
+    add_round_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.88, 1.06)), 0.0, yaw, 0.0), 1.06 * scale, 0.78 * scale, 1.10 * scale, 0.08 * scale, body_mat);
+    // Brass center hinge strip on hood
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.28, 1.06)), 0.0, yaw, 0.0), 0.05 * scale, 0.04 * scale, 1.08 * scale, brass_mat);
+
+    // Upright brass radiator grille at front nose
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.86, 1.62)), 0.0, yaw, 0.0), 1.04 * scale, 0.82 * scale, 0.14 * scale, brass_mat);
+    // Recessed radiator slats
+    let mut sl_i = 0;
+    while sl_i < 5 {
+        let sx = -0.34 + (sl_i as f64) * 0.17;
+        add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(sx, 0.84, 1.695)), 0.0, yaw, 0.0), 0.05 * scale, 0.62 * scale, 0.02 * scale, dark_trim);
+        sl_i = sl_i + 1;
+    }
+    // Brass radiator cap
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.32, 1.60)), 0.0, yaw, 0.0), 0.075 * scale, 0.10 * scale, brass_mat);
+
+    // Twin glowing brass headlamps
+    let mut hl_s = -1.0;
+    while hl_s <= 1.0 {
+        let hx = hl_s * 0.56;
+        // Mounting fork
+        add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(hx, 0.72, 1.68)), 0.0, yaw, 0.0), 0.028 * scale, 0.34 * scale, brass_mat);
+        // Brass drum housing
+        add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(hx, 0.90, 1.72)), 1.5708, yaw, 0.0), 0.16 * scale, 0.22 * scale, brass_mat);
+        // Emissive warm headlamp lens
+        add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(hx, 0.90, 1.82)), 1.5708, yaw, 0.0), 0.13 * scale, 0.05 * scale, lamp_glow);
+        hl_s = hl_s + 2.0;
+    }
+
+    // ========================================================================
+    // HOLLOW OPEN-TOP CABIN TUB (CRITICAL Z-DEPTH OCCLUSION FOR SHOT 06!)
+    // Character seated inside at local (0.0, 0.42, -0.15) is occluded at
+    // waist/legs by the near side door (x = +0.86, y = 0.55..1.18) while
+    // torso, head & waving arm rise cleanly above y = 1.18 in front of the
+    // far side door/panel (x = -0.86).
+    // ========================================================================
+
+    // Hollow cabin floorboard
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.44, -0.10)), 0.0, yaw, 0.0), 1.76 * scale, 0.08 * scale, 1.28 * scale, dark_trim);
+
+    // FAR side door/panel (local x = -0.86)
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.86, 0.86, -0.10)), 0.0, yaw, 0.0), 0.10 * scale, 0.72 * scale, 1.24 * scale, body_mat);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.86, 1.22, -0.10)), 0.0, yaw, 0.0), 0.12 * scale, 0.05 * scale, 1.26 * scale, brass_mat);
+
+    // NEAR side door/panel (local x = +0.86, waist height y = 0.55..1.18)
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.86, 0.865, -0.10)), 0.0, yaw, 0.0), 0.10 * scale, 0.63 * scale, 1.24 * scale, body_mat);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.86, 1.18, -0.10)), 0.0, yaw, 0.0), 0.12 * scale, 0.045 * scale, 1.26 * scale, brass_mat);
+    // Brass door handle on near side
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.93, 1.00, 0.18)), 0.0, yaw, 0.0), 0.04 * scale, 0.04 * scale, 0.16 * scale, brass_mat);
+
+    // Front dashboard / cowl & open brass windshield frame (local z = +0.52)
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.82, 0.52)), 0.0, yaw, 0.0), 1.76 * scale, 0.68 * scale, 0.12 * scale, body_mat);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.18, 0.52)), 0.0, yaw, 0.0), 1.78 * scale, 0.06 * scale, 0.14 * scale, brass_mat);
+    // Thin brass windshield corner posts + top crossbar (keeps view clear!)
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.82, 1.52, 0.50)), -0.10, yaw, 0.0), 0.026 * scale, 0.68 * scale, brass_mat);
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.82, 1.52, 0.50)), -0.10, yaw, 0.0), 0.026 * scale, 0.68 * scale, brass_mat);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.84, 0.46)), 0.0, yaw, 0.0), 1.70 * scale, 0.042 * scale, 0.042 * scale, brass_mat);
+
+    // Leather bench seat cushion + rear seatback (hollow space above y = 0.58)
+    add_round_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.56, -0.26)), 0.0, yaw, 0.0), 1.58 * scale, 0.20 * scale, 0.62 * scale, 0.06 * scale, leather_mat);
+    add_round_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.96, -0.64)), -0.12, yaw, 0.0), 1.62 * scale, 0.64 * scale, 0.20 * scale, 0.07 * scale, leather_mat);
+    // Rear exterior burgundy tub panel behind seatback
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.88, -0.78)), 0.0, yaw, 0.0), 1.82 * scale, 0.78 * scale, 0.14 * scale, body_mat);
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.28, -0.78)), 0.0, yaw, 0.0), 1.86 * scale, 0.06 * scale, 0.16 * scale, brass_mat);
+    // Rear deck/trunk box behind cabin
+    add_box(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 0.72, -1.16)), 0.0, yaw, 0.0), 1.52 * scale, 0.48 * scale, 0.68 * scale, body_mat);
+
+    // Angled steering column & brass/wood steering wheel
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.34, 1.02, 0.26)), -0.58, yaw, 0.0), 0.028 * scale, 0.78 * scale, brass_mat);
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.34, 1.28, 0.02)), 0.98, yaw, 0.0), 0.19 * scale, 0.032 * scale, leather_mat);
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(-0.34, 1.28, 0.02)), 0.98, yaw, 0.0), 0.055 * scale, 0.045 * scale, brass_mat);
+
+    // Folding rear canopy frame (stowed open behind the rear seatback)
+    let canvas_mat = pbr(Color::new(0.76, 0.70, 0.56), 0.88, 0.0, 0);
+    let mut c_s = -1.0;
+    while c_s <= 1.0 {
+        let cx = c_s * 0.84;
+        add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(cx, 1.18, -1.02)), -0.78, yaw, 0.0), 0.026 * scale, 0.96 * scale, brass_mat);
+        add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(cx, 1.12, -1.18)), -1.12, yaw, 0.0), 0.024 * scale, 0.88 * scale, brass_mat);
+        c_s = c_s + 2.0;
+    }
+    // Folded canvas roll resting across the rear canopy bows
+    add_cylinder(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(0.0, 1.38, -1.36)), 0.0, yaw, 1.5708), 0.15 * scale, 1.76 * scale, canvas_mat);
+
+    // Tall spoked wooden wheels with rubber tires
+    b1904_spoked_wheel(scene, pos, yaw, scale, Vec3::new(-0.96, 0.48, 1.20), 0.48, 0.14);
+    b1904_spoked_wheel(scene, pos, yaw, scale, Vec3::new(0.96, 0.48, 1.20), 0.48, 0.14);
+    b1904_spoked_wheel(scene, pos, yaw, scale, Vec3::new(-0.96, 0.48, -1.18), 0.48, 0.14);
+    b1904_spoked_wheel(scene, pos, yaw, scale, Vec3::new(0.96, 0.48, -1.18), 0.48, 0.14);
+
+    // Optional billowing volumetric white radiator steam puffs animated by time
+    if with_steam {
+        let mut p_i = 0;
+        while p_i < 6 {
+            let pf = p_i as f64;
+            let raw_t = time * 1.15 + pf * 0.18;
+            let life = raw_t - raw_t.floor(); // 0.0 .. 1.0 cycling puff rise
+            let sy = 1.38 + life * 1.45;
+            let sz = 1.58 - life * 0.95;
+            let sx = (time * 2.4 + pf * 1.7).sin() * 0.14 * (0.4 + life);
+            let sr = (0.14 + life * 0.34) * scale;
+            let dens = (1.0 - life) * 0.72 + 0.08;
+            let steam_mat = PBRMaterial::volumetric(Color::new(0.95, 0.96, 0.98), dens, 2.2);
+            add_sphere(scene, xf_at(b1904_pos(pos, yaw, scale, Vec3::new(sx, sy, sz)), 0.0, 0.0, 0.0), sr, Vec3::new(1.0, 1.0, 1.0), steam_mat);
+            p_i = p_i + 1;
+        }
+    }
+}

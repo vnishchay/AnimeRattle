@@ -1,0 +1,53 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle v4.4 — Sculpted .OBJ Hero Mesh Library (lego_hero_meshes.rt)
+// ============================================================================
+// Smooth curved watertight .OBJ assets replacing blocky box primitives:
+//   - lego_obj_sedan         (curved fastback sedan / sports coupe)
+//   - lego_obj_taxi          (curved city cab + roof sign)
+//   - lego_obj_spacecraft    (aerodynamic curved LODESTAR fuselage & fins)
+//   - lego_obj_vault_door    (24-tooth geared circular bank vault door)
+//   - lego_obj_office_chair  (curved swivel office chair + 5-star base)
+//   - lego_obj_curved_highway (sweeping banked 3D spline highway overpass)
+// ============================================================================
+
+use studio_engine::{
+    Color, PBRMaterial, Scene, Vec3,
+    load_obj_file, pbr, xf_at,
+};
+
+pub fn lego_obj_sedan(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color) {
+    let mat = pbr(paint, 0.14, 0.42, 0);
+    let tm = load_obj_file("assets/obj/sedan_hero.obj", 1.0, Vec3::zero(), mat);
+    scene.add_trimesh_xf(&tm, xf_at(pos, 0.0, yaw, 0.0), scale);
+}
+
+pub fn lego_obj_taxi(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let mat = pbr(Color::new(0.98, 0.78, 0.10), 0.16, 0.32, 0);
+    let tm = load_obj_file("assets/obj/taxi_hero.obj", 1.0, Vec3::zero(), mat);
+    scene.add_trimesh_xf(&tm, xf_at(pos, 0.0, yaw, 0.0), scale);
+}
+
+pub fn lego_obj_spacecraft(scene: &mut Scene, pos: Vec3, rx: f64, ry: f64, rz: f64, scale: f64, hull_col: Color) {
+    let mat = pbr(hull_col, 0.24, 0.78, 13);
+    let tm = load_obj_file("assets/obj/spacecraft_hero.obj", 1.0, Vec3::zero(), mat);
+    scene.add_trimesh_xf(&tm, xf_at(pos, rx, ry, rz), scale);
+}
+
+pub fn lego_obj_vault_door(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let gold = pbr(Color::new(0.88, 0.72, 0.26), 0.18, 0.90, 0);
+    let tm = load_obj_file("assets/obj/vault_door_hero.obj", 1.0, Vec3::zero(), gold);
+    scene.add_trimesh_xf(&tm, xf_at(pos, 0.0, yaw, 0.0), scale);
+}
+
+pub fn lego_obj_office_chair(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, col: Color) {
+    let mat = pbr(col, 0.42, 0.08, 0);
+    let tm = load_obj_file("assets/obj/office_chair_hero.obj", 1.0, Vec3::zero(), mat);
+    scene.add_trimesh_xf(&tm, xf_at(pos, 0.0, yaw, 0.0), scale);
+}
+
+pub fn lego_obj_curved_highway(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64) {
+    let asphalt = pbr(Color::new(0.24, 0.25, 0.28), 0.76, 0.04, 11);
+    let tm = load_obj_file("assets/obj/curved_highway_hero.obj", 1.0, Vec3::zero(), asphalt);
+    scene.add_trimesh_xf(&tm, xf_at(pos, 0.0, yaw, 0.0), scale);
+}

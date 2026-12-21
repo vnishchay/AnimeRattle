@@ -1,0 +1,854 @@
+#![dialect(Rust)]
+// ============================================================================
+// AnimeRattle Benchmark — @ricksclips3000 "The Prisoner Who Tunneled Into a Bank"
+// ============================================================================
+// 20.0 seconds (480 frames @ 24fps, 2.5s per shot, 8 shots matching ref_sheet.jpg)
+// Shot 0 (0.0-2.5s):  2.5D underground cutaway cross-section + brick shaft + tunnel
+// Shot 1 (2.5-5.0s):  Grand bank vault + massive golden geared circular door
+// Shot 2 (5.0-7.5s):  Prison cellblock + bunk beds + guards + grinning prisoner
+// Shot 3 (7.5-10.0s): Dim blue night cell close-up + prisoner with noodle cup
+// Shot 4 (10.0-12.5s):White cinderblock corridor + steel double doors + light beam
+// Shot 5 (12.5-15.0s):Cell inspection + mustachioed guard + bunk + red duffel bag
+// Shot 6 (15.0-17.5s):Dramatic blue/red night behind iron bars + sly prisoner
+// Shot 7 (17.5-20.0s):Staff screening checkpoint + x-ray belt + exit + clock
+// ============================================================================
+
+use std::f64::consts::PI;
+use studio_engine::{
+    Camera, Char2D, Color, PBRMaterial, PointLight, Scene, Vec3,
+    HEIGHT, MOOD_ANGRY, MOOD_CALM, MOOD_HAPPY, MOOD_SMUG, MOOD_SURPRISED,
+    POSE_CRAWL, POSE_SIT,
+    SKY_ALPINE_NOON, SKY_NIGHT_AURORA, SKY_STUDIO_COVE, WIDTH,
+    add_box, add_capsule, add_cylinder, add_round_box, add_sphere,
+    pbr, render_movie, xf_at,
+};
+use lego_hero_meshes::lego_obj_vault_door;
+use lego_houses::lego_house_hero;
+use lego_interiors::{lego_brick_storefront, lego_window_sunbeam};
+use lego_props::{lego_gold_vault, lego_hanging_lantern, lego_pocket_clock};
+use lego_sky_celestial::{lego_cloud_hero, lego_sun_hero};
+use director_v3::{cam_push_in, cam_with_handheld};
+
+const MOVIE_FRAMES: usize = 480; // 20.0s @ 24 fps
+
+fn orange_shirt() -> Color {
+    Color::new(0.95, 0.48, 0.10)
+}
+
+// Helper: draw a simple 3D cinderblock/tile room wall with subtle relief strips
+fn add_block_wall(
+    scene: &mut Scene,
+    center: Vec3,
+    w: f64,
+    h: f64,
+    d: f64,
+    yaw: f64,
+    wall_mat: PBRMaterial,
+    seam_mat: PBRMaterial,
+    rows: i32,
+) {
+    add_box(scene, xf_at(center, 0.0, yaw, 0.0), w, h, d, wall_mat);
+    let mut r = 1;
+    while r < rows {
+        let ry = (center.y - h * 0.5) + (r as f64) * (h / (rows as f64));
+        let off_z = if yaw.abs() < 0.5 { d * 0.5 + 0.008 } else { 0.0 };
+        let off_x = if yaw.abs() >= 0.5 { d * 0.5 + 0.008 } else { 0.0 };
+        let sx = if yaw.abs() < 0.5 { w } else { 0.014 };
+        let sz = if yaw.abs() < 0.5 { 0.014 } else { w };
+        let pos = Vec3::new(
+            center.x + off_x * (if center.x > 0.0 { -1.0 } else { 1.0 }),
+            ry,
+            center.z + off_z,
+        );
+        add_box(scene, xf_at(pos, 0.0, 0.0, 0.0), sx, 0.025, sz, seam_mat);
+        r += 1;
+    }
+}
+
+// Helper: draw a metal prison bunk bed (frame + lower/upper mattresses + ladder)
+fn add_bunk_bed(
+    scene: &mut Scene,
+    origin: Vec3,
+    yaw: f64,
+    length: f64,
+    depth: f64,
+    lower_mat: PBRMaterial,
+    upper_mat: PBRMaterial,
+) {
+    let steel = pbr(Color::new(0.46, 0.50, 0.55), 0.35, 0.80, 0);
+    let dark_steel = pbr(Color::new(0.20, 0.23, 0.27), 0.38, 0.82, 0);
+    let c = yaw.cos();
+    let s = yaw.sin();
+
+    // 4 vertical corner posts
+    let mut ix = 0;
+    while ix < 2 {
+        let lx = if ix == 0 { -length * 0.5 } else { length * 0.5 };
+        let mut iz = 0;
+        while iz < 2 {
+            let lz = if iz == 0 { -depth * 0.5 } else { depth * 0.5 };
+            let px = origin.x + lx * c - lz * s;
+            let pz = origin.z + lx * s + lz * c;
+            add_box(scene, xf_at(Vec3::new(px, origin.y + 1.08, pz), 0.0, yaw, 0.0), 0.06, 2.16, 0.06, steel);
+            iz += 1;
+        }
+        ix += 1;
+    }
+
+    // Lower deck & green/blue mattress
+    add_box(scene, xf_at(Vec3::new(origin.x, origin.y + 0.48, origin.z), 0.0, yaw, 0.0), length, 0.07, depth, dark_steel);
+    add_round_box(scene, xf_at(Vec3::new(origin.x, origin.y + 0.60, origin.z), 0.0, yaw, 0.0), length - 0.08, 0.16, depth - 0.08, 0.04, lower_mat);
+
+    // Upper deck & mattress
+    add_box(scene, xf_at(Vec3::new(origin.x, origin.y + 1.62, origin.z), 0.0, yaw, 0.0), length, 0.07, depth, dark_steel);
+    add_round_box(scene, xf_at(Vec3::new(origin.x, origin.y + 1.74, origin.z), 0.0, yaw, 0.0), length - 0.08, 0.16, depth - 0.08, 0.04, upper_mat);
+
+    // Upper safety guardrail bar
+    let rail_z = origin.z - (depth * 0.5 - 0.02) * c;
+    let rail_x = origin.x + (depth * 0.5 - 0.02) * s;
+    add_box(scene, xf_at(Vec3::new(rail_x, origin.y + 1.98, rail_z), 0.0, yaw, 0.0), length * 0.72, 0.035, 0.035, steel);
+
+    // Ladder rungs on one end
+    let mut rung = 0;
+    while rung < 4 {
+        let ry = origin.y + 0.55 + (rung as f64) * 0.34;
+        let lx = -length * 0.42;
+        let lz = -depth * 0.51;
+        let rx = origin.x + lx * c - lz * s;
+        let rz = origin.z + lx * s + lz * c;
+        add_box(scene, xf_at(Vec3::new(rx, ry, rz), 0.0, yaw, 0.0), 0.36, 0.03, 0.03, steel);
+        rung += 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 0 (0.0-2.5s): 2.5D underground cutaway cross-section
+// ----------------------------------------------------------------------------
+fn build_shot0_cutaway(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    scene.sun.direction = Vec3::new(0.45, 0.65, 0.60).normalize();
+    scene.sun.color = Color::new(1.0, 0.96, 0.88);
+    scene.sun.intensity = 2.6;
+
+    // Bright sky clouds and sun above city
+    lego_sun_hero(scene, Vec3::new(-4.5, 9.2, -16.0), 0.9, 0, t);
+    lego_cloud_hero(scene, Vec3::new(-3.2, 7.6, -12.0), 1.0, 0, t);
+    lego_cloud_hero(scene, Vec3::new(3.0, 7.9, -13.0), 1.1, 0, t);
+
+    // City street & brick buildings above y = 2.2
+    let asphalt = pbr(Color::new(0.32, 0.34, 0.38), 0.78, 0.0, 5);
+    let sidewalk = pbr(Color::new(0.76, 0.74, 0.70), 0.72, 0.0, 4);
+    let grass_edge = pbr(Color::new(0.36, 0.56, 0.28), 0.82, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, 2.28, -2.2), 0.0, 0.0, 0.0), 18.0, 0.16, 4.6, asphalt);
+    add_box(scene, xf_at(Vec3::new(0.0, 2.38, -0.35), 0.0, 0.0, 0.0), 18.0, 0.18, 0.8, sidewalk);
+    add_box(scene, xf_at(Vec3::new(-3.8, 2.40, -1.8), 0.0, 0.0, 0.0), 4.0, 0.12, 1.0, grass_edge);
+
+    // City buildings & brick storefront on top
+    lego_brick_storefront(scene, Vec3::new(2.2, 2.36, -3.5), 0.0, 0.52);
+    lego_house_hero(
+        scene,
+        Vec3::new(-2.8, 2.36, -4.4),
+        0.15,
+        0.48,
+        1,
+        Color::new(0.72, 0.52, 0.44),
+        Color::new(0.36, 0.28, 0.26),
+    );
+    lego_house_hero(
+        scene,
+        Vec3::new(4.9, 2.36, -4.2),
+        -0.25,
+        0.42,
+        1,
+        Color::new(0.78, 0.74, 0.68),
+        Color::new(0.34, 0.36, 0.40),
+    );
+
+    // Geological soil strata cutaway face (y in [-2.5, 2.2])
+    let gravel = pbr(Color::new(0.62, 0.56, 0.50), 0.90, 0.0, 5);
+    let ochre_top = pbr(Color::new(0.82, 0.56, 0.24), 0.88, 0.0, 15);
+    let brown_mid = pbr(Color::new(0.66, 0.42, 0.20), 0.92, 0.0, 15);
+    let sand_band = pbr(Color::new(0.88, 0.72, 0.40), 0.86, 0.0, 0);
+    let deep_clay = pbr(Color::new(0.74, 0.36, 0.16), 0.90, 0.0, 15);
+    let bedrock = pbr(Color::new(0.80, 0.74, 0.48), 0.88, 0.0, 5);
+
+    // Left & right strata slabs (leave vertical shaft gap near x in [0.65, 1.35])
+    add_box(scene, xf_at(Vec3::new(0.0, 2.02, -0.5), 0.0, 0.0, 0.0), 16.0, 0.36, 1.1, gravel);
+    add_box(scene, xf_at(Vec3::new(-3.2, 1.35, -0.5), 0.0, 0.0, 0.0), 7.8, 0.98, 1.1, ochre_top);
+    add_box(scene, xf_at(Vec3::new(4.6, 1.35, -0.5), 0.0, 0.0, 0.0), 6.5, 0.98, 1.1, ochre_top);
+    add_box(scene, xf_at(Vec3::new(-3.2, 0.48, -0.5), 0.0, 0.0, 0.0), 7.8, 0.76, 1.1, brown_mid);
+    add_box(scene, xf_at(Vec3::new(4.6, 0.48, -0.5), 0.0, 0.0, 0.0), 6.5, 0.76, 1.1, brown_mid);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.15, -0.75), 0.0, 0.0, 0.0), 16.0, 0.56, 0.6, sand_band);
+    add_box(scene, xf_at(Vec3::new(0.0, -1.25, -0.5), 0.0, 0.0, 0.0), 16.0, 0.92, 1.1, deep_clay);
+    add_box(scene, xf_at(Vec3::new(0.0, -2.18, -0.5), 0.0, 0.0, 0.0), 16.0, 0.96, 1.1, bedrock);
+
+    // Embedded pebbles & small dark soil voids across the cutaway face
+    let pebble = pbr(Color::new(0.84, 0.78, 0.68), 0.85, 0.0, 0);
+    let void_mat = pbr(Color::new(0.10, 0.07, 0.06), 0.95, 0.0, 0);
+    let mut pi = 0;
+    while pi < 9 {
+        let px = -3.4 + (pi as f64) * 0.42;
+        let py = 0.65 + ((pi * 3) % 4) as f64 * 0.24 - (pi as f64) * 0.03;
+        add_sphere(scene, xf_at(Vec3::new(px, py, 0.06), 0.0, 0.0, 0.0), 0.10, Vec3::new(1.3, 0.7, 0.5), pebble);
+        pi += 1;
+    }
+    add_sphere(scene, xf_at(Vec3::new(-1.1, 1.05, 0.07), 0.0, 0.0, 0.0), 0.14, Vec3::new(1.1, 0.9, 0.4), void_mat);
+    add_sphere(scene, xf_at(Vec3::new(-2.1, -1.15, 0.07), 0.0, 0.0, 0.0), 0.12, Vec3::new(1.0, 1.0, 0.4), void_mat);
+
+    // Vertical red-brick shaft going down (x ~ 1.0, y from -0.55 to 2.28)
+    let brick = pbr(Color::new(0.62, 0.18, 0.12), 0.80, 0.0, 4);
+    let shaft_dark = pbr(Color::new(0.12, 0.08, 0.07), 0.95, 0.0, 0);
+    let steel_rung = pbr(Color::new(0.55, 0.56, 0.60), 0.35, 0.85, 0);
+    add_box(scene, xf_at(Vec3::new(1.02, 0.88, -0.35), 0.0, 0.0, 0.0), 0.62, 2.86, 0.38, shaft_dark);
+    add_box(scene, xf_at(Vec3::new(0.66, 0.88, -0.10), 0.0, 0.0, 0.0), 0.18, 2.86, 0.52, brick);
+    add_box(scene, xf_at(Vec3::new(1.38, 0.88, -0.10), 0.0, 0.0, 0.0), 0.18, 2.86, 0.52, brick);
+    // Shaft cap rim
+    add_box(scene, xf_at(Vec3::new(1.02, 2.34, -0.10), 0.0, 0.0, 0.0), 1.02, 0.12, 0.62, pbr(Color::new(0.24, 0.24, 0.26), 0.5, 0.6, 0));
+    // Ladder rungs inside shaft
+    let mut lr = 0;
+    while lr < 8 {
+        let ly = -0.30 + (lr as f64) * 0.34;
+        add_box(scene, xf_at(Vec3::new(1.02, ly, -0.12), 0.0, 0.0, 0.0), 0.44, 0.035, 0.035, steel_rung);
+        lr += 1;
+    }
+
+    // Horizontal wooden-shored tunnel at y in [-0.75, -0.12]
+    let timber = pbr(Color::new(0.46, 0.28, 0.14), 0.78, 0.0, 2);
+    let tunnel_back = pbr(Color::new(0.22, 0.14, 0.10), 0.92, 0.0, 0);
+    let tunnel_floor = pbr(Color::new(0.54, 0.38, 0.22), 0.90, 0.0, 0);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.44, -0.25), 0.0, 0.0, 0.0), 14.0, 0.68, 0.28, tunnel_back);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.78, 0.02), 0.0, 0.0, 0.0), 14.0, 0.10, 0.78, tunnel_floor);
+    add_box(scene, xf_at(Vec3::new(0.0, -0.10, 0.02), 0.0, 0.0, 0.0), 14.0, 0.08, 0.78, timber);
+
+    // Timber shoring frames along the tunnel
+    let mut tf = 0;
+    while tf < 8 {
+        let tx = -3.8 + (tf as f64) * 1.15;
+        add_box(scene, xf_at(Vec3::new(tx, -0.44, 0.06), 0.0, 0.0, 0.0), 0.08, 0.68, 0.10, timber);
+        add_box(scene, xf_at(Vec3::new(tx, -0.12, 0.06), 0.0, 0.0, 0.0), 0.16, 0.08, 0.50, timber);
+        tf += 1;
+    }
+
+    // Hanging warm lantern inside shaft junction
+    lego_hanging_lantern(scene, Vec3::new(0.45, -0.14, 0.10), 0.0, 0.22, t);
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.45, -0.35, 0.45),
+        color: Color::new(1.0, 0.80, 0.42),
+        intensity: 8.5,
+    });
+
+    // Tiny orange-jumpsuit prisoner crawling/moving through the tunnel
+    let crawl_x = -0.35 + u * 1.25;
+    let bob = (t * 8.0).sin() * 0.025;
+    scene.add_char(
+        Char2D::civilian(Vec3::new(crawl_x, -0.72 + bob, 0.18), 0.35, MOOD_HAPPY, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.95, 0.46, 0.10))
+            .with_pants(Color::new(0.92, 0.44, 0.08))
+            .with_pose(POSE_CRAWL)
+            .with_height(0.60),
+    );
+
+    let eye_s = Vec3::new(0.0, 0.65, 8.2);
+    let eye_e = Vec3::new(0.25, 0.35, 6.7);
+    let tgt = Vec3::new(0.20, 0.30, -0.2);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 44.0, 40.0, aspect, u), t, 0.02)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 1 (2.5-5.0s): Grand ornate bank vault interior
+// ----------------------------------------------------------------------------
+fn build_shot1_vault(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_STUDIO_COVE);
+    scene.sun.direction = Vec3::new(0.2, 0.85, 0.5).normalize();
+    scene.sun.color = Color::new(1.0, 0.92, 0.72);
+    scene.sun.intensity = 1.6;
+
+    let slate_wall = pbr(Color::new(0.14, 0.18, 0.25), 0.55, 0.12, 4);
+    let marble_floor = pbr(Color::new(0.76, 0.72, 0.64), 0.28, 0.0, 0);
+    let dark_tile = pbr(Color::new(0.28, 0.26, 0.24), 0.35, 0.0, 0);
+    let green_marble = pbr(Color::new(0.14, 0.34, 0.26), 0.24, 0.05, 5);
+    let cream_marble = pbr(Color::new(0.86, 0.82, 0.74), 0.26, 0.0, 0);
+    let gold = PBRMaterial::mirror(Color::new(0.96, 0.76, 0.22), 0.18);
+    let brass = pbr(Color::new(0.82, 0.64, 0.22), 0.24, 0.88, 0);
+    let steel = pbr(Color::new(0.56, 0.58, 0.62), 0.28, 0.90, 9);
+    let dark_steel = pbr(Color::new(0.24, 0.26, 0.30), 0.35, 0.85, 0);
+
+    // Vault chamber walls & floor
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0), 10.0, 0.10, 12.0, marble_floor);
+    add_box(scene, xf_at(Vec3::new(0.0, 3.0, -3.8), 0.0, 0.0, 0.0), 10.0, 6.2, 0.4, slate_wall);
+    add_box(scene, xf_at(Vec3::new(-4.6, 3.0, 0.0), 0.0, 0.0, 0.0), 0.4, 6.2, 12.0, slate_wall);
+    add_box(scene, xf_at(Vec3::new(4.6, 3.0, 0.0), 0.0, 0.0, 0.0), 0.4, 6.2, 12.0, slate_wall);
+    add_box(scene, xf_at(Vec3::new(0.0, 6.0, 0.0), 0.0, 0.0, 0.0), 10.0, 0.4, 12.0, dark_steel);
+
+    // Starburst floor medallion inlay in foreground (signature shot detail)
+    add_cylinder(scene, xf_at(Vec3::new(0.0, 0.005, -0.4), 0.0, 0.0, 0.0), 2.35, 0.02, dark_tile);
+    add_cylinder(scene, xf_at(Vec3::new(0.0, 0.012, -0.4), 0.0, 0.0, 0.0), 1.95, 0.02, cream_marble);
+    let mut sp = 0;
+    while sp < 8 {
+        let ang = (sp as f64) * PI * 0.25;
+        let rx = ang.sin() * 1.15;
+        let rz = -0.4 + ang.cos() * 1.15;
+        add_box(scene, xf_at(Vec3::new(rx, 0.018, rz), 0.0, ang, 0.0), 0.22, 0.02, 1.45, gold);
+        sp += 1;
+    }
+
+    // Marble columns flanking the vault door
+    let mut ci = 0;
+    while ci < 2 {
+        let cx = if ci == 0 { -2.85 } else { 2.85 };
+        add_box(scene, xf_at(Vec3::new(cx, 0.25, -3.1), 0.0, 0.0, 0.0), 0.95, 0.50, 0.95, cream_marble);
+        add_cylinder(scene, xf_at(Vec3::new(cx, 2.95, -3.1), 0.0, 0.0, 0.0), 0.34, 5.0, green_marble);
+        add_box(scene, xf_at(Vec3::new(cx, 5.48, -3.1), 0.0, 0.0, 0.0), 0.95, 0.40, 0.95, gold);
+        ci += 1;
+    }
+
+    // Top gold architrave bar
+    add_box(scene, xf_at(Vec3::new(0.0, 5.55, -3.4), 0.0, 0.0, 0.0), 7.6, 0.32, 0.45, gold);
+    scene.add_sign3d(
+        Vec3::new(0.0, 5.05, -3.05),
+        0.0,
+        2.6,
+        0.52,
+        Color::new(0.18, 0.13, 0.04),
+        Color::new(1.0, 0.85, 0.28),
+        0.8,
+        b"BANK VAULT",
+    );
+
+    // Sculpted .OBJ circular geared bank vault door (1,576 tris, 24 locking teeth & spoked wheel)
+    lego_obj_vault_door(scene, Vec3::new(0.0, 2.55, -3.2), 0.0, 1.05);
+
+    // Decorative gold bullion pallets near the back corners
+    lego_gold_vault(scene, Vec3::new(-2.1, 0.0, -2.1), 0.4, 0.34);
+    lego_gold_vault(scene, Vec3::new(2.1, 0.0, -2.1), -0.4, 0.34);
+
+    // Warm key light highlighting brass vault door
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 4.2, -0.5),
+        color: Color::new(1.0, 0.90, 0.62),
+        intensity: 26.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-2.5, 2.4, 1.5),
+        color: Color::new(0.65, 0.78, 1.0),
+        intensity: 10.0,
+    });
+
+    // Tiny orange-jumpsuit prisoner standing in awe before the massive vault door
+    scene.add_char(
+        Char2D::civilian(Vec3::new(0.0, 0.0, -1.75), 0.0, MOOD_SURPRISED, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.95, 0.46, 0.10))
+            .with_pants(Color::new(0.92, 0.44, 0.08))
+            .with_height(1.18),
+    );
+
+    let eye_s = Vec3::new(0.0, 2.25, 6.8);
+    let eye_e = Vec3::new(0.0, 2.30, 5.6);
+    let tgt = Vec3::new(0.0, 2.20, -3.1);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 52.0, 48.0, aspect, u), t, 0.015)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 2 (5.0-7.5s): Prison cellblock interior
+// ----------------------------------------------------------------------------
+fn build_shot2_cellblock(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_STUDIO_COVE);
+    scene.sun.direction = Vec3::new(-0.55, 0.68, 0.45).normalize();
+    scene.sun.color = Color::new(0.95, 0.96, 1.0);
+    scene.sun.intensity = 1.9;
+
+    let maroon_floor = pbr(Color::new(0.38, 0.16, 0.22), 0.34, 0.05, 0);
+    let cream_wall = pbr(Color::new(0.80, 0.80, 0.82), 0.72, 0.0, 4);
+    let blue_wall = pbr(Color::new(0.32, 0.42, 0.56), 0.68, 0.0, 4);
+    let seam = pbr(Color::new(0.45, 0.47, 0.52), 0.8, 0.0, 0);
+    let green_mattress = pbr(Color::new(0.24, 0.56, 0.30), 0.85, 0.0, 0);
+    let stripe_mattress = pbr(Color::new(0.68, 0.68, 0.40), 0.85, 0.0, 0);
+    let bar_steel = pbr(Color::new(0.22, 0.24, 0.28), 0.35, 0.85, 0);
+
+    // Maroon floor & ceiling
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, -2.0), 0.0, 0.0, 0.0), 7.2, 0.10, 12.0, maroon_floor);
+    add_box(scene, xf_at(Vec3::new(0.0, 4.2, -2.0), 0.0, 0.0, 0.0), 7.2, 0.20, 12.0, cream_wall);
+
+    // Left, right, back walls
+    add_block_wall(scene, Vec3::new(-2.8, 2.1, -2.0), 12.0, 4.2, 0.3, PI * 0.5, cream_wall, seam, 7);
+    add_block_wall(scene, Vec3::new(2.8, 2.1, -2.0), 12.0, 4.2, 0.3, PI * 0.5, blue_wall, seam, 7);
+    add_block_wall(scene, Vec3::new(0.0, 2.1, -6.2), 6.2, 4.2, 0.3, 0.0, cream_wall, seam, 7);
+
+    // Bright window sunbeam coming from upper left
+    lego_window_sunbeam(scene, Vec3::new(-2.55, 2.8, -3.5), PI * 0.5, 0.85);
+
+    // Back barred cellblock security door
+    let mut bi = 0;
+    while bi < 9 {
+        let bx = -1.2 + (bi as f64) * 0.30;
+        add_cylinder(scene, xf_at(Vec3::new(bx, 1.85, -5.85), 0.0, 0.0, 0.0), 0.025, 3.6, bar_steel);
+        bi += 1;
+    }
+
+    // Metal bunk beds along the right wall with green mattresses
+    add_bunk_bed(scene, Vec3::new(1.85, 0.0, -2.2), PI * 0.5, 2.1, 1.0, stripe_mattress, green_mattress);
+    add_bunk_bed(scene, Vec3::new(1.85, 0.0, -4.6), PI * 0.5, 2.1, 1.0, green_mattress, green_mattress);
+
+    // Wall shelf on left with red mug prop
+    add_box(scene, xf_at(Vec3::new(-2.35, 1.85, -1.5), 0.0, 0.0, 0.0), 0.55, 0.06, 1.2, cream_wall);
+    add_cylinder(scene, xf_at(Vec3::new(-2.30, 1.98, -1.3), 0.0, 0.0, 0.0), 0.08, 0.18, pbr(Color::new(0.85, 0.16, 0.16), 0.35, 0.0, 0));
+
+    // Lighting
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-0.2, 3.6, -1.5),
+        color: Color::new(0.92, 0.94, 1.0),
+        intensity: 20.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.5, 2.5, -4.6),
+        color: Color::new(0.75, 0.85, 1.0),
+        intensity: 14.0,
+    });
+
+    // Two navy prison guards in midground
+    scene.add_char(
+        Char2D::civilian(Vec3::new(-0.45, 0.0, -3.7), 0.03, MOOD_HAPPY, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.12, 0.16, 0.26))
+            .with_pants(Color::new(0.08, 0.10, 0.16))
+            .with_sunglasses(true)
+            .with_mustache(true)
+            .with_height(1.70),
+    );
+    scene.add_char(
+        Char2D::civilian(Vec3::new(0.42, 0.0, -4.2), -0.04, MOOD_CALM, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.12, 0.16, 0.26))
+            .with_pants(Color::new(0.08, 0.10, 0.16))
+            .with_sunglasses(true)
+            .with_mustache(true)
+            .with_height(1.68),
+    );
+
+    // Grinning orange-jumpsuit prisoner in foreground left!
+    scene.add_char(
+        Char2D::civilian(Vec3::new(-0.98 + u * 0.12, 0.0, -1.05), -0.06, MOOD_HAPPY, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.95, 0.46, 0.10))
+            .with_pants(Color::new(0.92, 0.44, 0.08))
+            .with_glasses(true)
+            .with_height(1.55),
+    );
+
+    let eye_s = Vec3::new(-0.15, 1.65, 2.2);
+    let eye_e = Vec3::new(-0.05, 1.58, 1.45);
+    let tgt = Vec3::new(-0.1, 1.32, -2.5);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 48.0, 44.0, aspect, u), t, 0.02)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 3 (7.5-10.0s): Dim blue night prison cell close-up + noodle cup
+// ----------------------------------------------------------------------------
+fn build_shot3_noodle_cell(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_NIGHT_AURORA);
+    scene.sun.direction = Vec3::new(-0.6, 0.45, 0.6).normalize();
+    scene.sun.color = Color::new(0.45, 0.58, 1.0);
+    scene.sun.intensity = 1.0;
+
+    let night_wall = pbr(Color::new(0.14, 0.18, 0.42), 0.78, 0.0, 4);
+    let night_seam = pbr(Color::new(0.08, 0.10, 0.28), 0.85, 0.0, 0);
+    let moon_patch = PBRMaterial::new(Color::new(0.95, 0.90, 0.78))
+        .with_emissive(Color::new(0.88, 0.82, 0.68), 0.95);
+    let bunk_steel = pbr(Color::new(0.28, 0.34, 0.46), 0.32, 0.84, 0);
+    let mattress = pbr(Color::new(0.16, 0.20, 0.34), 0.88, 0.0, 0);
+
+    // Tight cell corner walls
+    add_block_wall(scene, Vec3::new(0.0, 1.8, -2.6), 5.6, 4.4, 0.3, 0.0, night_wall, night_seam, 8);
+    add_block_wall(scene, Vec3::new(-2.2, 1.8, -0.4), 5.2, 4.4, 0.3, PI * 0.5, night_wall, night_seam, 8);
+    add_block_wall(scene, Vec3::new(2.2, 1.8, -0.4), 5.2, 4.4, 0.3, PI * 0.5, night_wall, night_seam, 8);
+    add_box(scene, xf_at(Vec3::new(0.0, 0.0, -0.6), 0.0, 0.0, 0.0), 5.0, 0.1, 5.0, pbr(Color::new(0.10, 0.12, 0.24), 0.6, 0.0, 0));
+
+    // Bright moonlight patch glowing on the left wall
+    add_box(scene, xf_at(Vec3::new(-1.98, 1.85, -1.6), 0.0, 0.0, 0.0), 0.08, 0.92, 1.15, moon_patch);
+
+    // Top metal bunk bed frame stretching across bottom-mid of shot
+    add_box(scene, xf_at(Vec3::new(-0.05, 1.12, -1.15), 0.0, -0.18, 0.0), 2.4, 0.09, 1.05, bunk_steel);
+    add_round_box(scene, xf_at(Vec3::new(-0.05, 1.24, -1.15), 0.0, -0.18, 0.0), 2.3, 0.16, 0.96, 0.04, mattress);
+    add_box(scene, xf_at(Vec3::new(0.95, 0.65, -0.75), 0.0, 0.0, 0.0), 0.07, 1.8, 0.07, bunk_steel);
+    add_box(scene, xf_at(Vec3::new(0.95, 0.65, -1.65), 0.0, 0.0, 0.0), 0.07, 1.8, 0.07, bunk_steel);
+
+    // Dramatic blue night lighting + warm patch bounce
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.2, 2.2, -0.4),
+        color: Color::new(0.85, 0.86, 1.0),
+        intensity: 14.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(1.0, 2.6, 0.6),
+        color: Color::new(0.28, 0.42, 0.98),
+        intensity: 12.0,
+    });
+
+    // Prisoner sitting casually on top bunk
+    scene.add_char(
+        Char2D::civilian(Vec3::new(-0.08, 1.18, -1.12), -0.05, MOOD_CALM, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.95, 0.46, 0.10))
+            .with_pants(Color::new(0.92, 0.44, 0.08))
+            .with_pose(POSE_SIT)
+            .with_height(1.58),
+    );
+
+    // 3D Noodle cup held in front of chest (red label band + cream cup + chopsticks)
+    let cup_pos = Vec3::new(0.06, 1.82 + (t * 2.5).sin() * 0.015, -0.82);
+    let cup_white = pbr(Color::new(0.96, 0.94, 0.90), 0.45, 0.0, 0);
+    let cup_red = pbr(Color::new(0.82, 0.18, 0.14), 0.42, 0.0, 0);
+    let chop_wood = pbr(Color::new(0.68, 0.48, 0.28), 0.65, 0.0, 0);
+    add_cylinder(scene, xf_at(cup_pos, 0.08, 0.0, 0.05), 0.085, 0.22, cup_white);
+    add_cylinder(scene, xf_at(cup_pos, 0.08, 0.0, 0.05), 0.089, 0.09, cup_red);
+    add_capsule(scene, xf_at(cup_pos.add(Vec3::new(0.06, 0.10, 0.0)), 0.0, 0.0, -0.65), 0.008, 0.22, chop_wood);
+
+    let eye_s = Vec3::new(0.18, 1.98, 1.45);
+    let eye_e = Vec3::new(0.08, 2.02, 1.10);
+    let tgt = Vec3::new(-0.04, 1.90, -1.05);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 42.0, 38.0, aspect, u), t, 0.015)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 4 (10.0-12.5s): White cinderblock corridor + steel double doors + light beam
+// ----------------------------------------------------------------------------
+fn build_shot4_corridor_door(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_STUDIO_COVE);
+    scene.sun.direction = Vec3::new(0.1, 0.85, 0.5).normalize();
+    scene.sun.color = Color::new(0.95, 0.94, 0.88);
+    scene.sun.intensity = 1.2;
+
+    let white_block = pbr(Color::new(0.84, 0.82, 0.78), 0.78, 0.0, 4);
+    let block_seam = pbr(Color::new(0.60, 0.58, 0.54), 0.86, 0.0, 0);
+    let dado_blue = pbr(Color::new(0.24, 0.30, 0.40), 0.58, 0.0, 0);
+    let floor_mat = pbr(Color::new(0.76, 0.76, 0.78), 0.38, 0.04, 0);
+    let steel_door = pbr(Color::new(0.20, 0.22, 0.25), 0.32, 0.78, 9);
+    let door_frame = pbr(Color::new(0.14, 0.16, 0.19), 0.36, 0.82, 0);
+    let beam_glow = PBRMaterial::new(Color::new(1.0, 1.0, 0.98))
+        .with_emissive(Color::new(1.0, 0.98, 0.92), 6.5);
+
+    // Pale corridor floor & white cinderblock back wall
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0), 8.0, 0.10, 10.0, floor_mat);
+    add_block_wall(scene, Vec3::new(0.0, 2.5, -3.2), 7.6, 5.2, 0.3, 0.0, white_block, block_seam, 14);
+    // Dark blue lower dado trim along left and right of doorway
+    add_box(scene, xf_at(Vec3::new(-2.4, 0.48, -3.02), 0.0, 0.0, 0.0), 2.8, 0.96, 0.12, dado_blue);
+    add_box(scene, xf_at(Vec3::new(2.4, 0.48, -3.02), 0.0, 0.0, 0.0), 2.8, 0.96, 0.12, dado_blue);
+
+    // Heavy dark steel double prison doors
+    add_box(scene, xf_at(Vec3::new(0.0, 1.24, -2.98), 0.0, 0.0, 0.0), 2.08, 2.48, 0.14, door_frame);
+    add_box(scene, xf_at(Vec3::new(-0.49, 1.26, -2.94), 0.0, 0.0, 0.0), 0.96, 2.34, 0.12, steel_door);
+    add_box(scene, xf_at(Vec3::new(0.49, 1.26, -2.94), 0.0, 0.0, 0.0), 0.96, 2.34, 0.12, steel_door);
+
+    // Two recessed barred vision windows
+    let win_dark = pbr(Color::new(0.10, 0.11, 0.12), 0.25, 0.5, 0);
+    add_box(scene, xf_at(Vec3::new(-0.28, 1.72, -2.86), 0.0, 0.0, 0.0), 0.22, 0.42, 0.04, win_dark);
+    add_box(scene, xf_at(Vec3::new(0.28, 1.72, -2.86), 0.0, 0.0, 0.0), 0.22, 0.42, 0.04, win_dark);
+    let mut wi = 0;
+    while wi < 4 {
+        let wy = 1.58 + (wi as f64) * 0.09;
+        add_box(scene, xf_at(Vec3::new(-0.28, wy, -2.83), 0.0, 0.0, 0.0), 0.22, 0.015, 0.02, pbr(Color::new(0.65, 0.65, 0.68), 0.4, 0.8, 0));
+        add_box(scene, xf_at(Vec3::new(0.28, wy, -2.83), 0.0, 0.0, 0.0), 0.22, 0.015, 0.02, pbr(Color::new(0.65, 0.65, 0.68), 0.4, 0.8, 0));
+        wi += 1;
+    }
+
+    // Horizontal steel push bar
+    add_box(scene, xf_at(Vec3::new(0.0, 1.05, -2.84), 0.0, 0.0, 0.0), 1.65, 0.05, 0.06, pbr(Color::new(0.55, 0.56, 0.60), 0.3, 0.85, 0));
+
+    // Dramatic bright white light beam glowing from under the door crack!
+    add_box(scene, xf_at(Vec3::new(0.0, 0.045, -2.86), 0.0, 0.0, 0.0), 1.94, 0.09, 0.14, beam_glow);
+    add_box(scene, xf_at(Vec3::new(0.0, 0.008, -2.25), 0.0, 0.0, 0.0), 1.92, 0.012, 1.15, beam_glow);
+
+    // Subtle footprints leading toward the door
+    let print_mat = pbr(Color::new(0.46, 0.44, 0.42), 0.88, 0.0, 0);
+    let mut fi = 0;
+    while fi < 5 {
+        let fz = -0.3 - (fi as f64) * 0.42;
+        let fx = if fi % 2 == 0 { -0.22 } else { 0.18 };
+        add_box(scene, xf_at(Vec3::new(fx, 0.01, fz), 0.0, 0.06, 0.0), 0.11, 0.012, 0.24, print_mat);
+        fi += 1;
+    }
+
+    // Strong low light spilling out from under the door + overhead corridor fill
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 0.18, -2.4),
+        color: Color::new(1.0, 0.98, 0.92),
+        intensity: 22.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.8, 0.8),
+        color: Color::new(0.88, 0.86, 0.80),
+        intensity: 12.0,
+    });
+
+    let eye_s = Vec3::new(0.0, 1.42, 2.9);
+    let eye_e = Vec3::new(0.0, 1.18, 1.5);
+    let tgt = Vec3::new(0.0, 1.15, -3.0);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 44.0, 38.0, aspect, u), t, 0.012)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 5 (12.5-15.0s): Prison cell inspection + guard + bunk + red duffel bag
+// ----------------------------------------------------------------------------
+fn build_shot5_inspection(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_STUDIO_COVE);
+    scene.sun.direction = Vec3::new(0.35, 0.8, 0.45).normalize();
+    scene.sun.color = Color::new(1.0, 0.94, 0.82);
+    scene.sun.intensity = 1.8;
+
+    let wall_mat = pbr(Color::new(0.88, 0.84, 0.74), 0.72, 0.0, 4);
+    let seam_mat = pbr(Color::new(0.68, 0.64, 0.56), 0.82, 0.0, 0);
+    let floor_mat = pbr(Color::new(0.56, 0.54, 0.52), 0.58, 0.0, 0);
+    let navy_mat = pbr(Color::new(0.16, 0.24, 0.40), 0.85, 0.0, 0);
+    let steel_mat = pbr(Color::new(0.58, 0.62, 0.66), 0.34, 0.82, 0);
+    let red_bag = pbr(Color::new(0.82, 0.16, 0.14), 0.48, 0.08, 0);
+    let dark_strap = pbr(Color::new(0.16, 0.16, 0.18), 0.65, 0.1, 0);
+
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, -1.5), 0.0, 0.0, 0.0), 7.0, 0.10, 7.0, floor_mat);
+    add_block_wall(scene, Vec3::new(0.0, 2.2, -3.2), 6.8, 4.6, 0.3, 0.0, wall_mat, seam_mat, 10);
+    add_block_wall(scene, Vec3::new(-2.8, 2.2, -1.0), 5.6, 4.6, 0.3, PI * 0.5, wall_mat, seam_mat, 10);
+
+    // Small pinned cell wall posters/notes on left upper wall
+    add_box(scene, xf_at(Vec3::new(-1.55, 2.38, -3.02), 0.0, 0.0, 0.0), 0.42, 0.52, 0.02, pbr(Color::new(0.86, 0.66, 0.42), 0.8, 0.0, 0));
+    add_box(scene, xf_at(Vec3::new(-1.02, 2.48, -3.02), 0.0, 0.0, 0.0), 0.34, 0.42, 0.02, pbr(Color::new(0.46, 0.68, 0.84), 0.8, 0.0, 0));
+
+    // Metal bunk bed spanning midground
+    add_bunk_bed(scene, Vec3::new(0.10, 0.0, -2.05), 0.0, 2.6, 1.05, steel_mat, navy_mat);
+
+    // Red box sitting on top bunk
+    add_round_box(scene, xf_at(Vec3::new(0.82, 1.94, -2.05), 0.0, 0.0, 0.0), 0.56, 0.20, 0.48, 0.03, red_bag);
+
+    // 3D Red duffel bag sitting on the lower bunk beside the guard
+    let bag_pos = Vec3::new(-0.88, 0.78, -1.62);
+    add_round_box(scene, xf_at(bag_pos, 0.0, 0.22, 0.0), 0.54, 0.34, 0.32, 0.06, red_bag);
+    add_box(scene, xf_at(bag_pos.add(Vec3::new(-0.08, 0.20, 0.0)), 0.0, 0.22, 0.0), 0.05, 0.14, 0.24, dark_strap);
+    add_box(scene, xf_at(bag_pos.add(Vec3::new(0.08, 0.20, 0.0)), 0.0, 0.22, 0.0), 0.05, 0.14, 0.24, dark_strap);
+
+    // Warm overhead institutional cell lighting
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.4, -0.5),
+        color: Color::new(1.0, 0.94, 0.80),
+        intensity: 22.0,
+    });
+
+    // Mustachioed guard inspecting right beside the bunk & red duffel bag
+    scene.add_char(
+        Char2D::civilian(Vec3::new(-0.18 + u * 0.08, 0.0, -1.18), -0.10, MOOD_ANGRY, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.12, 0.16, 0.26))
+            .with_pants(Color::new(0.08, 0.10, 0.16))
+            .with_sunglasses(true)
+            .with_mustache(true)
+            .with_height(1.74),
+    );
+
+    let eye_s = Vec3::new(-0.35, 1.55, 2.2);
+    let eye_e = Vec3::new(-0.22, 1.48, 1.55);
+    let tgt = Vec3::new(-0.12, 1.24, -1.6);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 46.0, 42.0, aspect, u), t, 0.018)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 6 (15.0-17.5s): Dramatic blue/red night behind vertical iron bars
+// ----------------------------------------------------------------------------
+fn build_shot6_bars(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_NIGHT_AURORA);
+    scene.sun.direction = Vec3::new(-0.4, 0.5, 0.7).normalize();
+    scene.sun.color = Color::new(0.32, 0.44, 0.96);
+    scene.sun.intensity = 0.9;
+
+    let dark_wall = pbr(Color::new(0.08, 0.14, 0.34), 0.75, 0.0, 4);
+    let red_floor = pbr(Color::new(0.48, 0.10, 0.14), 0.46, 0.05, 0);
+    let bar_iron = pbr(Color::new(0.18, 0.22, 0.28), 0.32, 0.85, 0);
+    let green_edge = pbr(Color::new(0.24, 0.54, 0.26), 0.78, 0.0, 0);
+    let blue_stool = pbr(Color::new(0.16, 0.28, 0.62), 0.50, 0.1, 0);
+
+    // Moody dark back wall + crimson floor glow
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, -1.2), 0.0, 0.0, 0.0), 6.4, 0.10, 6.4, red_floor);
+    add_box(scene, xf_at(Vec3::new(0.0, 2.2, -3.2), 0.0, 0.0, 0.0), 6.4, 4.6, 0.3, dark_wall);
+
+    // Green bunk mattress edge on right foreground
+    add_round_box(scene, xf_at(Vec3::new(1.38, 0.82, -1.2), 0.0, 0.0, 0.0), 1.0, 0.16, 2.0, 0.04, green_edge);
+    // Blue stool edge on foreground left
+    add_cylinder(scene, xf_at(Vec3::new(-0.85, 0.42, 0.45), 0.0, 0.0, 0.0), 0.28, 0.08, blue_stool);
+
+    // Dramatic blue top-left light + saturated red floor light
+    scene.add_point_light(PointLight {
+        position: Vec3::new(-1.2, 3.0, -1.8),
+        color: Color::new(0.25, 0.45, 1.0),
+        intensity: 18.0,
+    });
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.4, 0.75, -0.4),
+        color: Color::new(1.0, 0.18, 0.22),
+        intensity: 16.0,
+    });
+
+    // Slyly grinning orange-jumpsuit prisoner standing behind the iron bars
+    scene.add_char(
+        Char2D::civilian(Vec3::new(0.04, 0.0, -1.65), 0.0, MOOD_SMUG, t)
+            .with_hat(8)
+            .with_shirt(Color::new(0.95, 0.46, 0.10))
+            .with_pants(Color::new(0.92, 0.44, 0.08))
+            .with_height(1.88),
+    );
+
+    // Vertical iron prison bars placed BETWEEN the camera and the prisoner
+    let mut bi = 0;
+    while bi < 10 {
+        let bx = -1.6 + (bi as f64) * 0.36;
+        add_cylinder(scene, xf_at(Vec3::new(bx, 1.9, -0.82), 0.0, 0.0, 0.0), 0.032, 3.9, bar_iron);
+        bi += 1;
+    }
+    // Horizontal crossbars
+    add_box(scene, xf_at(Vec3::new(0.0, 0.92, -0.82), 0.0, 0.0, 0.0), 3.6, 0.07, 0.07, bar_iron);
+    add_box(scene, xf_at(Vec3::new(0.0, 2.38, -0.82), 0.0, 0.0, 0.0), 3.6, 0.07, 0.07, bar_iron);
+
+    let eye_s = Vec3::new(-0.08, 1.52, 2.05);
+    let eye_e = Vec3::new(0.02, 1.58, 1.55);
+    let tgt = Vec3::new(0.04, 1.48, -1.6);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 40.0, 36.0, aspect, u), t, 0.015)
+}
+
+// ----------------------------------------------------------------------------
+// SHOT 7 (17.5-20.0s): Bright white staff screening checkpoint hallway
+// ----------------------------------------------------------------------------
+fn build_shot7_checkpoint(scene: &mut Scene, u: f64, t: f64, aspect: f64) -> Camera {
+    scene.set_sky_preset(SKY_ALPINE_NOON);
+    scene.sun.direction = Vec3::new(0.3, 0.75, 0.6).normalize();
+    scene.sun.color = Color::new(1.0, 0.98, 0.94);
+    scene.sun.intensity = 1.9;
+
+    let white_tile = pbr(Color::new(0.90, 0.90, 0.92), 0.30, 0.02, 0);
+    let yellow_line = pbr(Color::new(0.92, 0.78, 0.16), 0.45, 0.0, 0);
+    let slate_wall = pbr(Color::new(0.24, 0.36, 0.46), 0.65, 0.0, 0);
+    let lower_wall = pbr(Color::new(0.76, 0.78, 0.80), 0.58, 0.0, 0);
+    let steel = pbr(Color::new(0.54, 0.56, 0.60), 0.32, 0.82, 0);
+    let dark_panel = pbr(Color::new(0.14, 0.16, 0.20), 0.35, 0.65, 0);
+    let green_sign = PBRMaterial::new(Color::new(0.14, 0.64, 0.32))
+        .with_emissive(Color::new(0.12, 0.72, 0.36), 1.35);
+    let red_sign = PBRMaterial::new(Color::new(0.84, 0.18, 0.16))
+        .with_emissive(Color::new(0.92, 0.22, 0.18), 1.45);
+    let screen_glow = PBRMaterial::new(Color::new(0.16, 0.42, 0.52))
+        .with_emissive(Color::new(0.18, 0.68, 0.76), 1.1);
+
+    // Bright white tiled floor + yellow safety stripe
+    add_box(scene, xf_at(Vec3::new(0.0, -0.05, 0.0), 0.0, 0.0, 0.0), 8.0, 0.10, 9.0, white_tile);
+    add_box(scene, xf_at(Vec3::new(0.0, 0.01, -0.25), 0.0, 0.0, 0.0), 8.0, 0.015, 0.12, yellow_line);
+
+    // Checkpoint back wall with doorway cutout on right (x in [0.55, 1.95])
+    add_box(scene, xf_at(Vec3::new(-1.55, 2.5, -2.5), 0.0, 0.0, 0.0), 4.2, 5.0, 0.3, slate_wall);
+    add_box(scene, xf_at(Vec3::new(-1.55, 0.65, -2.32), 0.0, 0.0, 0.0), 4.2, 1.3, 0.08, lower_wall);
+    add_box(scene, xf_at(Vec3::new(2.95, 2.5, -2.5), 0.0, 0.0, 0.0), 2.0, 5.0, 0.3, slate_wall);
+    add_box(scene, xf_at(Vec3::new(1.25, 3.85, -2.5), 0.0, 0.0, 0.0), 1.45, 2.3, 0.3, slate_wall);
+    // Door frame trim
+    add_box(scene, xf_at(Vec3::new(0.55, 1.35, -2.42), 0.0, 0.0, 0.0), 0.12, 2.7, 0.28, white_tile);
+    add_box(scene, xf_at(Vec3::new(1.95, 1.35, -2.42), 0.0, 0.0, 0.0), 0.12, 2.7, 0.28, white_tile);
+    add_box(scene, xf_at(Vec3::new(1.25, 2.70, -2.42), 0.0, 0.0, 0.0), 1.52, 0.12, 0.28, white_tile);
+
+    // Exterior brick storefront visible through open exit door!
+    lego_brick_storefront(scene, Vec3::new(1.4, 0.0, -7.2), 0.0, 0.72);
+
+    // Green "STAFF EXIT >" sign & navy "SCREENING" sign in staff checkpoint hallway
+    scene.add_sign3d(
+        Vec3::new(1.25, 3.45, -2.26),
+        0.0,
+        1.45,
+        0.34,
+        Color::new(0.08, 0.56, 0.24),
+        Color::new(1.0, 1.0, 1.0),
+        1.2,
+        b"STAFF EXIT >",
+    );
+    scene.add_sign3d(
+        Vec3::new(-1.12, 3.45, -2.26),
+        0.0,
+        1.45,
+        0.34,
+        Color::new(0.10, 0.18, 0.34),
+        Color::new(1.0, 1.0, 1.0),
+        0.8,
+        b"SCREENING",
+    );
+
+    // Wall clock mounted between x-ray monitor and doorway
+    lego_pocket_clock(scene, Vec3::new(-0.02, 3.12, -2.28), 0.0, 0.34, t);
+
+    // Security x-ray display monitor mounted on left wall
+    add_box(scene, xf_at(Vec3::new(-1.12, 2.38, -2.28), 0.0, 0.0, 0.0), 1.15, 1.55, 0.08, dark_panel);
+    add_box(scene, xf_at(Vec3::new(-1.12, 2.38, -2.22), 0.0, 0.0, 0.0), 0.98, 1.25, 0.04, screen_glow);
+    add_box(scene, xf_at(Vec3::new(-1.38, 1.92, -2.18), 0.0, 0.0, 0.0), 0.32, 0.14, 0.04, green_sign);
+    add_box(scene, xf_at(Vec3::new(-0.86, 1.92, -2.18), 0.0, 0.0, 0.0), 0.32, 0.14, 0.04, red_sign);
+
+    // X-ray conveyor belt machine on left foreground
+    add_box(scene, xf_at(Vec3::new(-1.25, 0.52, -0.78), 0.0, 0.0, 0.0), 1.85, 1.04, 0.95, steel);
+    add_box(scene, xf_at(Vec3::new(-0.95, 1.08, -0.78), 0.0, 0.0, 0.0), 1.80, 0.10, 0.72, dark_panel);
+    // Conveyor rollers
+    let mut ri = 0;
+    while ri < 7 {
+        let rx = -1.65 + (ri as f64) * 0.25;
+        add_cylinder(scene, xf_at(Vec3::new(rx, 1.02, -0.78), PI * 0.5, 0.0, 0.0), 0.04, 0.78, steel);
+        ri += 1;
+    }
+    // Small green bag passing along conveyor belt
+    add_round_box(scene, xf_at(Vec3::new(-1.10 + u * 0.35, 1.22, -0.78), 0.0, 0.0, 0.0), 0.34, 0.22, 0.26, 0.04, green_sign);
+
+    // Bright clean fluorescent hallway lighting
+    scene.add_point_light(PointLight {
+        position: Vec3::new(0.0, 3.8, 0.5),
+        color: Color::new(0.98, 0.99, 1.0),
+        intensity: 24.0,
+    });
+
+    // Small staff/visitor behind conveyor belt + navy guard watching by the doorway
+    scene.add_char(
+        Char2D::worker(Vec3::new(-0.55, 0.0, -1.55), 0.02, MOOD_HAPPY, t)
+            .with_glasses(true)
+            .with_height(1.38),
+    );
+    scene.add_char(
+        Char2D::civilian(Vec3::new(0.46, 0.0, -1.25), -0.02, MOOD_CALM, t)
+            .with_hat(7)
+            .with_shirt(Color::new(0.12, 0.16, 0.26))
+            .with_pants(Color::new(0.08, 0.10, 0.16))
+            .with_sunglasses(true)
+            .with_mustache(true)
+            .with_height(1.66),
+    );
+
+    let eye_s = Vec3::new(0.10, 1.58, 3.25);
+    let eye_e = Vec3::new(0.20, 1.55, 2.55);
+    let tgt = Vec3::new(0.05, 1.50, -2.1);
+    cam_with_handheld(cam_push_in(eye_s, eye_e, tgt, 46.0, 42.0, aspect, u), t, 0.015)
+}
+
+fn build_frame(t: f64) -> (Scene, Camera) {
+    let mut scene = Scene::new();
+    scene.time = t;
+    let aspect = (WIDTH as f64) / (HEIGHT as f64);
+
+    let cam = if t < 2.5 {
+        build_shot0_cutaway(&mut scene, t / 2.5, t, aspect)
+    } else if t < 5.0 {
+        build_shot1_vault(&mut scene, (t - 2.5) / 2.5, t, aspect)
+    } else if t < 7.5 {
+        build_shot2_cellblock(&mut scene, (t - 5.0) / 2.5, t, aspect)
+    } else if t < 10.0 {
+        build_shot3_noodle_cell(&mut scene, (t - 7.5) / 2.5, t, aspect)
+    } else if t < 12.5 {
+        build_shot4_corridor_door(&mut scene, (t - 10.0) / 2.5, t, aspect)
+    } else if t < 15.0 {
+        build_shot5_inspection(&mut scene, (t - 12.5) / 2.5, t, aspect)
+    } else if t < 17.5 {
+        build_shot6_bars(&mut scene, (t - 15.0) / 2.5, t, aspect)
+    } else {
+        build_shot7_checkpoint(&mut scene, (t - 17.5) / 2.5, t, aspect)
+    };
+
+    (scene, cam)
+}
+
+fn main() {
+    render_movie(MOVIE_FRAMES, 8, build_frame);
+}

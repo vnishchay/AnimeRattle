@@ -1,8 +1,8 @@
 {
   "version": "4.1",
-  "total_crates": 38,
-  "total_builders": 304,
-  "total_presets": 2992,
+  "total_crates": 39,
+  "total_builders": 310,
+  "total_presets": 3007,
   "assets": [
     {
       "id": "car.sedan.crimson",
@@ -33182,6 +33182,216 @@
         "hero_large"
       ],
       "snippet": "lego_money_stack(&mut scene, pos, 0.0, 1.40);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_taxi.front",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_taxi",
+      "tags": [
+        "hero_meshes",
+        "obj_taxi",
+        "world_entities",
+        "front"
+      ],
+      "snippet": "lego_obj_taxi(&mut scene, pos, 0.0, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_taxi.left_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_taxi",
+      "tags": [
+        "hero_meshes",
+        "obj_taxi",
+        "world_entities",
+        "left_45"
+      ],
+      "snippet": "lego_obj_taxi(&mut scene, pos, 0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_taxi.right_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_taxi",
+      "tags": [
+        "hero_meshes",
+        "obj_taxi",
+        "world_entities",
+        "right_45"
+      ],
+      "snippet": "lego_obj_taxi(&mut scene, pos, -0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_taxi.mini",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_taxi",
+      "tags": [
+        "hero_meshes",
+        "obj_taxi",
+        "world_entities",
+        "mini"
+      ],
+      "snippet": "lego_obj_taxi(&mut scene, pos, 0.0, 0.65);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_taxi.hero_large",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_taxi",
+      "tags": [
+        "hero_meshes",
+        "obj_taxi",
+        "world_entities",
+        "hero_large"
+      ],
+      "snippet": "lego_obj_taxi(&mut scene, pos, 0.0, 1.40);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_vault_door.front",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_vault_door",
+      "tags": [
+        "hero_meshes",
+        "obj_vault_door",
+        "world_entities",
+        "front"
+      ],
+      "snippet": "lego_obj_vault_door(&mut scene, pos, 0.0, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_vault_door.left_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_vault_door",
+      "tags": [
+        "hero_meshes",
+        "obj_vault_door",
+        "world_entities",
+        "left_45"
+      ],
+      "snippet": "lego_obj_vault_door(&mut scene, pos, 0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_vault_door.right_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_vault_door",
+      "tags": [
+        "hero_meshes",
+        "obj_vault_door",
+        "world_entities",
+        "right_45"
+      ],
+      "snippet": "lego_obj_vault_door(&mut scene, pos, -0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_vault_door.mini",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_vault_door",
+      "tags": [
+        "hero_meshes",
+        "obj_vault_door",
+        "world_entities",
+        "mini"
+      ],
+      "snippet": "lego_obj_vault_door(&mut scene, pos, 0.0, 0.65);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_vault_door.hero_large",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_vault_door",
+      "tags": [
+        "hero_meshes",
+        "obj_vault_door",
+        "world_entities",
+        "hero_large"
+      ],
+      "snippet": "lego_obj_vault_door(&mut scene, pos, 0.0, 1.40);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_curved_highway.front",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_curved_highway",
+      "tags": [
+        "hero_meshes",
+        "obj_curved_highway",
+        "world_entities",
+        "front"
+      ],
+      "snippet": "lego_obj_curved_highway(&mut scene, pos, 0.0, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_curved_highway.left_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_curved_highway",
+      "tags": [
+        "hero_meshes",
+        "obj_curved_highway",
+        "world_entities",
+        "left_45"
+      ],
+      "snippet": "lego_obj_curved_highway(&mut scene, pos, 0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_curved_highway.right_45",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_curved_highway",
+      "tags": [
+        "hero_meshes",
+        "obj_curved_highway",
+        "world_entities",
+        "right_45"
+      ],
+      "snippet": "lego_obj_curved_highway(&mut scene, pos, -0.785, 1.0);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_curved_highway.mini",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_curved_highway",
+      "tags": [
+        "hero_meshes",
+        "obj_curved_highway",
+        "world_entities",
+        "mini"
+      ],
+      "snippet": "lego_obj_curved_highway(&mut scene, pos, 0.0, 0.65);",
+      "verified": true
+    },
+    {
+      "id": "hero_meshes.obj_curved_highway.hero_large",
+      "category": "world_entities",
+      "crate": "lego_hero_meshes",
+      "fn": "lego_obj_curved_highway",
+      "tags": [
+        "hero_meshes",
+        "obj_curved_highway",
+        "world_entities",
+        "hero_large"
+      ],
+      "snippet": "lego_obj_curved_highway(&mut scene, pos, 0.0, 1.40);",
       "verified": true
     },
     {

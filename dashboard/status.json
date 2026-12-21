@@ -1,11 +1,11 @@
 {
   "overall_status": "PASS",
-  "updated_at": "2026-12-21 02:41:40 UTC",
+  "updated_at": "2026-12-21 04:51:36 UTC",
   "summary": {
     "rattle_files": 16,
     "native_files": 10,
-    "tests_passed": 198,
-    "tests_total": 198,
+    "tests_passed": 205,
+    "tests_total": 205,
     "renders_count": 69
   },
   "agents": [
@@ -116,7 +116,7 @@
       "status": "pass",
       "passed": 58,
       "total": 58,
-      "duration": "0.36s",
+      "duration": "0.33s",
       "notes": "Three.js Python SDK & CLI unittest suite"
     },
     {
@@ -125,8 +125,17 @@
       "status": "pass",
       "passed": 13,
       "total": 13,
-      "duration": "0.17s",
+      "duration": "0.19s",
       "notes": "Scene IR v1 JSON & Rattle crate syntax verifier"
+    },
+    {
+      "name": "test_agent_tools.py",
+      "layer": "Agent Autofix, Scene Compiler, QA & Importer",
+      "status": "pass",
+      "passed": 7,
+      "total": 7,
+      "duration": "2.52s",
+      "notes": "Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer"
     }
   ],
   "renders": [
@@ -651,6 +660,8 @@
     "[test-runner 2026-12-20 17:02:27 UTC] PASS: 198/198 checks across 5 suites in 0.61s; 53 renders indexed.",
     "[test-runner 2026-12-20 17:21:06 UTC] PASS: 198/198 checks across 5 suites in 0.62s; 67 renders indexed.",
     "[test-runner 2026-12-21 02:16:08 UTC] PASS: 198/198 checks across 5 suites in 0.75s; 67 renders indexed.",
-    "[test-runner 2026-12-21 02:41:40 UTC] PASS: 198/198 checks across 5 suites in 0.63s; 69 renders indexed."
+    "[test-runner 2026-12-21 02:41:40 UTC] PASS: 198/198 checks across 5 suites in 0.63s; 69 renders indexed.",
+    "[test-runner 2026-12-21 04:44:12 UTC] PASS: 205/205 checks across 6 suites in 3.37s; 69 renders indexed.",
+    "[test-runner 2026-12-21 04:51:36 UTC] PASS: 205/205 checks across 6 suites in 3.15s; 69 renders indexed."
   ]
 }

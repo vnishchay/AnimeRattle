@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AnimeRattle v4.2 vs @ricksclips3000 — 10-Short Side-by-Side Benchmark</title>
+<style>
+  body { margin:0; font-family:Inter,system-ui,sans-serif; background:#0b0f17; color:#eef2f7; padding:24px; }
+  .wrap { max-width:1600px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  .sub { color:#94a3b8; margin-bottom:24px; font-size:14px; }
+  .upgrades { background:#131a26; border:1px solid #243047; border-radius:14px; padding:18px 22px; margin-bottom:28px; }
+  .upgrades h3 { margin:0 0 10px; color:#38bdf8; }
+  .upgrades li { margin:6px 0; color:#cbd5e1; font-size:14px; }
+  .pair { background:#131a26; border:1px solid #243047; border-radius:14px; padding:18px; margin-bottom:24px; }
+  .pair h2 { margin:0 0 14px; font-size:18px; color:#fbbf24; }
+  .cols-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media (max-width:1100px) { .cols-3 { grid-template-columns:1fr; } }
+  .col img { width:100%; border-radius:8px; border:1px solid #243047; display:block; }
+  .lbl { font-size:13px; font-weight:700; margin-bottom:8px; padding:4px 10px; border-radius:6px; display:inline-block; }
+  .lbl.ref { background:rgba(56,189,248,0.16); color:#7dd3fc; }
+  .lbl.v41 { background:rgba(248,113,113,0.16); color:#fca5a5; }
+  .lbl.v42 { background:rgba(34,197,94,0.18); color:#86efac; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AnimeRattle v4.2 vs Real @ricksclips3000 — Closed-Loop Recreation &amp; Engine Upgrade</h1>
+  <div class="sub">Ingested 10 real @ricksclips3000 Shorts · Wave-1 Recreations (#01, #03, #04) · Visual Critic Audit · v4.2 Engine Upgrades Applied</div>
+  <div class="upgrades">
+    <h3>v4.2 Engine Upgrades Built Directly From Critic Findings</h3>
+    <ul>
+      <li><strong>In-World 3D Diegetic Signage (<code>Scene::add_sign3d</code>):</strong> Raytraced 3D text plaques &amp; glowing monitors (<code>STOP</code>, <code>LAST CRASH: 0</code>, <code>STEEL SPIKES</code>, <code>TAXI 2217</code>, <code>NO FLUSHING</code>, <code>OFF COURSE</code>, <code>LODESTAR</code>, <code>NO GPS SIGNAL</code>, <code>BANK VAULT</code>, <code>STAFF EXIT &gt;</code>).</li>
+      <li><strong>Modular <code>Char2D::civilian</code> Rig:</strong> Clean customizable shirt + pants, Police/Guard Peaked Cap (<code>hat=7</code>), Parted Hair (<code>hat=8</code>), Bun Hair (<code>hat=9</code>), Sunglasses, Mustache, and <code>POSE_SIT</code> / <code>POSE_GRIP_WHEEL</code> / <code>POSE_CRAWL</code>.</li>
+      <li><strong>Lighting &amp; Camera Hardening:</strong> Tamed default bloom (<code>0.85 -&gt; 0.32</code>), <code>Camera::with_dof_at_target(aperture)</code>, and directional SDF character cast shadows.</li>
+    </ul>
+  </div>
+  
+    <section class="pair">
+      <h2>Short #01 — The Spike Effect</h2>
+      <div class="cols-3">
+        <div class="col"><div class="lbl ref">1. REAL @ricksclips3000 Reference</div><img src="short_01_fRiuArwaa5E/ref_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v41">2. AnimeRattle v4.1 (Before Engine Fix)</div><img src="short_01_fRiuArwaa5E/rec_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v42">3. AnimeRattle v4.2 (After Engine Upgrades!)</div><img src="short_01_fRiuArwaa5E/rec_v42_sheet.jpg" /></div>
+      </div>
+    </section>
+    <section class="pair">
+      <h2>Short #03 — Why Astronauts Can't Flush in Space</h2>
+      <div class="cols-3">
+        <div class="col"><div class="lbl ref">1. REAL @ricksclips3000 Reference</div><img src="short_03_NpRAk-5VKlo/ref_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v41">2. AnimeRattle v4.1 (Before Engine Fix)</div><img src="short_03_NpRAk-5VKlo/rec_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v42">3. AnimeRattle v4.2 (After Engine Upgrades!)</div><img src="short_03_NpRAk-5VKlo/rec_v42_sheet.jpg" /></div>
+      </div>
+    </section>
+    <section class="pair">
+      <h2>Short #04 — The Prisoner Who Tunneled Into a Bank</h2>
+      <div class="cols-3">
+        <div class="col"><div class="lbl ref">1. REAL @ricksclips3000 Reference</div><img src="short_04_7dGWuCeZ8Ic/ref_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v41">2. AnimeRattle v4.1 (Before Engine Fix)</div><img src="short_04_7dGWuCeZ8Ic/rec_sheet.jpg" /></div>
+        <div class="col"><div class="lbl v42">3. AnimeRattle v4.2 (After Engine Upgrades!)</div><img src="short_04_7dGWuCeZ8Ic/rec_v42_sheet.jpg" /></div>
+      </div>
+    </section>
+</div>
+</body>
+</html>

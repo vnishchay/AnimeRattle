@@ -1270,6 +1270,10 @@ pub struct Char2D {
     pub fx_lightbulb: bool,
     pub custom_shirt: bool,
     pub shirt_col: Color,
+    pub custom_pants: bool,
+    pub pants_col: Color,
+    pub sunglasses: bool,
+    pub mustache: bool,
 }
 
 pub const MOOD_CALM: u32 = 0;
@@ -1293,6 +1297,9 @@ pub const POSE_CROUCH_PRY: i32 = 6;
 pub const POSE_LEAN_INSPECT: i32 = 7;
 pub const POSE_SHOCKED_JUMP: i32 = 8;
 pub const POSE_HANDS_ON_HIPS: i32 = 9;
+pub const POSE_SIT: i32 = 10;
+pub const POSE_GRIP_WHEEL: i32 = 11;
+pub const POSE_CRAWL: i32 = 12;
 
 pub fn auto_blink(t: f64) -> f64 {
     let cyc = fract(t * 0.31);
@@ -1342,6 +1349,7 @@ impl Char2D {
             view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
             squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
             custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
         }
     }
     pub fn boss(anchor: Vec3, lean: f64, purple: f64, t: f64) -> Char2D {
@@ -1353,6 +1361,7 @@ impl Char2D {
             view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
             squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
             custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
         }
     }
     pub fn mogul(anchor: Vec3, lean: f64, t: f64) -> Char2D {
@@ -1364,6 +1373,7 @@ impl Char2D {
             view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
             squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
             custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
         }
     }
     pub fn scientist(anchor: Vec3, lean: f64, mood: u32, t: f64) -> Char2D {
@@ -1375,7 +1385,60 @@ impl Char2D {
             view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
             squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
             custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
         }
+    }
+    pub fn runner(anchor: Vec3, lean: f64, mood: u32, t: f64) -> Char2D {
+        Char2D {
+            anchor: anchor, height: 1.60, lean: lean, facing: 1.0, role: 4,
+            mood: mood, prop: PROP_NONE, phase: t * 6.2, purple: 0.0,
+            pose: POSE_IDLE, prev_pose: POSE_IDLE, pose_blend: 1.0,
+            viseme: VISEME_CLOSED, hat: 0, glasses: false, blink: 0.0,
+            view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
+            squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
+            custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
+        }
+    }
+    pub fn official(anchor: Vec3, lean: f64, mood: u32, t: f64) -> Char2D {
+        Char2D {
+            anchor: anchor, height: 1.68, lean: lean, facing: -1.0, role: 5,
+            mood: mood, prop: PROP_NONE, phase: t * 4.2, purple: 0.0,
+            pose: POSE_IDLE, prev_pose: POSE_IDLE, pose_blend: 1.0,
+            viseme: VISEME_CLOSED, hat: 6, glasses: false, blink: 0.0,
+            view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
+            squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
+            custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
+        }
+    }
+    pub fn civilian(anchor: Vec3, lean: f64, mood: u32, t: f64) -> Char2D {
+        Char2D {
+            anchor: anchor, height: 1.66, lean: lean, facing: 1.0, role: 6,
+            mood: mood, prop: PROP_NONE, phase: t * 4.4, purple: 0.0,
+            pose: POSE_IDLE, prev_pose: POSE_IDLE, pose_blend: 1.0,
+            viseme: VISEME_CLOSED, hat: 8, glasses: false, blink: 0.0,
+            view_angle: 0.0, gaze_x: 0.0, gaze_y: 0.0, brow_tilt: 0.0, torso_tilt: 0.0,
+            squash_x: 1.0, squash_y: 1.0, fx_sweat: false, fx_steam: false, fx_lightbulb: false,
+            custom_shirt: false, shirt_col: Color::zero(),
+            custom_pants: false, pants_col: Color::zero(), sunglasses: false, mustache: false,
+        }
+    }
+    pub fn with_pants(self, col: Color) -> Char2D {
+        let mut c = self;
+        c.custom_pants = true;
+        c.pants_col = col;
+        c
+    }
+    pub fn with_sunglasses(self, on: bool) -> Char2D {
+        let mut c = self;
+        c.sunglasses = on;
+        c
+    }
+    pub fn with_mustache(self, on: bool) -> Char2D {
+        let mut c = self;
+        c.mustache = on;
+        c
     }
     pub fn with_torso_tilt(self, tilt_rad: f64) -> Char2D {
         let mut c = self;
@@ -1488,6 +1551,21 @@ pub struct ContactAO {
     pub strength: f64,
 }
 
+#[derive(Clone, Copy)]
+pub struct Sign3D {
+    pub pos: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub normal: Vec3,
+    pub hw: f64,
+    pub hh: f64,
+    pub bg: Color,
+    pub fg: Color,
+    pub emissive: f64,
+    pub text_len: usize,
+    pub text: [u8; 32],
+}
+
 pub struct Scene {
     pub meshes: Vec<Mesh>,
     pub trimeshes: Vec<TriMesh>,
@@ -1498,6 +1576,7 @@ pub struct Scene {
     pub fluid_mn: Vec3,
     pub fluid_mx: Vec3,
     pub chars: Vec<Char2D>,
+    pub signs: Vec<Sign3D>,
     pub ao_blobs: Vec<ContactAO>,
     pub sun: DirectionalLight,
     pub rim: DirectionalLight,
@@ -1531,6 +1610,7 @@ impl Scene {
             fluid_mn: Vec3::new(1e9, 1e9, 1e9),
             fluid_mx: Vec3::new(-1e9, -1e9, -1e9),
             chars: Vec::new(),
+            signs: Vec::new(),
             ao_blobs: Vec::new(),
             sun: DirectionalLight {
                 direction: Vec3::new(-5.2, 6.8, 4.2).normalize(),
@@ -1553,7 +1633,7 @@ impl Scene {
             lamp_position: Vec3::zero(),
             lamp_enabled: false,
             fog_density: 0.015,
-            bloom_strength: 0.85,
+            bloom_strength: 0.32,
             vignette: 0.30,
             denoise_passes: 3,
             sun_softness: 0.014,
@@ -1634,6 +1714,38 @@ impl Scene {
         });
         self.chars.push(ch);
     }
+    pub fn add_sign3d(
+        &mut self,
+        pos: Vec3,
+        yaw: f64,
+        w: f64,
+        h: f64,
+        bg: Color,
+        fg: Color,
+        emissive: f64,
+        text: &[u8],
+    ) {
+        let mut buf = [0u8; 32];
+        let n = if text.len() > 32 { 32 } else { text.len() };
+        let mut i = 0usize;
+        while i < n {
+            buf[i] = text[i];
+            i += 1;
+        }
+        self.signs.push(Sign3D {
+            pos: pos,
+            right: Vec3::new(yaw.cos(), 0.0, -yaw.sin()),
+            up: Vec3::new(0.0, 1.0, 0.0),
+            normal: Vec3::new(yaw.sin(), 0.0, yaw.cos()),
+            hw: w * 0.5,
+            hh: h * 0.5,
+            bg: bg,
+            fg: fg,
+            emissive: emissive,
+            text_len: n,
+            text: buf,
+        });
+    }
     pub fn add_ao_blob(&mut self, pos: Vec3, rx: f64, rz: f64, strength: f64) {
         self.ao_blobs.push(ContactAO { pos: pos, rx: rx, rz: rz, strength: strength });
     }
@@ -1695,6 +1807,12 @@ impl Camera {
         let mut c = self;
         c.aperture = fmax(aperture, 0.0);
         c.focus_dist = fmax(focus_dist, 0.1);
+        c
+    }
+    pub fn with_dof_at_target(self, aperture: f64) -> Camera {
+        let mut c = self;
+        c.aperture = fmax(aperture, 0.0);
+        c.focus_dist = fmax(c.position.sub(c.target).length(), 0.2);
         c
     }
 }
@@ -2249,9 +2367,144 @@ struct Hit {
     index: usize,
     is_tri: bool,
     is_fluid: bool,
+    is_sign: bool,
+    sign_index: usize,
+    sign_u: f64,
+    sign_v: f64,
     tri_index: usize,
     tri_prim: usize,
     normal: Vec3,
+}
+
+fn sign_glyph_row(ch0: u8, row: i32) -> i32 {
+    if row < 0 || row > 6 {
+        return 0;
+    }
+    let ch = if ch0 >= 97 && ch0 <= 122 { ch0 - 32 } else { ch0 };
+    if ch == 65 { // A
+        return if row == 0 { 14 } else if row == 1 { 17 } else if row == 2 { 17 } else if row == 3 { 31 } else { 17 };
+    } else if ch == 66 { // B
+        return if row == 0 || row == 3 || row == 6 { 30 } else { 17 };
+    } else if ch == 67 { // C
+        return if row == 0 || row == 6 { 14 } else if row == 1 || row == 5 { 17 } else { 16 };
+    } else if ch == 68 { // D
+        return if row == 0 || row == 6 { 30 } else { 17 };
+    } else if ch == 69 { // E
+        return if row == 0 || row == 6 { 31 } else if row == 3 { 30 } else { 16 };
+    } else if ch == 70 { // F
+        return if row == 0 { 31 } else if row == 3 { 30 } else { 16 };
+    } else if ch == 71 { // G
+        return if row == 0 || row == 6 { 14 } else if row == 1 { 17 } else if row == 2 { 16 } else if row == 3 { 23 } else { 17 };
+    } else if ch == 72 { // H
+        return if row == 3 { 31 } else { 17 };
+    } else if ch == 73 { // I
+        return if row == 0 || row == 6 { 14 } else { 4 };
+    } else if ch == 74 { // J
+        return if row == 0 { 7 } else if row == 6 { 12 } else if row == 5 { 18 } else { 2 };
+    } else if ch == 75 { // K
+        return if row == 0 || row == 6 { 17 } else if row == 1 || row == 5 { 18 } else if row == 2 || row == 4 { 20 } else { 24 };
+    } else if ch == 76 { // L
+        return if row == 6 { 31 } else { 16 };
+    } else if ch == 77 { // M
+        return if row == 1 { 27 } else if row == 2 { 21 } else { 17 };
+    } else if ch == 78 { // N
+        return if row == 1 { 25 } else if row == 2 { 21 } else if row == 3 { 19 } else { 17 };
+    } else if ch == 79 { // O
+        return if row == 0 || row == 6 { 14 } else { 17 };
+    } else if ch == 80 { // P
+        return if row == 0 || row == 3 { 30 } else if row == 1 || row == 2 { 17 } else { 16 };
+    } else if ch == 81 { // Q
+        return if row == 0 { 14 } else if row == 4 { 21 } else if row == 5 { 18 } else if row == 6 { 13 } else { 17 };
+    } else if ch == 82 { // R
+        return if row == 0 || row == 3 { 30 } else if row == 4 { 20 } else if row == 5 { 18 } else { 17 };
+    } else if ch == 83 { // S
+        return if row == 0 || row == 6 { 15 } else if row == 3 { 14 } else if row < 3 { 16 } else { 1 };
+    } else if ch == 84 { // T
+        return if row == 0 { 31 } else { 4 };
+    } else if ch == 85 { // U
+        return if row == 6 { 14 } else { 17 };
+    } else if ch == 86 { // V
+        return if row < 4 { 17 } else if row == 4 { 17 } else if row == 5 { 10 } else { 4 };
+    } else if ch == 87 { // W
+        return if row == 4 || row == 5 { 21 } else if row == 6 { 10 } else { 17 };
+    } else if ch == 88 { // X
+        return if row == 0 || row == 6 { 17 } else if row == 1 || row == 5 { 17 } else if row == 2 || row == 4 { 10 } else { 4 };
+    } else if ch == 89 { // Y
+        return if row == 0 || row == 1 { 17 } else if row == 2 { 10 } else { 4 };
+    } else if ch == 90 { // Z
+        return if row == 0 || row == 6 { 31 } else if row == 1 { 1 } else if row == 2 { 2 } else if row == 3 { 4 } else if row == 4 { 8 } else { 16 };
+    } else if ch == 48 { // 0
+        return if row == 0 || row == 6 { 14 } else if row == 2 { 19 } else if row == 3 { 21 } else if row == 4 { 25 } else { 17 };
+    } else if ch == 49 { // 1
+        return if row == 0 { 4 } else if row == 1 { 12 } else if row == 6 { 14 } else { 4 };
+    } else if ch == 50 { // 2
+        return if row == 0 { 14 } else if row == 1 { 17 } else if row == 2 { 1 } else if row == 3 { 6 } else if row == 4 { 8 } else if row == 5 { 16 } else { 31 };
+    } else if ch == 51 { // 3
+        return if row == 0 || row == 6 { 30 } else if row == 3 { 14 } else { 1 };
+    } else if ch == 52 { // 4
+        return if row == 0 { 2 } else if row == 1 { 6 } else if row == 2 { 10 } else if row == 3 { 18 } else if row == 4 { 31 } else { 2 };
+    } else if ch == 53 { // 5
+        return if row == 0 { 31 } else if row == 1 { 16 } else if row == 2 { 30 } else if row == 6 { 30 } else { 1 };
+    } else if ch == 54 { // 6
+        return if row == 0 || row == 6 { 14 } else if row == 3 { 30 } else if row < 3 { 16 } else { 17 };
+    } else if ch == 55 { // 7
+        return if row == 0 { 31 } else if row == 1 { 1 } else if row == 2 { 2 } else if row == 3 { 4 } else { 8 };
+    } else if ch == 56 { // 8
+        return if row == 0 || row == 3 || row == 6 { 14 } else { 17 };
+    } else if ch == 57 { // 9
+        return if row == 0 || row == 6 { 14 } else if row == 3 { 15 } else if row < 3 { 17 } else { 1 };
+    } else if ch == 45 { // -
+        return if row == 3 { 31 } else { 0 };
+    } else if ch == 58 { // :
+        return if row == 2 || row == 5 { 4 } else { 0 };
+    } else if ch == 46 { // .
+        return if row == 6 { 4 } else { 0 };
+    } else if ch == 33 { // !
+        return if row == 4 { 0 } else if row == 5 { 0 } else { 4 };
+    } else if ch == 47 { // /
+        return if row == 0 { 1 } else if row == 1 { 2 } else if row == 2 { 4 } else if row == 3 { 4 } else if row == 4 { 8 } else if row == 5 { 16 } else { 0 };
+    } else if ch == 62 { // >
+        return if row == 0 || row == 6 { 16 } else if row == 1 || row == 5 { 8 } else if row == 2 || row == 4 { 4 } else { 2 };
+    }
+    0
+}
+
+fn trace_signs(
+    scene: &Scene,
+    ro: Vec3,
+    rd: Vec3,
+    max_t: f64,
+    out_idx: &mut usize,
+    out_u: &mut f64,
+    out_v: &mut f64,
+    out_n: &mut Vec3,
+) -> f64 {
+    let mut best_t = max_t;
+    let mut found = false;
+    let mut i = 0usize;
+    while i < scene.signs.len() {
+        let s = scene.signs[i];
+        let denom = rd.dot(s.normal);
+        if denom.abs() > 1e-6 {
+            let t = s.pos.sub(ro).dot(s.normal) / denom;
+            if t > 0.001 && t < best_t {
+                let hp = ro.add(rd.scale(t));
+                let rel = hp.sub(s.pos);
+                let lx = rel.dot(s.right);
+                let ly = rel.dot(s.up);
+                if lx.abs() <= s.hw && ly.abs() <= s.hh {
+                    best_t = t;
+                    *out_idx = i;
+                    *out_u = lx / (s.hw * 2.0) + 0.5;
+                    *out_v = 0.5 - ly / (s.hh * 2.0);
+                    *out_n = if denom < 0.0 { s.normal } else { s.normal.scale(-1.0) };
+                    found = true;
+                }
+            }
+        }
+        i += 1;
+    }
+    if found { best_t } else { -1.0 }
 }
 
 fn fluid_smin(a: f64, b: f64, k: f64) -> f64 {
@@ -2332,6 +2585,10 @@ fn trace(
     let mut bi = 0usize;
     let mut best_is_tri = false;
     let mut best_is_fluid = false;
+    let mut best_is_sign = false;
+    let mut best_sign_idx = 0usize;
+    let mut best_sign_u = 0.0;
+    let mut best_sign_v = 0.0;
     let mut best_tri = 0usize;
     let mut best_prim = 0usize;
     let mut best_n = Vec3::new(0.0, 1.0, 0.0);
@@ -2425,7 +2682,25 @@ fn trace(
             best = fh.0;
             best_is_tri = false;
             best_is_fluid = true;
+            best_is_sign = false;
             best_n = fh.1;
+        }
+    }
+    if scene.signs.len() > 0 {
+        let mut s_idx = 0usize;
+        let mut s_u = 0.0;
+        let mut s_v = 0.0;
+        let mut s_n = Vec3::new(0.0, 0.0, 1.0);
+        let st = trace_signs(scene, ro, rd, best, &mut s_idx, &mut s_u, &mut s_v, &mut s_n);
+        if st > 0.0 && st < best {
+            best = st;
+            best_is_tri = false;
+            best_is_fluid = false;
+            best_is_sign = true;
+            best_sign_idx = s_idx;
+            best_sign_u = s_u;
+            best_sign_v = s_v;
+            best_n = s_n;
         }
     }
     if best < 1e8 {
@@ -2435,6 +2710,10 @@ fn trace(
             index: bi,
             is_tri: best_is_tri,
             is_fluid: best_is_fluid,
+            is_sign: best_is_sign,
+            sign_index: best_sign_idx,
+            sign_u: best_sign_u,
+            sign_v: best_sign_v,
             tri_index: best_tri,
             tri_prim: best_prim,
             normal: best_n,
@@ -2446,6 +2725,10 @@ fn trace(
         index: 0,
         is_tri: false,
         is_fluid: false,
+        is_sign: false,
+        sign_index: 0,
+        sign_u: 0.0,
+        sign_v: 0.0,
         tri_index: 0,
         tri_prim: 0,
         normal: Vec3::new(0.0, 1.0, 0.0),
@@ -2623,8 +2906,10 @@ fn char_local(ch: &Char2D, lx0: f64, ly0: f64) -> P2 {
         breathe = 0.045 * (ch.phase * 1.5).sin();
     } else if ch.pose == POSE_WAVE || ch.pose == POSE_POINT || ch.pose == POSE_EXPLAIN {
         breathe = 0.014 * (ch.phase * 1.4).sin();
-    } else if ch.pose == POSE_CROUCH_PRY {
+    } else if ch.pose == POSE_CROUCH_PRY || ch.pose == POSE_CRAWL {
         breathe = 0.025 * (ch.phase * 2.2).sin();
+    } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL {
+        breathe = 0.012 * (ch.phase * 1.2).sin();
     }
     let mut y = (ly0 + 1.0) / ((1.0 + breathe) * ch.squash_y) - 1.0;
     x = x / ((1.0 + breathe * 0.35) * ch.squash_x);
@@ -2633,6 +2918,8 @@ fn char_local(ch: &Char2D, lx0: f64, ly0: f64) -> P2 {
         ch.torso_tilt
     } else if ch.pose == POSE_CROUCH_PRY {
         0.34
+    } else if ch.pose == POSE_CRAWL {
+        0.48
     } else {
         0.0
     };
@@ -2704,6 +2991,18 @@ fn pose_arm_angles(pose: i32, phase: f64) -> (f64, f64, f64, f64) {
     if pose == POSE_HANDS_ON_HIPS {
         return (-48.0, 88.0, 48.0, -88.0);
     }
+    if pose == POSE_SIT {
+        let sway = 2.5 * (phase * 1.0).sin();
+        return (-18.0 + sway, 42.0, 18.0 - sway, -42.0);
+    }
+    if pose == POSE_GRIP_WHEEL {
+        let steer = 5.0 * (phase * 1.6).sin();
+        return (42.0 + steer, 38.0, 62.0 + steer, 26.0);
+    }
+    if pose == POSE_CRAWL {
+        let cr = 18.0 * (phase * 2.0).sin();
+        return (18.0 + cr, 34.0, 42.0 - cr, 22.0);
+    }
     (-13.0, -17.0, 13.0, 17.0)
 }
 
@@ -2728,8 +3027,8 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
     } else {
         Color::new(0.94, 0.83, 0.71)
     };
-    let sw = 0.036;
-    let sw2 = 0.022;
+    let sw = 0.022;
+    let sw2 = 0.015;
     let phase = ch.phase;
 
     // --- Legs + shoes (two-segment articulated legs, pose-driven stride) ---
@@ -2748,16 +3047,18 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
     let swing = stride_amp * phase.sin();
     let l_lift = lift_amp * fmax(0.0, phase.sin());
     let r_lift = lift_amp * fmax(0.0, (-phase).sin());
-    let lkx = if ch.pose == POSE_CROUCH_PRY { -0.24 } else { -0.155 - swing * 0.35 };
-    let rkx = if ch.pose == POSE_CROUCH_PRY { 0.08 } else { 0.155 - swing * 0.35 };
-    let lfx = if ch.pose == POSE_CROUCH_PRY { -0.20 } else { -0.15 - swing };
-    let rfx = if ch.pose == POSE_CROUCH_PRY { 0.22 } else { 0.15 + swing };
-    let lfy = if ch.pose == POSE_CROUCH_PRY { -0.925 } else { -0.925 + l_lift };
-    let rfy = if ch.pose == POSE_CROUCH_PRY { -0.925 } else { -0.925 + r_lift };
-    paint(&mut out, sd_capsule(x, y, -0.125, -0.40, lkx, -0.68, 0.038), limb, ink, 0.018, aa);
-    paint(&mut out, sd_capsule(x, y, lkx, -0.68, lfx, lfy, 0.038), limb, ink, 0.018, aa);
-    paint(&mut out, sd_capsule(x, y, 0.125, -0.40, rkx, -0.68, 0.038), limb, ink, 0.018, aa);
-    paint(&mut out, sd_capsule(x, y, rkx, -0.68, rfx, rfy, 0.038), limb, ink, 0.018, aa);
+    let lkx = if ch.pose == POSE_CROUCH_PRY { -0.24 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.14 } else if ch.pose == POSE_CRAWL { -0.26 } else { -0.155 - swing * 0.35 };
+    let rkx = if ch.pose == POSE_CROUCH_PRY { 0.08 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { 0.14 } else if ch.pose == POSE_CRAWL { 0.22 } else { 0.155 - swing * 0.35 };
+    let lky = if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.56 } else if ch.pose == POSE_CRAWL { -0.72 } else { -0.68 };
+    let rky = if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.56 } else if ch.pose == POSE_CRAWL { -0.72 } else { -0.68 };
+    let lfx = if ch.pose == POSE_CROUCH_PRY { -0.20 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.18 } else if ch.pose == POSE_CRAWL { -0.32 } else { -0.15 - swing };
+    let rfx = if ch.pose == POSE_CROUCH_PRY { 0.22 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { 0.18 } else if ch.pose == POSE_CRAWL { 0.30 } else { 0.15 + swing };
+    let lfy = if ch.pose == POSE_CROUCH_PRY { -0.925 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.78 } else if ch.pose == POSE_CRAWL { -0.90 } else { -0.925 + l_lift };
+    let rfy = if ch.pose == POSE_CROUCH_PRY { -0.925 } else if ch.pose == POSE_SIT || ch.pose == POSE_GRIP_WHEEL { -0.78 } else if ch.pose == POSE_CRAWL { -0.90 } else { -0.925 + r_lift };
+    paint(&mut out, sd_capsule(x, y, -0.105, -0.40, lkx, lky, 0.021), limb, ink, 0.009, aa);
+    paint(&mut out, sd_capsule(x, y, lkx, lky, lfx, lfy, 0.021), limb, ink, 0.009, aa);
+    paint(&mut out, sd_capsule(x, y, 0.105, -0.40, rkx, rky, 0.021), limb, ink, 0.009, aa);
+    paint(&mut out, sd_capsule(x, y, rkx, rky, rfx, rfy, 0.021), limb, ink, 0.009, aa);
 
     let mut shoe_col = Color::new(0.18, 0.10, 0.055);
     if ch.role == 1 {
@@ -2766,9 +3067,11 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
         shoe_col = Color::new(0.05, 0.05, 0.07);
     } else if ch.role == 3 {
         shoe_col = Color::new(0.32, 0.22, 0.13);
+    } else if ch.role == 6 {
+        shoe_col = Color::new(0.14, 0.12, 0.11);
     }
-    paint(&mut out, sd_round_box(x, y, lfx - 0.026, lfy - 0.026, 0.098, 0.044, 0.03), shoe_col, ink, sw2, aa);
-    paint(&mut out, sd_round_box(x, y, rfx + 0.026, rfy - 0.026, 0.098, 0.044, 0.03), shoe_col, ink, sw2, aa);
+    paint(&mut out, sd_round_box(x, y, lfx - 0.018, lfy - 0.018, 0.068, 0.030, 0.020), shoe_col, ink, sw2, aa);
+    paint(&mut out, sd_round_box(x, y, rfx + 0.018, rfy - 0.018, 0.068, 0.030, 0.020), shoe_col, ink, sw2, aa);
 
     // --- Outfit / torso (distinct role silhouettes + 3/4 view width foreshortening) ---
     let vabs = ch.view_angle.abs();
@@ -2823,6 +3126,52 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
             bi += 1;
         }
         paint(&mut out, sd_round_box(x, y, 0.0, -0.420, 0.225, 0.032, 0.015), Color::new(0.05, 0.05, 0.07), ink, 0.020, aa);
+    } else if ch.role == 4 {
+        // 1904 Olympic Runner: white athletic singlet (#F4F4F6), dark shorts (#1F2937), crisp "20" bib
+        let singlet = Color::new(0.957, 0.957, 0.965);
+        let shorts = Color::new(0.122, 0.161, 0.216);
+        let bib_bg = Color::new(0.99, 0.985, 0.95);
+        let tw = 0.228 * torso_w_scale;
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.07, tw, 0.245, 0.070), singlet, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.355, tw * 1.02, 0.115, 0.045), shorts, ink, sw, aa);
+        // Chest bib patch + crisp vector "20"
+        let bx = ch.view_angle * 0.05;
+        paint(&mut out, sd_round_box(x, y, bx, -0.085, 0.145 * torso_w_scale, 0.105, 0.018), bib_bg, ink, 0.014, aa);
+        // Digit '2' on left of bib
+        let d2x = bx - 0.056 * torso_w_scale;
+        paint_soft(&mut out, sd_capsule(x, y, d2x - 0.032, -0.036, d2x + 0.026, -0.036, 0.011), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, d2x + 0.026, -0.036, d2x + 0.026, -0.082, 0.011), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, d2x + 0.026, -0.082, d2x - 0.032, -0.082, 0.011), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, d2x - 0.032, -0.082, d2x - 0.032, -0.132, 0.011), ink, aa);
+        paint_soft(&mut out, sd_capsule(x, y, d2x - 0.032, -0.132, d2x + 0.030, -0.132, 0.011), ink, aa);
+        // Digit '0' on right of bib
+        let d0x = bx + 0.054 * torso_w_scale;
+        let d0_ring = sd_ellipse(x, y, d0x, -0.084, 0.038 * torso_w_scale, 0.052).abs() - 0.011;
+        paint_soft(&mut out, d0_ring, ink, aa);
+    } else if ch.role == 5 {
+        // 1904 Olympic Official: navy blazer (#1E293B), white shirt, crimson tie & brass buttons
+        let navy = Color::new(0.118, 0.161, 0.231);
+        let tw = 0.242 * torso_w_scale;
+        paint(&mut out, sd_round_box(x, y, 0.0, -0.14, tw, 0.325, 0.070), navy, ink, sw, aa);
+        paint(&mut out, sd_ellipse(x, y, ch.view_angle * 0.05, 0.065, 0.068 * torso_w_scale, 0.118), white, ink, 0.018, aa);
+        paint(&mut out, sd_round_box(x, y, ch.view_angle * 0.05, 0.035, 0.024, 0.095, 0.010), red, ink, 0.012, aa);
+        let mut bi = 0usize;
+        let bys = [-0.095, -0.225];
+        while bi < 2 {
+            paint(&mut out, sd_ellipse(x, y, 0.095 * torso_w_scale, bys[bi], 0.028, 0.028), brass, ink, 0.012, aa);
+            bi += 1;
+        }
+    } else if ch.role == 6 {
+        // Sleek RicksClips tapered bean torso + 2-tone crescent cel-shadow
+        let shirt = if ch.custom_shirt { ch.shirt_col } else { Color::new(0.24, 0.52, 0.84) };
+        let pants = if ch.custom_pants { ch.pants_col } else { Color::new(0.16, 0.20, 0.28) };
+        let tw = 0.175 * torso_w_scale;
+        let d_shirt = sd_round_box(x, y, 0.0, -0.08, tw, 0.255, 0.092);
+        let d_pants = sd_round_box(x, y, 0.0, -0.345, tw * 0.98, 0.110, 0.052);
+        paint(&mut out, d_shirt, shirt, ink, sw, aa);
+        paint_soft(&mut out, fmax(d_shirt + 0.004, -sd_round_box(x, y, -0.045, -0.04, tw * 0.94, 0.245, 0.085)), shirt.scale(0.80), aa * 1.4);
+        paint(&mut out, d_pants, pants, ink, sw, aa);
+        paint_soft(&mut out, fmax(d_pants + 0.004, -sd_round_box(x, y, -0.045, -0.32, tw * 0.92, 0.105, 0.048)), pants.scale(0.78), aa * 1.4);
     } else {
         // FoodScientist: white lab coat over sage kurta
         let coat = Color::new(0.93, 0.95, 0.94);
@@ -2959,27 +3308,31 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
         paint_soft(&mut out, sd_ellipse_rot(xp, yp, 0.580, 0.520, 0.054, 0.078, 0.30), Color::new(0.95, 0.97, 1.0), aa * 1.2);
     }
 
-    // --- Curved dark stick arms + hands ---
-    paint(&mut out, sd_capsule(x, y, -0.230, 0.080, lex, ley, 0.043), limb, ink, 0.020, aa);
-    paint(&mut out, sd_capsule(x, y, lex, ley, lhx, lhy, 0.040), limb, ink, 0.020, aa);
-    paint(&mut out, sd_ellipse(x, y, lhx, lhy, 0.056, 0.056), limb, ink, 0.020, aa);
-    paint(&mut out, sd_capsule(x, y, 0.230, 0.080, rex, rey, 0.043), limb, ink, 0.020, aa);
-    paint(&mut out, sd_capsule(x, y, rex, rey, rhx, rhy, 0.040), limb, ink, 0.020, aa);
-    paint(&mut out, sd_ellipse(x, y, rhx, rhy, 0.056, 0.056), limb, ink, 0.020, aa);
+    // --- Curved sleek dark stick arms + hands (RicksClips proportion!) ---
+    paint(&mut out, sd_capsule(x, y, -0.195, 0.080, lex, ley, 0.022), limb, ink, 0.009, aa);
+    paint(&mut out, sd_capsule(x, y, lex, ley, lhx, lhy, 0.021), limb, ink, 0.009, aa);
+    paint(&mut out, sd_ellipse(x, y, lhx, lhy, 0.034, 0.034), limb, ink, 0.010, aa);
+    paint(&mut out, sd_capsule(x, y, 0.195, 0.080, rex, rey, 0.022), limb, ink, 0.009, aa);
+    paint(&mut out, sd_capsule(x, y, rex, rey, rhx, rhy, 0.021), limb, ink, 0.009, aa);
+    paint(&mut out, sd_ellipse(x, y, rhx, rhy, 0.034, 0.034), limb, ink, 0.010, aa);
 
-    // --- Head: ears (non-Worker), pure-white oval head, temple-clipped hair ---
+    // --- Head: delicate ears, pure-white oval head + 2-tone crescent cel-shadow ---
     let fx_shift = ch.view_angle * 0.135;
-    if ch.role != 0 {
+    if ch.role != 0 && ch.role != 6 {
         if ch.view_angle <= 0.55 {
-            paint(&mut out, sd_ellipse(x, y, -0.335 + fx_shift * 0.15, 0.455, 0.072, 0.084), head_col, ink, 0.028, aa);
+            paint(&mut out, sd_ellipse(x, y, -0.315 + fx_shift * 0.15, 0.455, 0.048, 0.058), head_col, ink, 0.016, aa);
         }
         if ch.view_angle >= -0.55 {
-            paint(&mut out, sd_ellipse(x, y, 0.335 + fx_shift * 0.15, 0.455, 0.072, 0.084), head_col, ink, 0.028, aa);
+            paint(&mut out, sd_ellipse(x, y, 0.315 + fx_shift * 0.15, 0.455, 0.048, 0.058), head_col, ink, 0.016, aa);
         }
     }
-    let head_rx = 0.335 * (1.0 - 0.10 * vabs);
-    let d_head = sd_ellipse(x, y, 0.0, 0.46, head_rx, 0.285);
+    let head_rx = 0.320 * (1.0 - 0.10 * vabs);
+    let d_head = sd_ellipse(x, y, 0.0, 0.46, head_rx, 0.295);
     paint(&mut out, d_head, head_col, ink, sw, aa);
+    // 2-Tone Crescent Cel-Shadow on shadowed right/lower edge of head (RicksClips signature!)
+    let d_lit_head = sd_ellipse(x, y, -0.058, 0.515, head_rx * 0.96, 0.285);
+    let d_head_shade = fmax(d_head + 0.004, -d_lit_head);
+    paint_soft(&mut out, d_head_shade, head_col.scale(0.84), aa * 1.4);
 
     if ch.role == 0 {
         let hair = Color::new(0.30, 0.18, 0.09);
@@ -3142,7 +3495,7 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
         draw_viseme_mouth(&mut out, x_face, y, ch.viseme, aa, ink, mouth_dark, mouth_tongue, white, lip_col);
     }
 
-    // Glasses + mogul moustache
+    // Glasses, sunglasses + mustache
     if ch.glasses {
         let gd_l = sd_ellipse(x, y, -ex, ey + 0.002, 0.102, 0.100).abs() - 0.014;
         let gd_r = sd_ellipse(x, y, ex, ey + 0.002, 0.102, 0.100).abs() - 0.014;
@@ -3152,7 +3505,19 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
         paint_soft(&mut out, sd_capsule(x, y, -0.218, ey + 0.006, -0.300, ey + 0.022, 0.013), ink, aa);
         paint_soft(&mut out, sd_capsule(x, y, 0.218, ey + 0.006, 0.300, ey + 0.022, 0.013), ink, aa);
     }
-    if ch.role == 2 {
+    if ch.sunglasses {
+        let lens = Color::new(0.055, 0.065, 0.095);
+        let glint = Color::new(0.58, 0.68, 0.82);
+        let lw = 0.092 * (1.0 - 0.16 * vabs);
+        paint(&mut out, sd_round_box(x_face, y, -ex, ey + 0.002, lw, 0.068, 0.026), lens, ink, 0.018, aa);
+        paint(&mut out, sd_round_box(x_face, y, ex, ey + 0.002, lw, 0.068, 0.026), lens, ink, 0.018, aa);
+        paint_soft(&mut out, sd_capsule(x_face, y, -ex - 0.036, ey + 0.034, -ex + 0.018, ey - 0.014, 0.011), glint, aa);
+        paint_soft(&mut out, sd_capsule(x_face, y, ex - 0.036, ey + 0.034, ex + 0.018, ey - 0.014, 0.011), glint, aa);
+        paint_soft(&mut out, sd_capsule(x_face, y, -0.028, ey + 0.018, 0.028, ey + 0.018, 0.015), ink, aa);
+        paint_soft(&mut out, sd_capsule(x_face, y, -ex - lw, ey + 0.020, -0.310, ey + 0.030, 0.013), ink, aa);
+        paint_soft(&mut out, sd_capsule(x_face, y, ex + lw, ey + 0.020, 0.310, ey + 0.030, 0.013), ink, aa);
+    }
+    if ch.mustache || ch.role == 2 || ch.role == 5 {
         let stache = Color::new(0.16, 0.15, 0.16);
         paint(&mut out, sd_capsule(x, y, 0.0, 0.392, -0.100, 0.400, 0.026), stache, ink, 0.012, aa);
         paint(&mut out, sd_capsule(x, y, 0.0, 0.392, 0.100, 0.400, 0.026), stache, ink, 0.012, aa);
@@ -3248,6 +3613,48 @@ fn eval_char_xy(ch: &Char2D, x: f64, y: f64, aa: f64) -> Layer {
         paint_soft(&mut out, sd_ellipse(x, y, -0.300, 0.758, 0.018, 0.018), hat_trim, aa);
         paint_soft(&mut out, sd_ellipse(x, y, 0.300, 0.758, 0.018, 0.018), hat_trim, aa);
         paint(&mut out, sd_ellipse(x, y, 0.0, 0.972, 0.052, 0.040), Color::new(1.0, 0.92, 0.65), ink, 0.018, aa);
+    } else if hat_style == 6 {
+        // 1904 Straw Boater Hat with navy ribbon band
+        let straw = Color::new(0.93, 0.83, 0.54);
+        let band = Color::new(0.12, 0.18, 0.36);
+        let dcrown = sd_round_box(x, y, 0.0, 0.805, 0.240, 0.088, 0.018);
+        paint(&mut out, sd_round_box(x, y, 0.0, 0.722, 0.405, 0.028, 0.014), straw, ink, sw, aa);
+        paint(&mut out, dcrown, straw, ink, sw, aa);
+        let dband = sd_round_box(x, y, 0.0, 0.758, 0.235, 0.028, 0.008);
+        paint(&mut out, fmax(dband, dcrown - 0.010), band, ink, 0.014, aa);
+    } else if hat_style == 7 {
+        // Snug Police / Guard Peaked Cap sitting naturally on the head crown
+        let navy = Color::new(0.08, 0.13, 0.26);
+        let band = Color::new(0.04, 0.05, 0.08);
+        let visor = Color::new(0.03, 0.035, 0.045);
+        let cx_cap = fx_shift * 0.14;
+        let tilt_cap = -0.05 * ch.view_angle;
+        paint(&mut out, sd_ellipse_rot(x, y, cx_cap, 0.745, 0.325, 0.095, tilt_cap), navy, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, cx_cap, 0.680, 0.275, 0.030, 0.012), band, ink, 0.014, aa);
+        paint(&mut out, sd_ellipse_rot(x, y, cx_cap + fx_shift * 0.38, 0.642, 0.295, 0.032, tilt_cap), visor, ink, 0.016, aa);
+        paint(&mut out, sd_ellipse(x, y, cx_cap, 0.720, 0.036, 0.042), brass, ink, 0.012, aa);
+    } else if hat_style == 8 {
+        // Head-clipped RicksClips swooping brown hair bangs (NO floating mushroom!)
+        let hair = Color::new(0.32, 0.19, 0.10);
+        let hi = Color::new(0.48, 0.30, 0.16);
+        let cx_h = fx_shift * 0.10;
+        let d_cap = sd_ellipse(x, y, cx_h, 0.695, head_rx * 1.05, 0.155);
+        let d_hair_clip = fmax(d_cap, d_head + 0.002);
+        paint(&mut out, d_hair_clip, hair, ink, 0.014, aa);
+        // 2 natural swooping forehead tufts
+        let d_bang1 = sd_ellipse_rot(x, y, cx_h - 0.11, 0.655, 0.125, 0.068, 0.34);
+        let d_bang2 = sd_ellipse_rot(x, y, cx_h + 0.10, 0.662, 0.115, 0.062, -0.28);
+        paint(&mut out, fmax(d_bang1, d_head + 0.002), hair, ink, 0.012, aa);
+        paint(&mut out, fmax(d_bang2, d_head + 0.002), hair, ink, 0.012, aa);
+        paint_soft(&mut out, fmax(sd_capsule(x, y, cx_h - 0.12, 0.705, cx_h + 0.06, 0.722, 0.012), d_head + 0.01), hi, aa);
+    } else if hat_style == 9 {
+        // Head-clipped Classic Bun Hair (cleanly hugging skull + cute top bun!)
+        let hair = Color::new(0.26, 0.15, 0.08);
+        let cx_h = fx_shift * 0.10;
+        paint(&mut out, sd_ellipse(x, y, -cx_h * 0.4, 0.815, 0.086, 0.082), hair, ink, sw, aa);
+        paint(&mut out, sd_round_box(x, y, -cx_h * 0.4, 0.768, 0.078, 0.018, 0.008), Color::new(0.80, 0.22, 0.28), ink, 0.012, aa);
+        let d_cap = sd_ellipse(x, y, cx_h, 0.695, head_rx * 1.05, 0.150);
+        paint(&mut out, fmax(d_cap, d_head + 0.002), hair, ink, 0.014, aa);
     }
 
     // --- Animated ear-steam puffs when angry or fx_steam ---
@@ -4187,6 +4594,44 @@ fn shade_depth(
     depth: usize,
 ) -> Color {
     let p = ro.add(rd.scale(hit.t));
+    if hit.is_sign {
+        let s = scene.signs[hit.sign_index];
+        let u = clamp01(hit.sign_u);
+        let v = clamp01(hit.sign_v);
+        let mut col = s.bg;
+        // Crisp bordered plaque
+        if u < 0.045 || u > 0.955 || v < 0.075 || v > 0.925 {
+            col = s.bg.mix(s.fg, 0.55);
+        } else if s.text_len > 0 {
+            let total_cols = (s.text_len as f64) * 6.0 - 1.0;
+            let total_rows = 7.0;
+            let inner_w = 0.84;
+            let inner_h = 0.66;
+            let cell_u = inner_w / total_cols;
+            let cell_v = inner_h / total_rows;
+            let text_u0 = 0.5 - total_cols * cell_u * 0.5;
+            let text_v0 = 0.5 - total_rows * cell_v * 0.5;
+            let gx = (u - text_u0) / cell_u;
+            let gy = (v - text_v0) / cell_v;
+            if gx >= 0.0 && gy >= 0.0 && gx < total_cols && gy < total_rows {
+                let ci = (gx / 6.0).floor() as usize;
+                let lx = (gx - (ci as f64) * 6.0).floor() as i32;
+                let ly = gy.floor() as i32;
+                if ci < s.text_len && lx >= 0 && lx < 5 && ly >= 0 && ly < 7 {
+                    let bits = sign_glyph_row(s.text[ci], ly);
+                    if ((bits >> (4 - lx)) & 1) != 0 {
+                        col = s.fg;
+                    }
+                }
+            }
+        }
+        if s.emissive > 0.0 {
+            return col.scale(s.emissive);
+        }
+        let n_s = hit.normal.normalize();
+        let ndl = fmax(n_s.dot(sun_dir), 0.0);
+        return col.scale(0.38 + 0.68 * ndl);
+    }
     let mut ng = Vec3::new(0.0, 1.0, 0.0);
     let mut base_mat = PBRMaterial::new(Color::zero());
     let mut tex_p = p;
@@ -4819,7 +5264,7 @@ impl Renderer {
                             ad = cs.t;
                         } else if hit.hit {
                             ad = hit.t;
-                            if hit.is_tri || hit.is_fluid {
+                            if hit.is_tri || hit.is_fluid || hit.is_sign {
                                 an = hit.normal.normalize();
                             } else {
                                 an = mesh_normal(&scene.meshes[hit.index], ro.add(rd.scale(hit.t)));

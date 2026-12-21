@@ -2,9 +2,9 @@
 
 Every crate below is **compile-verified & render-verified** and **auto-linked** by `./rattle_ai/build_and_render.sh` whenever you `use lego_*::...;`.
 
-- **Modular Crates:** **38** (`rattle_ai/lib/lego_*.rt`)
-- **Core Parametric 3D Builders:** **304**
-- **Named Reusable World-Entity Presets:** **2,992** (indexed in `rattle_ai/assets_registry.json`)
+- **Modular Crates:** **39** (`rattle_ai/lib/lego_*.rt`)
+- **Core Parametric 3D Builders:** **310**
+- **Named Reusable World-Entity Presets:** **3,007** (indexed in `rattle_ai/assets_registry.json`)
 - **Interactive CLI Asset Browser:** `python3 tools/asset_browser.py --search <query>`
 
 ## Presets by Category
@@ -45,6 +45,7 @@ Every crate below is **compile-verified & render-verified** and **auto-linked** 
 | `sports_recreation` | 40 |
 | `tech_gadgets` | 40 |
 | `vfx_comic` | 35 |
+| `world_entities` | 15 |
 
 ## `lego_aircraft_ships` (8 builders — `lego_aircraft_ships.rt`)
 - `pub fn lego_airplane_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, paint: Color,)`
@@ -205,6 +206,14 @@ Every crate below is **compile-verified & render-verified** and **auto-linked** 
 - `pub fn lego_heat_shimmer(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64)`
 - `pub fn lego_lightning_arc(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, time: f64)`
 - `pub fn lego_money_stack(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64)`
+
+## `lego_hero_meshes` (6 builders — `lego_hero_meshes.rt`)
+- `pub fn lego_obj_sedan(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, paint: Color)`
+- `pub fn lego_obj_taxi(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64)`
+- `pub fn lego_obj_spacecraft(scene: &mut Scene, pos: Vec3, rx: f64, ry: f64, rz: f64, scale: f64, hull_col: Color)`
+- `pub fn lego_obj_vault_door(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64)`
+- `pub fn lego_obj_office_chair(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, col: Color)`
+- `pub fn lego_obj_curved_highway(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64)`
 
 ## `lego_houses` (8 builders — `lego_houses.rt`)
 - `pub fn lego_house_hero(scene: &mut Scene, pos: Vec3, yaw: f64, scale: f64, style: i32, wall_col: Color, roof_col: Color,)`

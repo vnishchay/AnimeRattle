@@ -50,6 +50,13 @@ SUITES = [
         'kind': 'unittest',
         'notes': 'Scene IR v1 JSON & Rattle crate syntax verifier',
     },
+    {
+        'name': 'test_agent_tools.py',
+        'layer': 'Agent Autofix, Scene Compiler, QA & Importer',
+        'cmd': [sys.executable, '-m', 'unittest', 'tests/test_agent_tools.py'],
+        'kind': 'unittest',
+        'notes': 'Rattle autofixer, JSON->.rt compiler, storyboard, frame QA & STL/GLB importer',
+    },
 ]
 
 KNOWN_RENDERS = {
